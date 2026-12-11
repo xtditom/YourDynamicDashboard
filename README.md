@@ -28,11 +28,17 @@
     <!-- Reads the count from the store page. Switch back to /chrome-web-store/users/ once badges/shields#12356 is merged. -->
     <img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fchromewebstore.google.com%2Fdetail%2Fyourdynamicdashboard%2Ffckmlnagohleefboaleepppikpdkckjn&search=%3E%28%5B0-9%5D%5B0-9%2C%5D%2A%5C%2B%3F%29%3C%2Fspan%3E%3Cspan%5B%5E%3E%5D%2A%3Eusers%3F%3C&replace=%241&label=users&color=green" alt="Chrome Web Store Users">
   </a>
+  <a href="https://chromewebstore.google.com/detail/fckmlnagohleefboaleepppikpdkckjn/reviews" target="_blank">
+    <img src="https://img.shields.io/chrome-web-store/rating/fckmlnagohleefboaleepppikpdkckjn" alt="Chrome Web Store Rating">
+  </a>
   <a href="https://addons.mozilla.org/en-US/firefox/addon/yourdynamicdashboard/" target="_blank">
     <img src="https://img.shields.io/amo/v/yourdynamicdashboard?color=orange" alt="Mozilla Addons Version">
   </a>
   <a href="https://addons.mozilla.org/en-US/firefox/addon/yourdynamicdashboard/" target="_blank">
     <img src="https://img.shields.io/amo/users/yourdynamicdashboard?color=orange" alt="Mozilla Addons Users">
+  </a>
+  <a href="https://addons.mozilla.org/en-US/firefox/addon/yourdynamicdashboard/reviews/" target="_blank">
+    <img src="https://img.shields.io/amo/rating/yourdynamicdashboard?color=orange" alt="Mozilla Addons Rating">
   </a>
 </div>
 
