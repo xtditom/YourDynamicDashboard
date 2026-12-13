@@ -1,7 +1,6 @@
 <div align="center">
   <h1 align="center">🚀 YourDynamicDashboard (v3.0.0)</h1>
   <p align="center">
-    <strong>The Biggest Update Ever.</strong><br>
     Transform your new tab into a powerful, customizable,<br> minimalist & privacy-first command center.<br>
     <br />
     <a href="#-features-of-v3"><strong>Features</strong></a> ·
