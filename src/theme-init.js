@@ -2,6 +2,39 @@
 try {
   var preloadObjectUrl = null;
   var preloadBackgroundEnabled = true;
+  var storedStartupCanvasColor = localStorage.getItem("startupCanvasColor");
+  var startupCanvasColor = /^#[\da-f]{6}$/i.test(
+      storedStartupCanvasColor || "",
+    )
+    ? storedStartupCanvasColor
+    : null;
+  var startupFadeEnabled =
+    localStorage.getItem("startupFadeEnabled") === "true" &&
+    !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  var startupSurfaceActive = startupFadeEnabled;
+  var finalDocumentBackground = null;
+  var applyFinalDocumentBackground = function () {
+    if (!startupSurfaceActive) return;
+    if (finalDocumentBackground) {
+      document.documentElement.style.backgroundColor = finalDocumentBackground;
+    } else {
+      document.documentElement.style.removeProperty("background-color");
+    }
+  };
+  var releaseStartupHold = function () {
+    if (!startupSurfaceActive) return;
+    document.documentElement.classList.remove("ydd-startup-hold");
+  };
+  var revealStartupSurface = function () {
+    applyFinalDocumentBackground();
+    releaseStartupHold();
+  };
+  var finishStartupSurface = function () {
+    applyFinalDocumentBackground();
+    releaseStartupHold();
+    document.documentElement.classList.remove("ydd-startup-fading");
+    startupSurfaceActive = false;
+  };
   var releasePreloadObjectUrl = function () {
     if (preloadObjectUrl) {
       URL.revokeObjectURL(preloadObjectUrl);
@@ -18,104 +51,6 @@ try {
   if (localStorage.getItem("zenMode") === "true") {
     document.documentElement.classList.add("zen-mode-preload");
   }
-
-  // Theme color fallbacks
-  var THEME_COLORS = {
-    "default-light": "#c3c3c3",
-    "default-dark": "#030303",
-    "theme-1": "#000000",
-    "theme-2": "#000000",
-    "theme-3": "#bebebe",
-    "theme-4": "#90c69e",
-    "theme-5": "#ffa9d2",
-    "theme-6": "#0A043C",
-    "theme-7": "#0f0f15",
-    "theme-8": "#ded6ff",
-  };
-
-  var THEME_DARK_COLORS = {
-    "theme-3": "#1c2635",
-    "theme-4": "#14291d",
-    "theme-5": "#321727",
-    "theme-8": "#211d3b",
-  };
-
-  var THEME_LIGHT_COLORS = {
-    "theme-1": "#f4f4f4",
-    "theme-2": "#e7f3d0",
-    "theme-6": "#d8f7f7",
-    "theme-7": "#d9e2c5",
-  };
-
-  var dm = localStorage.getItem("darkMode");
-  var gm = localStorage.getItem("gradientModeActive");
-  var thId = (localStorage.getItem("normalThemeId") || '"default-dark"')
-    .replace(/^"|"$/g, "");
-
-  if (gm !== "true" && (dm === null || dm === "true")) {
-    document.documentElement.setAttribute("data-theme", "dark");
-    document.documentElement.setAttribute("data-theme-id", thId);
-    var preloadColor = (dm === null || dm === "true")
-      ? (THEME_DARK_COLORS[thId] || THEME_COLORS[thId] || "#030303")
-      : (THEME_LIGHT_COLORS[thId] || THEME_COLORS[thId] || "#c3c3c3");
-    document.documentElement.style.setProperty("--bg-primary", preloadColor);
-    document.documentElement.style.backgroundColor = preloadColor;
-  } else if (gm === "true") {
-    document.documentElement.classList.add("gradient-mode-active");
-    var gradientId = (localStorage.getItem("gradientThemeId") || "gradient")
-      .replace(/^"|"$/g, "");
-    document.documentElement.setAttribute(
-      "data-theme-id",
-      "gradient-" + gradientId,
-    );
-    document.documentElement.style.backgroundColor = "#302b63";
-  } else {
-    document.documentElement.setAttribute("data-theme", "light");
-    document.documentElement.setAttribute("data-theme-id", thId);
-    if (thId === "custom") {
-      var rawBgp = localStorage.getItem("custom---bg-primary");
-      var customBgp = readStoredColor(rawBgp);
-      if (customBgp) {
-        document.documentElement.style.setProperty("--bg-primary", customBgp);
-        document.documentElement.style.backgroundColor = customBgp;
-      }
-    } else {
-      var color = THEME_LIGHT_COLORS[thId] || THEME_COLORS[thId] || "#c3c3c3";
-      document.documentElement.style.setProperty("--bg-primary", color);
-      document.documentElement.style.backgroundColor = color;
-    }
-  }
-
-  // Background state
-  var bgMode = localStorage.getItem("randomBgMode");
-  var bg = localStorage.getItem("backgroundImage");
-  var savedBg = localStorage.getItem("savedBgUrl");
-  var randomBgSchedule = localStorage.getItem("randomBgSchedule");
-  var randomBgCurrentPreview = localStorage.getItem("randomBgCurrentPreview");
-  var randomBgNextPreview = localStorage.getItem("randomBgNextPreview");
-  var randomBgNext = localStorage.getItem("randomBgNextUrl");
-  var bgTime = localStorage.getItem("randomBgTime");
-  var imgUrl = null;
-  var RANDOM_BG_MAX_WIDTH = 1920;
-  var RANDOM_BG_MAX_HEIGHT = 1080;
-
-  // Stored value readers
-  var readStoredUrl = function (value) {
-    if (!value || value === "null" || value === '"null"') return null;
-    var parsed = value;
-    try {
-      parsed = JSON.parse(value);
-    } catch (error) {
-    }
-    if (typeof parsed !== "string" || !parsed) return null;
-    try {
-      var url = new URL(parsed, document.baseURI);
-      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-      return url.href;
-    } catch (error) {
-      return null;
-    }
-  };
 
   var isSafeThemeColor = function (value) {
     var color = typeof value === "string" ? value.trim() : "";
@@ -164,6 +99,143 @@ try {
     }
     var color = typeof parsed === "string" ? parsed.trim() : "";
     return isSafeThemeColor(color) ? color : null;
+  };
+  // Theme color fallbacks
+  var THEME_COLORS = {
+    "default-light": "#c3c3c3",
+    "default-dark": "#0a0a0a",
+    "theme-1": "#000000",
+    "theme-2": "#000000",
+    "theme-3": "#bebebe",
+    "theme-4": "#90c69e",
+    "theme-5": "#ffa9d2",
+    "theme-6": "#0A043C",
+    "theme-7": "#0f0f15",
+    "theme-8": "#ded6ff",
+  };
+
+  var THEME_DARK_COLORS = {
+    "theme-3": "#1c2635",
+    "theme-4": "#14291d",
+    "theme-5": "#321727",
+    "theme-8": "#211d3b",
+  };
+
+  var THEME_LIGHT_COLORS = {
+    "theme-1": "#f4f4f4",
+    "theme-2": "#c9d378",
+    "theme-6": "#b8eaea",
+    "theme-7": "#d9e2c5",
+  };
+
+  // Older saved gradients may not have individual color values yet.
+  var GRADIENT_COLORS = {
+    "electric-sky": "#1580fd",
+    "cotton-candy": "#eb76be",
+    "glacier": "#20e3b2",
+    "bio-lime": "#42bd00",
+    "dawn-bloom": "#ffd6a5",
+    "grey": "#c9c9c9",
+    "royal": "#9500eb",
+    "deep-space": "#302b63",
+    "ember": "#480048",
+    "forest": "#295038",
+  };
+
+  var dm = localStorage.getItem("darkMode");
+  var gm = localStorage.getItem("gradientModeActive");
+  var thId = (localStorage.getItem("normalThemeId") || '"default-dark"')
+    .replace(/^"|"$/g, "");
+
+  if (gm !== "true" && (dm === null || dm === "true")) {
+    document.documentElement.setAttribute("data-theme", "dark");
+    document.documentElement.setAttribute("data-theme-id", thId);
+    var preloadColor = (thId === "custom" &&
+      readStoredColor(localStorage.getItem("custom---bg-primary"))) ||
+      THEME_DARK_COLORS[thId] || THEME_COLORS[thId] || "#030303";
+    document.documentElement.style.setProperty("--bg-primary", preloadColor);
+    finalDocumentBackground = preloadColor;
+    if (!startupSurfaceActive) {
+      document.documentElement.style.backgroundColor = preloadColor;
+    }
+  } else if (gm === "true") {
+    document.documentElement.classList.add("gradient-mode-active");
+    var gradientId = (localStorage.getItem("gradientThemeId") || "gradient")
+      .replace(/^"|"$/g, "");
+    document.documentElement.setAttribute(
+      "data-theme-id",
+      "gradient-" + gradientId,
+    );
+    var gradientColorThemeId = (localStorage.getItem("gradientColorThemeId") || "")
+      .replace(/^"|"$/g, "");
+    var storedGradientColor = gradientColorThemeId === gradientId
+      ? readStoredColor(localStorage.getItem("gradientColor1"))
+      : null;
+    finalDocumentBackground = storedGradientColor || GRADIENT_COLORS[gradientId] || "#302b63";
+    if (!startupSurfaceActive) {
+      document.documentElement.style.backgroundColor = finalDocumentBackground;
+    }
+  } else {
+    document.documentElement.setAttribute("data-theme", "light");
+    document.documentElement.setAttribute("data-theme-id", thId);
+    if (thId === "custom") {
+      var rawBgp = localStorage.getItem("custom---bg-primary");
+      var customBgp = readStoredColor(rawBgp);
+      if (customBgp) {
+        document.documentElement.style.setProperty("--bg-primary", customBgp);
+        finalDocumentBackground = customBgp;
+        if (!startupSurfaceActive) {
+          document.documentElement.style.backgroundColor = customBgp;
+        }
+      }
+    } else {
+      var color = THEME_LIGHT_COLORS[thId] || THEME_COLORS[thId] || "#c3c3c3";
+      document.documentElement.style.setProperty("--bg-primary", color);
+      finalDocumentBackground = color;
+      if (!startupSurfaceActive) {
+        document.documentElement.style.backgroundColor = color;
+      }
+    }
+  }
+
+  startupCanvasColor ||= finalDocumentBackground || "#030303";
+  if (startupSurfaceActive) {
+    document.documentElement.style.backgroundColor = startupCanvasColor;
+    document.documentElement.classList.add(
+      "ydd-startup-hold",
+      "ydd-startup-fading",
+    );
+  }
+
+  // Background state
+  var bgMode = localStorage.getItem("randomBgMode");
+  var bg = localStorage.getItem("backgroundImage");
+  var savedBg = localStorage.getItem("savedBgUrl");
+  var randomBgSchedule = localStorage.getItem("randomBgSchedule");
+  var randomBgCurrentPreview = localStorage.getItem("randomBgCurrentPreview");
+  var randomBgNextPreview = localStorage.getItem("randomBgNextPreview");
+  var randomBgNext = localStorage.getItem("randomBgNextUrl");
+  var bgTime = localStorage.getItem("randomBgTime");
+  var imgUrl = null;
+  var RANDOM_BG_MAX_WIDTH = 1920;
+  var RANDOM_BG_MAX_HEIGHT = 1080;
+
+  // Stored value readers
+  var readStoredUrl = function (value) {
+    if (!value || value === "null" || value === '"null"') return null;
+    var parsed = value;
+    try {
+      parsed = JSON.parse(value);
+    } catch (error) {
+    }
+    if (typeof parsed !== "string" || !parsed) return null;
+    try {
+      var url = new URL(parsed, document.baseURI);
+      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+      return url.href;
+    } catch (error) {
+      return null;
+    }
   };
 
   var isCompatiblePicsumUrl = function (value) {
@@ -346,10 +418,63 @@ try {
   ) {
     var preloader = document.createElement("style");
     preloader.id = "idb-preloader";
-    var pColor = fallback || "#0a0a0a";
+    var pColor = startupSurfaceActive ? startupCanvasColor : fallback;
     preloader.textContent = "body { background-color: " + pColor +
       " !important; background-image: none !important; transition: none !important; }";
     document.head.appendChild(preloader);
+  }
+
+  var startupPreloadTimedOut = false;
+  var startupPreloadTimeout = null;
+  var finishStartupFallback = function () {
+    startupPreloadTimedOut = true;
+    window.clearTimeout(startupPreloadTimeout);
+    document.getElementById("idb-preloader")?.remove();
+    document.getElementById("ydd-simple-bg-fade")?.remove();
+    var backgroundStyle = document.getElementById("ydd-idb-background");
+    if (backgroundStyle && preloadObjectUrl && preloadBackgroundEnabled) {
+      backgroundStyle.textContent = "body { background-image: url(" + preloadObjectUrl +
+        ") !important; background-size: cover !important; background-position: center !important; }";
+    } else {
+      backgroundStyle?.remove();
+    }
+    document.body?.classList.remove("ydd-idb-fading");
+    if (!imgUrl && !preloadObjectUrl && !document.body?.style.backgroundImage) {
+      document.body?.classList.remove("has-custom-bg");
+    }
+    document.documentElement.classList.remove("ydd-custom-bg-pending");
+    finishStartupSurface();
+  };
+  if (hasIdbBg && startupSurfaceActive) {
+    startupPreloadTimeout = window.setTimeout(finishStartupFallback, 3000);
+  }
+
+  if (!hasIdbBg && startupSurfaceActive) {
+    var fadeTheme = function () {
+      var layer = document.createElement("div");
+      layer.id = "ydd-simple-theme-fade";
+      layer.setAttribute("aria-hidden", "true");
+      layer.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;pointer-events:none;" +
+        "background:" + startupCanvasColor + ";opacity:1;" +
+        "transition:opacity 0.2s linear";
+      document.body.appendChild(layer);
+      revealStartupSurface();
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          layer.style.opacity = "0";
+        });
+      });
+      var removeThemeFade = function () {
+        if (!layer.isConnected) return;
+        layer.remove();
+        finishStartupSurface();
+      };
+      layer.addEventListener("transitionend", removeThemeFade, { once: true });
+      window.setTimeout(removeThemeFade, 350);
+    };
+    if (document.body) fadeTheme();
+    else document.addEventListener("DOMContentLoaded", fadeTheme, { once: true });
   }
 
   // IndexedDB background preload
@@ -389,7 +514,9 @@ try {
             isSafeStoredRandomEntryUrl(storedBackground?.url)
             ? storedBackground.blob
             : null;
-        var usableBackground = storedRandomBlob || storedBackground;
+        var usableBackground = randomUsesCurrentRecord
+          ? storedRandomBlob
+          : storedBackground instanceof Blob ? storedBackground : null;
         if (
           usableBackground && preloadBackgroundEnabled &&
           (bgMode !== '"random"' || randomUsesCurrentRecord)
@@ -400,23 +527,70 @@ try {
           window.__yddPreloadBackgroundUrl = objectUrl;
           var style = document.createElement("style");
           style.id = "ydd-idb-background";
-          style.textContent = "body { background-image: url(" + objectUrl +
-            ") !important; background-size: cover !important; background-position: center !important; }";
+          var fadeBackground = startupSurfaceActive && !startupPreloadTimedOut;
+          style.textContent = fadeBackground
+            ? "body.ydd-idb-fading { background-color: transparent !important; background-image: none !important; transition: none !important; }" +
+              "#ydd-simple-bg-fade { position: fixed; inset: 0; z-index: -2;" +
+              " background-image: url(" + objectUrl + "); background-size: cover;" +
+              " background-position: center; opacity: 0;" +
+              " transition: opacity 0.2s linear; will-change: opacity; }"
+            : "body { background-image: url(" + objectUrl +
+              ") !important; background-size: cover !important; background-position: center !important; }";
           document.head.appendChild(style);
-          if (document.body) {
+          var showBackground = function () {
             document.body.classList.add("has-custom-bg");
-          } else {
-            document.addEventListener("DOMContentLoaded", function () {
-              document.body.classList.add("has-custom-bg");
-            });
+            if (!fadeBackground || startupPreloadTimedOut) return;
+            document.body.classList.add("ydd-idb-fading");
+            var layer = document.createElement("div");
+            layer.id = "ydd-simple-bg-fade";
+            layer.setAttribute("aria-hidden", "true");
+            document.body.prepend(layer);
+            var fadeFinished = false;
+            var fadeCompletionTimeout = null;
+            var completeFade = function () {
+              if (fadeFinished || startupPreloadTimedOut) return;
+              fadeFinished = true;
+              window.clearTimeout(fadeCompletionTimeout);
+              window.clearTimeout(startupPreloadTimeout);
+              style.textContent = "body { background-image: url(" + objectUrl +
+                ") !important; background-size: cover !important; background-position: center !important; }";
+              document.body.classList.remove("ydd-idb-fading");
+              finishStartupSurface();
+              requestAnimationFrame(function () {
+                layer.remove();
+              });
+            };
+            layer.addEventListener("transitionend", completeFade, { once: true });
+            var image = new Image();
+            image.src = objectUrl;
+            image.decode().then(function () {
+              if (startupPreloadTimedOut) return;
+              window.clearTimeout(startupPreloadTimeout);
+              releaseStartupHold();
+              fadeCompletionTimeout = window.setTimeout(completeFade, 500);
+              requestAnimationFrame(function () {
+                if (startupPreloadTimedOut || fadeFinished) return;
+                layer.style.opacity = "1";
+              });
+            }).catch(finishStartupFallback);
+          };
+          if (document.body) showBackground();
+          else document.addEventListener("DOMContentLoaded", showBackground, { once: true });
+        } else {
+          if (!randomUsesCurrentRecord && !usableBackground && hasIdbBg && preloadBackgroundEnabled) {
+            localStorage.removeItem("has_idb_bg");
           }
-        } else if (!imgUrl) {
-          document.documentElement.classList.remove("ydd-custom-bg-pending");
+          window.clearTimeout(startupPreloadTimeout);
+          if (hasIdbBg) finishStartupSurface();
+          if (!imgUrl) {
+            document.documentElement.classList.remove("ydd-custom-bg-pending");
+          }
         }
         var p = document.getElementById("idb-preloader");
         if (p) p.remove();
       };
       getRequest.onerror = function () {
+        if (hasIdbBg) finishStartupFallback();
         if (!imgUrl) {
           document.documentElement.classList.remove("ydd-custom-bg-pending");
         }
@@ -425,19 +599,29 @@ try {
       };
     } else {
       db.close();
+      if (hasIdbBg) finishStartupFallback();
       var p = document.getElementById("idb-preloader");
       if (p) p.remove();
     }
   };
   request.onerror = function () {
+    if (hasIdbBg) finishStartupFallback();
     if (!imgUrl) {
       document.documentElement.classList.remove("ydd-custom-bg-pending");
     }
     var p = document.getElementById("idb-preloader");
     if (p) p.remove();
   };
+  request.onblocked = function () {
+    if (hasIdbBg) finishStartupFallback();
+  };
 } catch (e) {
   var p = document.getElementById("idb-preloader");
   if (p) p.remove();
+  document.documentElement.classList.remove(
+    "ydd-startup-hold",
+    "ydd-startup-fading",
+    "ydd-custom-bg-pending",
+  );
 }
 // [src/theme-init.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)

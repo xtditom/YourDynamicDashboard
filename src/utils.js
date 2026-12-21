@@ -203,6 +203,49 @@ export function createEl(tag, className, text = "") {
   return el;
 }
 
+export function getStartupCanvasColor() {
+  const saved = localStorage.getItem("startupCanvasColor");
+  if (/^#[\da-f]{6}$/i.test(saved || "")) return saved;
+
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return "#030303";
+  const themeColor = document.body.classList.contains("gradient-mode-active")
+    ? document.body.style.getPropertyValue("--gradient-color-1")
+    : document.body.style.getPropertyValue("--bg-primary");
+  context.fillStyle = themeColor || window.startupCanvasColor || "#030303";
+  return /^#[\da-f]{6}$/i.test(context.fillStyle) ? context.fillStyle : "#030303";
+}
+
+export function syncStartupCanvasColor() {
+  const color = getStartupCanvasColor();
+  for (const id of ["startup-canvas-color-picker", "fs-startup-canvas-color"]) {
+    const input = document.getElementById(id);
+    if (input) input.value = color;
+  }
+}
+
+// The startup colour only paints when the startup fade is on, so grey the
+// pickers out otherwise. Both the mini settings and the full modal keep their
+// own copy of the controls, so update every one of them together.
+export function syncStartupCanvasAvailability() {
+  const enabled = localStorage.getItem("startupFadeEnabled") === "true";
+  const ids = [
+    "startup-canvas-color-picker",
+    "startup-canvas-color-row",
+    "fs-startup-canvas-color",
+    "fs-startup-canvas-color-row",
+  ];
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.classList.toggle("disabled", !enabled);
+    // Colour inputs need the native disabled flag too, otherwise they stay
+    // focusable and keyboard-reachable behind the greyed-out row.
+    if (el instanceof HTMLInputElement) el.disabled = !enabled;
+  }
+  return enabled;
+}
+
 export function showCustomModal(
   message,
   isConfirm = false,
