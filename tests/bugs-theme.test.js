@@ -1,7 +1,8 @@
-// Issue #27 (planned: M2). On tab restore Firefox sets saved values on the
-// hidden colour pickers and fires `input`, and the handlers treat that as a user
-// choice. Here the panel is closed and the page has had no user activation.
-// This reproduces the handler's part only; the restore itself needs Firefox.
+// Issue #27 (fixed in M2). On tab restore Firefox sets saved values on the
+// hidden colour pickers and fires `input`, and the handlers treated that as a
+// user choice. Here the panel is closed and the page has had no user activation.
+// This covers the handler's part only; the restore itself needs Firefox
+// (tests/run-restore.js).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -28,7 +29,7 @@ function replay(container, id) {
   container.fire("input", { target: picker });
 }
 
-test("[BUG-17] a replayed value on a closed full settings panel is ignored", async () => {
+test("a replayed value on a closed full settings panel is ignored", async () => {
   const { storage } = setupBrowser(v300Storage());
   const tab = openTab();
   const { FullSettingsModal } = await tab.load("modules/settingsModal.js");
@@ -41,12 +42,12 @@ test("[BUG-17] a replayed value on a closed full settings panel is ignored", asy
   panel.bindCoreEvents();
 
   const before = themeEntries(storage);
-  replay(panel.els.fsColorControls, "fs-bg-primary-picker");
+  replay(panel.els.fsColorControls, "fs-color-bg-primary");
   await settle();
   assert.deepEqual(themeEntries(storage), before);
 });
 
-test("[BUG-18] a replayed value on a closed mini settings popup is ignored", async () => {
+test("a replayed value on a closed mini settings popup is ignored", async () => {
   const { storage } = setupBrowser(v300Storage());
   const tab = openTab();
   const { SettingsManager } = await tab.load("modules/settings.js");

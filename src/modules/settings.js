@@ -21,6 +21,13 @@ import {
   uniqueRecoveryCopies,
 } from "../recovery.js";
 import {
+  isUserPickerInput,
+  pendingThemeColor,
+  startThemeRecovery,
+  toPickerColor,
+  useDefaultTheme,
+} from "../themeRecovery.js";
+import {
   buildBackupEntries,
   clearYddLocalStorage,
   getYddOwnedEntries,
@@ -1521,7 +1528,7 @@ export class SettingsManager {
             ? this.getDarkModeTheme(theme, state.get("darkMode") === true)
             : theme;
           this.applyNormalTheme(themeToApply, true, true);
-        } else {
+        } else if (!this.offerThemeRecovery()) {
           this.applyCustomColors();
         }
       }
@@ -1531,6 +1538,50 @@ export class SettingsManager {
     this.updateTempTogglesState();
     this.updateWarningText();
     this.updateDarkModeControlState();
+  }
+
+  // An all-black saved theme (#27): shows the default dark theme for this load
+  // and lets the user choose. Returns false if the stored colours should be
+  // applied as usual.
+  offerThemeRecovery() {
+    const theme = THEMES.normal.find((item) => item.id === "default-dark");
+    const refreshPanel = () => {
+      window.__fullSettingsModalInstance?._syncColorPickers?.();
+      window.__fullSettingsModalInstance?._updateColorControlsState?.();
+    };
+    return startThemeRecovery({
+      theme,
+      showDefault: () => {
+        this.showThemeWithoutSaving(theme);
+        refreshPanel();
+      },
+      useTheme: () => {
+        this.applyNormalTheme(theme, true, true);
+        refreshPanel();
+      },
+      showStored: () => {
+        document.body.setAttribute(
+          "data-theme",
+          state.get("darkMode") ? "dark" : "light",
+        );
+        this.applyCustomColors();
+        refreshPanel();
+      },
+    });
+  }
+
+  // Changes what the page looks like and saves nothing.
+  showThemeWithoutSaving(theme) {
+    Object.entries(theme.colors).forEach(([key, value]) => {
+      document.body.style.setProperty(key, value);
+    });
+    this.updateIconInversion(theme.colors["--bg-tertiary"]);
+    // theme-init.js may have painted the stored black on the root element.
+    document.documentElement.style.removeProperty("--bg-primary");
+    document.documentElement.style.removeProperty("background-color");
+    document.documentElement.setAttribute("data-theme", "dark");
+    document.body.setAttribute("data-theme", "dark");
+    this.syncThemeIdentity(theme.id);
   }
 
   updateClockFormatState() {
@@ -1899,6 +1950,12 @@ export class SettingsManager {
     if (this.els.colorControls) {
       this.els.colorControls.addEventListener("input", (e) => {
         if (e.target.classList.contains("color-picker")) {
+          // Not the user's choice: show the real colours again (#27).
+          const panelOpen = this.els.popup.classList.contains("visible");
+          if (!isUserPickerInput(panelOpen)) {
+            this.syncColorPickers(this.shownThemeColors());
+            return;
+          }
           const isGradient =
             document.body.classList.contains("gradient-mode-active") ||
             state.get("gradientModeActive") === true;
@@ -1913,6 +1970,13 @@ export class SettingsManager {
             }
             return;
           }
+          // Read first: leaving a recovery view re-fills the pickers.
+          const value = e.target.value;
+          if (!useDefaultTheme()) {
+            this.syncColorPickers(this.shownThemeColors());
+            return;
+          }
+          e.target.value = value;
           this.disableAutoTheme();
 
           import("../utils.js").then((utils) => {
@@ -1936,10 +2000,10 @@ export class SettingsManager {
           };
           const cssVar = mapping[e.target.id];
           if (cssVar) {
-            document.body.style.setProperty(cssVar, e.target.value);
-            state.set(`custom-${cssVar}`, e.target.value);
+            document.body.style.setProperty(cssVar, value);
+            state.set(`custom-${cssVar}`, value);
             if (cssVar === "--bg-tertiary") {
-              this.updateIconInversion(e.target.value);
+              this.updateIconInversion(value);
             }
           }
           state.set("normalThemeId", "custom");
@@ -2149,7 +2213,7 @@ export class SettingsManager {
     ];
 
     vars.forEach((v) => {
-      currentColors[v] = state.get(`custom-${v}`) ||
+      currentColors[v] = pendingThemeColor(v) || state.get(`custom-${v}`) ||
         getComputedStyle(document.body).getPropertyValue(v).trim();
     });
 
@@ -3063,9 +3127,20 @@ export class SettingsManager {
       const id = mapping[key];
       if (id) {
         const el = document.getElementById(id);
-        if (el) el.value = val;
+        const color = toPickerColor(val);
+        if (el && color) el.value = color;
       }
     });
+  }
+
+  // The custom theme colours as this page shows them.
+  shownThemeColors() {
+    return Object.fromEntries(
+      Object.keys(THEMES.normal[1].colors).map((key) => [
+        key,
+        pendingThemeColor(key) || state.get(`custom-${key}`),
+      ]),
+    );
   }
 
   renderThemes() {

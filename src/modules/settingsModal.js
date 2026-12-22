@@ -1,4 +1,10 @@
 import { state } from "../state.js";
+import {
+  isUserPickerInput,
+  pendingThemeColor,
+  toPickerColor,
+  useDefaultTheme,
+} from "../themeRecovery.js";
 import { syncFontSelect } from "./fontLoader.js";
 import {
   chooseGeocodingResult,
@@ -494,6 +500,10 @@ export class FullSettingsModal {
   // DOM helpers
   _el(tag, attrs = {}, children = []) {
     const el = document.createElement(tag);
+    // Firefox then keeps no value of these with the tab (#27).
+    if (["input", "select", "textarea"].includes(tag)) {
+      el.setAttribute("autocomplete", "off");
+    }
     Object.entries(attrs).forEach(([k, v]) => {
       if (k === "className") el.className = v;
       else if (k === "textContent") el.textContent = v;
@@ -1142,15 +1152,17 @@ export class FullSettingsModal {
     });
     this.els.fsColorControls = colorGrid;
 
+    // Never give a picker an id that v3.0.0 used (fs-...-picker): Firefox finds
+    // saved values by id, and tabs saved by that version hold black ones (#27).
     const colorDefs = [
-      { id: "fs-bg-primary-picker", label: "Primary Background" },
-      { id: "fs-bg-secondary-picker", label: "Widgets Background" },
-      { id: "fs-bg-tertiary-picker", label: "Popups Background" },
-      { id: "fs-theme-color-picker", label: "Accent Color" },
-      { id: "fs-text-primary-picker", label: "Primary Text" },
-      { id: "fs-text-secondary-picker", label: "Secondary Text" },
-      { id: "fs-text-placeholder-picker", label: "SearchBox Text" },
-      { id: "fs-glow-color-picker", label: "Glow Color" },
+      { id: "fs-color-bg-primary", label: "Primary Background" },
+      { id: "fs-color-bg-secondary", label: "Widgets Background" },
+      { id: "fs-color-bg-tertiary", label: "Popups Background" },
+      { id: "fs-color-accent", label: "Accent Color" },
+      { id: "fs-color-text-primary", label: "Primary Text" },
+      { id: "fs-color-text-secondary", label: "Secondary Text" },
+      { id: "fs-color-text-placeholder", label: "SearchBox Text" },
+      { id: "fs-color-glow", label: "Glow Color" },
     ];
     colorDefs.forEach((def) => {
       const picker = this._el("input", {
@@ -1164,8 +1176,8 @@ export class FullSettingsModal {
     });
 
     const gradientColorDefs = [
-      { id: "fs-gradient-color-1-picker", label: "Gradient Color 1" },
-      { id: "fs-gradient-color-2-picker", label: "Gradient Color 2" },
+      { id: "fs-color-gradient-1", label: "Gradient Color 1" },
+      { id: "fs-color-gradient-2", label: "Gradient Color 2" },
     ];
     gradientColorDefs.forEach((def) => {
       const picker = this._el("input", {
@@ -1653,6 +1665,11 @@ export class FullSettingsModal {
     if (this.els.fsColorControls) {
       this.els.fsColorControls.addEventListener("input", (e) => {
         if (!e.target.classList.contains("color-picker")) return;
+        // Not the user's choice: show the real colours again (#27).
+        if (!isUserPickerInput(this.isOpen)) {
+          this._syncColorPickers();
+          return;
+        }
         const hasBg = this.hasCustomBackground();
         const isGradient =
           document.body.classList.contains("gradient-mode-active") ||
@@ -1660,9 +1677,9 @@ export class FullSettingsModal {
         if (hasBg) return;
 
         if (isGradient) {
-          const gradientIndex = e.target.id === "fs-gradient-color-1-picker"
+          const gradientIndex = e.target.id === "fs-color-gradient-1"
             ? 0
-            : e.target.id === "fs-gradient-color-2-picker"
+            : e.target.id === "fs-color-gradient-2"
             ? 1
             : -1;
           if (gradientIndex >= 0) {
@@ -1671,25 +1688,33 @@ export class FullSettingsModal {
           return;
         }
 
+        // Read first: leaving a recovery view re-fills every picker.
+        const value = e.target.value;
+        if (!useDefaultTheme()) {
+          this._syncColorPickers();
+          return;
+        }
+        e.target.value = value;
+
         const sm = this._sm();
         if (sm) sm.disableAutoTheme();
 
         const mapping = {
-          "fs-bg-primary-picker": "--bg-primary",
-          "fs-bg-secondary-picker": "--bg-secondary",
-          "fs-bg-tertiary-picker": "--bg-tertiary",
-          "fs-theme-color-picker": "--accent-color",
-          "fs-text-primary-picker": "--text-primary",
-          "fs-text-secondary-picker": "--text-secondary",
-          "fs-text-placeholder-picker": "--text-placeholder",
-          "fs-glow-color-picker": "--glow-color",
+          "fs-color-bg-primary": "--bg-primary",
+          "fs-color-bg-secondary": "--bg-secondary",
+          "fs-color-bg-tertiary": "--bg-tertiary",
+          "fs-color-accent": "--accent-color",
+          "fs-color-text-primary": "--text-primary",
+          "fs-color-text-secondary": "--text-secondary",
+          "fs-color-text-placeholder": "--text-placeholder",
+          "fs-color-glow": "--glow-color",
         };
         const cssVar = mapping[e.target.id];
         if (cssVar) {
-          document.body.style.setProperty(cssVar, e.target.value);
-          state.set(`custom-${cssVar}`, e.target.value);
+          document.body.style.setProperty(cssVar, value);
+          state.set(`custom-${cssVar}`, value);
           if (cssVar === "--bg-tertiary") {
-            sm?.updateIconInversion(e.target.value);
+            sm?.updateIconInversion(value);
           }
         }
         state.set("normalThemeId", "custom");
@@ -2941,34 +2966,25 @@ export class FullSettingsModal {
 
   _syncColorPickers() {
     const mapping = {
-      "--bg-primary": "fs-bg-primary-picker",
-      "--bg-secondary": "fs-bg-secondary-picker",
-      "--bg-tertiary": "fs-bg-tertiary-picker",
-      "--accent-color": "fs-theme-color-picker",
-      "--text-primary": "fs-text-primary-picker",
-      "--text-secondary": "fs-text-secondary-picker",
-      "--text-placeholder": "fs-text-placeholder-picker",
-      "--glow-color": "fs-glow-color-picker",
+      "--bg-primary": "fs-color-bg-primary",
+      "--bg-secondary": "fs-color-bg-secondary",
+      "--bg-tertiary": "fs-color-bg-tertiary",
+      "--accent-color": "fs-color-accent",
+      "--text-primary": "fs-color-text-primary",
+      "--text-secondary": "fs-color-text-secondary",
+      "--text-placeholder": "fs-color-text-placeholder",
+      "--glow-color": "fs-color-glow",
     };
     Object.entries(mapping).forEach(([cssVar, pickerId]) => {
       const el = document.getElementById(pickerId);
       if (el) {
-        const val = state.get(`custom-${cssVar}`) ||
-          getComputedStyle(document.body).getPropertyValue(cssVar).trim();
+        const val = toPickerColor(
+          pendingThemeColor(cssVar) || state.get(`custom-${cssVar}`) ||
+            getComputedStyle(document.body).getPropertyValue(cssVar).trim(),
+        );
         if (val) el.value = val;
       }
     });
-    const toPickerColor = (value) => {
-      const raw = String(value || "").trim().replace(/^#/, "");
-      if (![3, 4, 6, 8].includes(raw.length) || !/^[\da-f]+$/i.test(raw)) {
-        return "";
-      }
-      const rgb = raw.length <= 4 ? raw.slice(0, 3) : raw.slice(0, 6);
-      const expanded = rgb.length === 3
-        ? rgb.split("").map((channel) => channel + channel).join("")
-        : rgb;
-      return `#${expanded}`;
-    };
     const gradientValues = [
       state.get("gradientColor1") ||
       getComputedStyle(document.body).getPropertyValue("--gradient-color-1")
@@ -2977,11 +2993,11 @@ export class FullSettingsModal {
       getComputedStyle(document.body).getPropertyValue("--gradient-color-2")
         .trim(),
     ].map(toPickerColor);
-    ["fs-gradient-color-1-picker", "fs-gradient-color-2-picker"].forEach(
+    ["fs-color-gradient-1", "fs-color-gradient-2"].forEach(
       (id, index) => {
         const picker = document.getElementById(id);
         if (picker && gradientValues[index]) {
-          picker.value = gradientValues[index].toLowerCase();
+          picker.value = gradientValues[index];
         }
       },
     );

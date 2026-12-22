@@ -442,6 +442,42 @@ class StateManager {
     return true;
   }
 
+  // Saves several values as one: if a write fails, every one is put back as it
+  // was and false is returned.
+  setAll(values) {
+    const entries = Object.entries(values);
+    let previous = [];
+    try {
+      previous = entries.flatMap(([key]) => [key, this.versionKey(key)])
+        .map((key) => [key, localStorage.getItem(key)]);
+      if (!entries.every(([key]) => this.keepOriginal(key))) return false;
+      entries.forEach(([key, value]) => this.writeValue(key, value));
+    } catch (error) {
+      console.error("Failed to save values together:", error);
+      this.putBack(previous);
+      this.showStorageWarning();
+      return false;
+    }
+    entries.forEach(([key, value]) => (this.cache[key] = this.clone(value)));
+    entries.forEach(([key]) => this.notify(key, this.cache[key]));
+    return true;
+  }
+
+  putBack(previous) {
+    try {
+      const changed = previous.filter(([key, raw]) =>
+        localStorage.getItem(key) !== raw
+      );
+      // All are removed first, so that the old values fit again.
+      changed.forEach(([key]) => localStorage.removeItem(key));
+      changed.forEach(([key, raw]) => {
+        if (raw !== null) localStorage.setItem(key, raw);
+      });
+    } catch (error) {
+      console.error("Could not put earlier values back:", error);
+    }
+  }
+
   // Subscriptions and cache
   subscribe(callback) {
     this.listeners.push(callback);

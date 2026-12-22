@@ -657,6 +657,43 @@ body.has-custom-bg .tool-edit-button {
 .ydd-data-notice .settings-button {
   padding: 0.3rem 0.9rem;
 }
+.ydd-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* It is shown over an all-black theme, so it takes no colour from the theme. */
+.ydd-theme-notice {
+  border-color: #8a8a8a;
+  background: #262626;
+  color: #f5f5f5;
+  text-shadow: none;
+}
+.ydd-theme-notice p {
+  padding-right: 1.25rem;
+}
+.ydd-theme-notice .settings-button {
+  border-color: #f5f5f5;
+  background: #f5f5f5;
+  color: #111111;
+}
+.ydd-theme-notice .settings-button:hover {
+  background: #d4d4d4;
+}
+.ydd-notice-close {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.6rem;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+/* Notices and hints share a corner; the others move above the theme notice. */
+body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
+  bottom: 12rem;
+}
 .mini-settings-hint.visible {
   opacity: 1;
   visibility: visible;

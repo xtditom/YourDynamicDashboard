@@ -9,6 +9,7 @@
   "scripts": {
     "test": "node --test \"tests/**/*.test.js\"",
     "check": "node tests/check.js",
-    "stress": "node tests/run-stress.js"
+    "stress": "node tests/run-stress.js",
+    "restore": "node tests/run-restore.js"
   }
 }

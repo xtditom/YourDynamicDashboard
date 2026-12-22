@@ -146,7 +146,7 @@ test("a colour picked in the open full settings panel is saved", async () => {
   navigator.userActivation.isActive = true;
   window.__settingsManagerInstance = null;
 
-  const picker = new FakeElement("input", "fs-bg-primary-picker");
+  const picker = new FakeElement("input", "fs-color-bg-primary");
   picker.classList.add("color-picker");
   picker.value = "#112233";
   panel.els.fsColorControls.fire("input", { target: picker });

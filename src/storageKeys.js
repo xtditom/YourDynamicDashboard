@@ -74,6 +74,10 @@ const EXTRA_STORAGE_KEYS = [
   "yd_lon",
 ];
 
+// Set when the user keeps an all-black theme, so it is not offered again. Restore
+// and reset clear it.
+export const BLACK_THEME_KEPT_KEY = "ydd_black_theme_kept";
+
 const YDD_STORAGE_KEYS = new Set([
   ...Object.keys(CONFIG.defaults),
   ...EXTRA_STORAGE_KEYS,
@@ -91,6 +95,7 @@ const INTERNAL_STORAGE_KEYS = new Set([
   "ydd_daily_greeting",
   "ydd_news_fetch_lock",
   SEEN_NOTICE_KEY,
+  BLACK_THEME_KEPT_KEY,
 ]);
 const BACKGROUND_URL_KEYS = new Set([
   "backgroundImage",

@@ -20,6 +20,7 @@ import { CommandPalette } from "./modules/palette.js";
 import { ZenModeController } from "./modules/zenMode.js";
 import { initializeDefaultTasks } from "./utils.js";
 import { isYddStorageKey } from "./storageKeys.js";
+import { isThemeRecoveryPending } from "./themeRecovery.js";
 
 // Startup migration
 function initializeGlowDefault() {
@@ -352,10 +353,16 @@ document.addEventListener("DOMContentLoaded", () => {
       `gradient-${gradientId}`,
     );
   } else {
-    const normalThemeId = state.get("normalThemeId") || "default-dark";
+    // While an all-black theme awaits a choice, the default dark one is shown.
+    const recovering = isThemeRecoveryPending();
+    const normalThemeId = recovering
+      ? "default-dark"
+      : state.get("normalThemeId") || "default-dark";
     document.body.setAttribute("data-theme-id", normalThemeId);
     document.documentElement.setAttribute("data-theme-id", normalThemeId);
-    if (state.get("darkMode")) document.body.setAttribute("data-theme", "dark");
+    if (recovering || state.get("darkMode")) {
+      document.body.setAttribute("data-theme", "dark");
+    }
   }
 
   state.subscribe((key, value) => {
