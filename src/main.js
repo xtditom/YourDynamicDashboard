@@ -279,6 +279,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Data migration
   initialize("To-Do migration", () => {
+    // Unreadable or newer-version tasks are left as they are.
+    if (state.holdsUnusableValue("todos")) return;
     const oldTodosJson = localStorage.getItem("todos");
     if (oldTodosJson) {
       const parsed = JSON.parse(oldTodosJson);

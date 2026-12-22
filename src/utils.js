@@ -569,6 +569,8 @@ export function markDefaultTaskIncomplete(taskIdOrText) {
 
 export function initializeDefaultTasks() {
   if (state.get("defaultTasksPinned")) return;
+  // Unreadable stored tasks are not replaced without a user action.
+  if (state.holdsUnusableValue("todos")) return;
   const todos = state.get("todos") || [];
   let slots = 2;
   todos.forEach((task) => {

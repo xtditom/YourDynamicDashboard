@@ -104,6 +104,13 @@ body.loaded #shortcuts-container.position-right .shortcut-item {
   transform: scale(1.1);
 }
 
+.shortcut-item.is-unsupported {
+  cursor: not-allowed;
+}
+.shortcut-item.is-unsupported .shortcut-icon {
+  opacity: 0.45;
+}
+
 .shortcut-label {
   background-color: #1f2937;
   color: #f9fafb;
@@ -228,6 +235,10 @@ body.gradient-light .shortcut-editor-item .icon-container:hover .icon {
 .shortcut-editor-item input:focus {
   border-color: var(--accent-color);
   background-color: var(--bg-secondary);
+}
+.shortcut-unsupported-note {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
 }
 .shortcut-editor-item .actions {
   display: flex;

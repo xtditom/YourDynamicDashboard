@@ -20,7 +20,14 @@ import {
   NEWS_REFRESH_INTERVALS,
 } from "../config.js";
 import {
+  countRecoveryCopies,
+  deleteRecoveryData,
+  downloadRecovery,
+} from "../recovery.js";
+import { getShortcutIcon, UNSUPPORTED_LINK_NOTE } from "./shortcuts.js";
+import {
   getBindableKey,
+  isNavigableUrl,
   MAX_SHORTCUTS,
   MIN_SHORTCUTS,
   validateImageBlob,
@@ -1296,7 +1303,37 @@ export class FullSettingsModal {
 
     const backupControls = this._el("div", { className: "fs-backup-controls" });
     backupControls.append(backupBtn, restoreBtn, restoreInput, resetBtn);
-    pane.appendChild(this._section("Backup & Restore", [backupControls]));
+
+    // Shown only while recovered data exists.
+    const recoveryLabel = this._el("span");
+    const recoveryDownload = this._el("button", {
+      type: "button",
+      className: "settings-button",
+      textContent: "Download",
+    });
+    const recoveryDelete = this._el("button", {
+      type: "button",
+      className: "settings-button danger-hover",
+      textContent: "Delete",
+    });
+    const recoveryControls = this._el("div", {
+      className: "fs-backup-controls",
+    });
+    recoveryControls.append(recoveryDownload, recoveryDelete);
+    const recoveryRow = this._row(
+      recoveryLabel,
+      "Originals kept because they could not be used as they were.",
+      recoveryControls,
+    );
+    recoveryRow.classList.add("hidden");
+    this.els.fsRecoveryRow = recoveryRow;
+    this.els.fsRecoveryLabel = recoveryLabel;
+    this.els.fsRecoveryDownload = recoveryDownload;
+    this.els.fsRecoveryDelete = recoveryDelete;
+
+    pane.appendChild(
+      this._section("Backup & Restore", [backupControls, recoveryRow]),
+    );
 
     const todoToggle = this._toggle("fs-todo-toggle");
     const appsToggle = this._toggle("fs-apps-toggle");
@@ -1718,6 +1755,23 @@ export class FullSettingsModal {
       const sm = this._sm();
       if (sm) sm.restore(e);
     });
+    this.els.fsRecoveryDownload.addEventListener(
+      "click",
+      () => downloadRecovery(),
+    );
+    this.els.fsRecoveryDelete.addEventListener("click", async () => {
+      if (
+        await showCustomModal(
+          "Delete all recovered data? This cannot be undone, so download it " +
+            "first if you may need it.",
+          true,
+          true,
+        )
+      ) {
+        deleteRecoveryData();
+        this._renderRecoveryRow();
+      }
+    });
     this.els.fsReset.addEventListener("click", async () => {
       const sm = this._sm();
       if (sm && typeof sm.resetAll === "function") {
@@ -1881,6 +1935,7 @@ export class FullSettingsModal {
         this.updateWeatherLocationBadge();
       }
       if (!this.isOpen) return;
+      this._renderRecoveryRow();
       this._syncToggle(key, value);
       if (key === "keyMap") {
         this._renderKeyEditor();
@@ -2051,6 +2106,14 @@ export class FullSettingsModal {
     this._updateBgState();
     this._updateColorControlsState();
     this._updateControlAvailability();
+    this._renderRecoveryRow();
+  }
+
+  _renderRecoveryRow() {
+    if (!this.els.fsRecoveryRow) return;
+    const count = countRecoveryCopies();
+    this.els.fsRecoveryRow.classList.toggle("hidden", count === 0);
+    this.els.fsRecoveryLabel.textContent = `Recovered data (${count})`;
   }
 
   // Modal lifecycle
@@ -3132,7 +3195,7 @@ export class FullSettingsModal {
         title: "Click to upload custom icon",
       });
       const img = this._el("img", {
-        src: s.customIcon || s.icon || getIconUrl(s.url),
+        src: getShortcutIcon(s),
         className: "icon",
         alt: `${s.name} icon`,
       });
@@ -3167,7 +3230,12 @@ export class FullSettingsModal {
         maxlength: "2048",
         "aria-label": `${s.name} shortcut URL`,
       });
-      inputsDiv.append(nameInput, urlInput);
+      const unsupportedNote = this._el("small", {
+        className: "shortcut-unsupported-note",
+        textContent: UNSUPPORTED_LINK_NOTE,
+      });
+      unsupportedNote.hidden = isNavigableUrl(s.url);
+      inputsDiv.append(nameInput, urlInput, unsupportedNote);
 
       const triggerSave = () => {
         const sm = this._sm();
@@ -3178,6 +3246,9 @@ export class FullSettingsModal {
             urlInput.value = saved.url;
           }
         }
+        unsupportedNote.hidden = isNavigableUrl(
+          state.get("userShortcuts")?.[index]?.url,
+        );
       };
       nameInput.addEventListener("blur", triggerSave);
       urlInput.addEventListener("blur", triggerSave);

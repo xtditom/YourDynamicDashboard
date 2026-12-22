@@ -1,7 +1,20 @@
 import { state } from "../state.js";
 import { getIconUrl, showCustomModal } from "../utils.js";
 import { CONFIG } from "../config.js";
-import { MIN_SHORTCUTS } from "../validators.js";
+import {
+  FALLBACK_ICON_PATH,
+  isNavigableUrl,
+  MIN_SHORTCUTS,
+} from "../validators.js";
+
+export const UNSUPPORTED_LINK_NOTE = "Not supported: YDD cannot open this link.";
+
+// No favicon is requested for an address YDD will not open.
+export function getShortcutIcon(shortcut) {
+  if (shortcut.customIcon) return shortcut.customIcon;
+  if (!isNavigableUrl(shortcut.url)) return FALLBACK_ICON_PATH;
+  return shortcut.icon || getIconUrl(shortcut.url);
+}
 
 // Browser capability detection
 function isMicrosoftEdgeBrowser() {
@@ -64,6 +77,7 @@ export class Shortcuts {
   ensureMinimumShortcuts(current = state.get("userShortcuts")) {
     const next = Array.isArray(current) ? [...current] : [];
     if (next.length >= MIN_SHORTCUTS) return true;
+    const unusable = state.holdsUnusableValue("userShortcuts");
 
     const existingUrls = new Set(next.map((shortcut) => shortcut.url));
     for (const shortcut of this.defaults) {
@@ -76,6 +90,11 @@ export class Shortcuts {
       existingUrls.add(shortcut.url);
     }
 
+    // A stored list that cannot be read is not replaced until the user edits.
+    if (unusable) {
+      state.showWithoutSaving("userShortcuts", next);
+      return true;
+    }
     return next.length >= MIN_SHORTCUTS && state.set("userShortcuts", next);
   }
 
@@ -205,8 +224,14 @@ export class Shortcuts {
 
     items.forEach((shortcut, index) => {
       const link = document.createElement("a");
-      link.href = shortcut.url;
       link.className = "shortcut-item";
+      if (isNavigableUrl(shortcut.url)) {
+        link.href = shortcut.url;
+      } else {
+        link.classList.add("is-unsupported");
+        link.title = UNSUPPORTED_LINK_NOTE;
+        link.setAttribute("aria-disabled", "true");
+      }
       link.dataset.source = shortcut.source || "shortcut";
       const targets = state.get("linkTargets") || CONFIG.defaults.linkTargets;
       link.target = targets.shortcuts || "_blank";
@@ -217,8 +242,7 @@ export class Shortcuts {
 
       const img = document.createElement("img");
       img.className = "ydd-asset-image";
-      img.src = shortcut.customIcon || shortcut.icon ||
-        getIconUrl(shortcut.url);
+      img.src = getShortcutIcon(shortcut);
       img.alt = shortcut.name;
       img.onerror = () => {
         img.style.display = "none";

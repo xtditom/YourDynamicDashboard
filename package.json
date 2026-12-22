@@ -1,0 +1,14 @@
+{
+  "name": "yourdynamicdashboard",
+  "private": true,
+  "description": "Development tooling only. The shipped extension has no build step and no dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=23.5"
+  },
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.js\"",
+    "check": "node tests/check.js",
+    "stress": "node tests/run-stress.js"
+  }
+}

@@ -651,6 +651,12 @@ body.has-custom-bg .tool-edit-button {
   transform: translateY(10px) scale(0.96);
   transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
 }
+.ydd-data-notice p {
+  margin: 0 0 0.6rem;
+}
+.ydd-data-notice .settings-button {
+  padding: 0.3rem 0.9rem;
+}
 .mini-settings-hint.visible {
   opacity: 1;
   visibility: visible;

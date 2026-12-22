@@ -11,6 +11,20 @@ import {
   SEARCH_SUGGESTION_MODES,
 } from "./config.js";
 import {
+  addRecoveryCopy,
+  createRecoveryCopy,
+  isRecoverable,
+  showRecoveryFailureNotice,
+  showRecoveryNotice,
+  showUnusableNotice,
+} from "./recovery.js";
+import {
+  isRawStorageKey,
+  STATE_SCHEMA_VERSION,
+  STATE_VERSION_PREFIX,
+} from "./storageKeys.js";
+import {
+  isContentPreserved,
   normalizeStoredBackgroundUrl,
   normalizeStoredImageDataUrl,
   normalizeStoredThemeColor,
@@ -23,10 +37,6 @@ import {
   sanitizeShortcuts,
 } from "./validators.js";
 
-// State configuration
-const STATE_SCHEMA_VERSION = 1;
-const VERSION_PREFIX = "ydd_state_version:";
-
 // State manager
 class StateManager {
   constructor() {
@@ -36,7 +46,7 @@ class StateManager {
   }
 
   versionKey(key) {
-    return `${VERSION_PREFIX}${key}`;
+    return `${STATE_VERSION_PREFIX}${key}`;
   }
 
   areEqual(left, right) {
@@ -290,10 +300,61 @@ class StateManager {
     if (serialized === undefined) {
       throw new TypeError(`The value for ${key} is not serializable.`);
     }
+    const previous = localStorage.getItem(key);
     localStorage.setItem(key, serialized);
-    localStorage.setItem(this.versionKey(key), String(STATE_SCHEMA_VERSION));
+    try {
+      localStorage.setItem(this.versionKey(key), String(STATE_SCHEMA_VERSION));
+    } catch (error) {
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+      throw error;
+    }
   }
 
+  defaultValue(key) {
+    return this.clone(
+      key === "keyMap" ? DEFAULT_KEY_MAP : CONFIG.defaults[key],
+    );
+  }
+
+  // Interprets a stored value. Never writes.
+  readStored(key, raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      const storedVersion = Number(
+        localStorage.getItem(this.versionKey(key)) || 0,
+      );
+      if (
+        !Number.isFinite(storedVersion) ||
+        storedVersion > STATE_SCHEMA_VERSION
+      ) {
+        throw new TypeError(`Unsupported state version for ${key}`);
+      }
+      return { parsed, value: this.normalizeValue(key, parsed) };
+    } catch (error) {
+      return { error };
+    }
+  }
+
+  // True if overwriting this stored value would lose none of its content.
+  isPreserved(key, raw) {
+    if (isRawStorageKey(key)) return true;
+    const stored = this.readStored(key, raw);
+    return !stored.error && isContentPreserved(stored.parsed, stored.value);
+  }
+
+  // True if something is stored but cannot be used, so the default is shown.
+  // Code that saves on its own, without a user action, must not replace it.
+  holdsUnusableValue(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw !== null && Boolean(this.readStored(key, raw).error);
+    } catch {
+      return true;
+    }
+  }
+
+  // Loading returns a safe view; the stored original is left as it is.
   get(key) {
     if (this.cache[key] !== undefined) {
       return this.clone(this.cache[key]);
@@ -305,57 +366,49 @@ class StateManager {
     } catch (error) {
       console.error(`Could not read ${key} from localStorage:`, error);
       this.showStorageWarning();
-      return key === "keyMap"
-        ? this.clone(DEFAULT_KEY_MAP)
-        : this.clone(CONFIG.defaults[key]);
+      return this.defaultValue(key);
     }
-    if (fromDisk !== null) {
-      try {
-        const parsed = JSON.parse(fromDisk);
+    if (fromDisk === null) return this.defaultValue(key);
 
-        const storedVersion = Number(
-          localStorage.getItem(this.versionKey(key)) || 0,
-        );
-        if (
-          !Number.isFinite(storedVersion) ||
-          storedVersion > STATE_SCHEMA_VERSION
-        ) {
-          throw new TypeError(`Unsupported state version for ${key}`);
-        }
-        const normalized = this.normalizeValue(key, parsed);
-        this.cache[key] = normalized;
-        if (
-          storedVersion !== STATE_SCHEMA_VERSION ||
-          !this.areEqual(normalized, parsed)
-        ) {
-          try {
-            this.writeValue(key, normalized);
-          } catch (writeError) {
-            console.warn(
-              `Could not persist normalized state for ${key}.`,
-              writeError,
-            );
-            this.showStorageWarning();
-          }
-        }
-        return this.clone(normalized);
-      } catch (e) {
-        console.warn(`Corrupt state for ${key}, resetting to its default.`, e);
-        try {
-          localStorage.removeItem(key);
-          localStorage.removeItem(this.versionKey(key));
-        } catch (removeError) {
-          console.warn(
-            `Could not remove corrupt state for ${key}.`,
-            removeError,
-          );
-        }
-      }
+    const stored = this.readStored(key, fromDisk);
+    if (stored.error) {
+      console.warn(
+        `Stored ${key} cannot be used. It was left unchanged.`,
+        stored.error,
+      );
+      showUnusableNotice(
+        key,
+        fromDisk,
+        localStorage.getItem(this.versionKey(key)),
+      );
     }
+    this.cache[key] = stored.error ? this.defaultValue(key) : stored.value;
+    return this.clone(this.cache[key]);
+  }
 
-    if (key === "keyMap") return this.clone(DEFAULT_KEY_MAP);
+  // Changes what this tab shows without saving it.
+  showWithoutSaving(key, value) {
+    this.cache[key] = this.clone(value);
+  }
 
-    return this.clone(CONFIG.defaults[key]);
+  // Copies a stored value that is about to be overwritten and would lose content.
+  // Reads storage, not the cache. Returns false if the copy could not be made.
+  keepOriginal(key) {
+    if (!isRecoverable(key)) return true;
+    const raw = localStorage.getItem(key);
+    if (raw === null || this.isPreserved(key, raw)) return true;
+    const copy = createRecoveryCopy(
+      raw,
+      localStorage.getItem(this.versionKey(key)),
+    );
+    try {
+      if (addRecoveryCopy(key, copy)) showRecoveryNotice(key);
+    } catch (error) {
+      console.error(`Could not keep a recovery copy of ${key}:`, error);
+      showRecoveryFailureNotice(key, copy, error);
+      return false;
+    }
+    return true;
   }
 
   set(key, value) {
@@ -371,6 +424,7 @@ class StateManager {
     if (this.areEqual(previous, value)) return true;
 
     try {
+      if (!this.keepOriginal(key)) return false;
       if (value === undefined) {
         localStorage.removeItem(key);
         localStorage.removeItem(this.versionKey(key));
@@ -400,6 +454,10 @@ class StateManager {
 
   clearCache(key) {
     delete this.cache[key];
+  }
+
+  clearAllCache() {
+    this.cache = {};
   }
 
   notify(key, value) {

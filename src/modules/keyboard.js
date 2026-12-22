@@ -1,5 +1,6 @@
 import { state } from "../state.js";
 import { COMMAND_PALETTE_SHORTCUT_USE_LIMIT } from "../config.js";
+import { isNavigableUrl } from "../validators.js";
 
 // Keyboard manager
 export class KeyboardManager {
@@ -160,7 +161,7 @@ export class KeyboardManager {
   launchShortcut(index) {
     if (state.get("zenMode")) return;
     const shortcuts = state.get("userShortcuts");
-    if (shortcuts && shortcuts[index]) {
+    if (isNavigableUrl(shortcuts?.[index]?.url)) {
       const targets = state.get("linkTargets") || {};
       window.open(shortcuts[index].url, targets.shortcuts || "_blank");
     }

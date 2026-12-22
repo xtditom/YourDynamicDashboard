@@ -12,10 +12,28 @@ import {
 } from "../utils.js";
 import { secondStorage } from "../secondStorage.js";
 import {
+  createRecoveryCopy,
+  describeKeys,
+  downloadJson,
+  isRecoverable,
+  parseRecoveryCopies,
+  RECOVERY_PREFIX,
+  uniqueRecoveryCopies,
+} from "../recovery.js";
+import {
+  buildBackupEntries,
   clearYddLocalStorage,
-  getYddStorageEntries,
+  getYddOwnedEntries,
+  isYddStorageKey,
+  replaceYddStorage,
+  STATE_VERSION_PREFIX,
+  validateRecoveryData,
   validateYddStorageEntries,
 } from "../storageKeys.js";
+import {
+  getShortcutIcon,
+  UNSUPPORTED_LINK_NOTE,
+} from "./shortcuts.js";
 import {
   clearSuggestionCache,
   dismissSearchSuggestionBadge,
@@ -23,6 +41,7 @@ import {
   syncSuggestionModeSelect,
 } from "./suggestions.js";
 import {
+  isNavigableUrl,
   isValidImageDataUrl,
   isValidThemeColor,
   MAX_SHORTCUT_NAME_LENGTH,
@@ -4060,17 +4079,39 @@ export class SettingsManager {
         true,
       )
     ) {
+      let imageDeleted = true;
       try {
         await secondStorage.deleteImage();
-        await secondStorage.deleteRandomBackgroundQueue();
-        await secondStorage.deleteRandomBackgroundCurrent();
-      } catch (e) {
-        console.error("Failed to wipe IndexedDB:", e);
+      } catch (error) {
+        imageDeleted = false;
+        console.error("Failed to delete the background image:", error);
+      }
+      await this._clearBackgroundExtras();
+      if (!imageDeleted) {
+        await showCustomModal(
+          "The stored background image could not be deleted, so it may still " +
+            "be there after the reload. Everything else will be reset.",
+        );
       }
       clearSuggestionCache();
-      await window.__newsFeedInstance?.revokeAllPublisherAccess?.();
       clearYddLocalStorage();
       location.reload();
+    }
+  }
+
+  // The random background queue and news access. A failure is only logged.
+  async _clearBackgroundExtras() {
+    const tasks = [
+      () => secondStorage.deleteRandomBackgroundQueue(),
+      () => secondStorage.deleteRandomBackgroundCurrent(),
+      () => window.__newsFeedInstance?.revokeAllPublisherAccess?.(),
+    ];
+    for (const task of tasks) {
+      try {
+        await task();
+      } catch (error) {
+        console.error("Background cleanup failed:", error);
+      }
     }
   }
 
@@ -4097,7 +4138,7 @@ export class SettingsManager {
       iconContainer.title = "Click to upload custom icon";
 
       const img = document.createElement("img");
-      img.src = s.customIcon || s.icon || getIconUrl(s.url);
+      img.src = getShortcutIcon(s);
       img.className = "icon ydd-asset-image";
       img.alt = `${s.name} icon`;
 
@@ -4137,8 +4178,16 @@ export class SettingsManager {
       urlInput.setAttribute("aria-label", `${s.name} shortcut URL`);
       urlInput.maxLength = 2048;
 
+      const unsupportedNote = document.createElement("small");
+      unsupportedNote.className = "shortcut-unsupported-note";
+      unsupportedNote.textContent = UNSUPPORTED_LINK_NOTE;
+      unsupportedNote.hidden = isNavigableUrl(s.url);
+
       const triggerSave = () => {
         this.updateShortcut(index, nameInput.value, urlInput.value);
+        unsupportedNote.hidden = isNavigableUrl(
+          state.get("userShortcuts")?.[index]?.url,
+        );
       };
 
       nameInput.addEventListener("blur", triggerSave);
@@ -4148,6 +4197,7 @@ export class SettingsManager {
 
       inputsDiv.appendChild(nameInput);
       inputsDiv.appendChild(urlInput);
+      inputsDiv.appendChild(unsupportedNote);
 
       const actionsDiv = document.createElement("div");
       actionsDiv.className = "actions";
@@ -4169,8 +4219,7 @@ export class SettingsManager {
 
       resetBtn.addEventListener("click", () => {
         this.updateShortcut(index, nameInput.value, urlInput.value, null, true);
-        const autoIcon = getIconUrl(urlInput.value);
-        img.src = autoIcon;
+        img.src = getShortcutIcon({ url: urlInput.value });
         resetBtn.style.display = "none";
       });
 
@@ -4300,15 +4349,27 @@ export class SettingsManager {
       0,
       MAX_SHORTCUT_NAME_LENGTH,
     );
+    // Only a changed address is validated, so that a stored link YDD cannot
+    // open can still be renamed, and leaving its fields saves nothing.
+    const requestedUrl = String(url || "").trim();
+    const urlChanged = requestedUrl !== String(current[index]?.url).trim();
+    const iconChanged = removeCustomIcon ||
+      (customIconData !== undefined && customIconData !== null);
+    if (!urlChanged && !iconChanged && cleanName === current[index]?.name) {
+      return true;
+    }
     if (!cleanName) {
       void showCustomModal("Enter a shortcut name.");
       return false;
     }
-    try {
-      url = normalizeHttpUrl(url);
-    } catch (error) {
-      void showCustomModal(error.message);
-      return false;
+    url = current[index].url;
+    if (urlChanged) {
+      try {
+        url = normalizeHttpUrl(requestedUrl);
+      } catch (error) {
+        void showCustomModal(error.message);
+        return false;
+      }
     }
     if (current[index]) {
       current[index].name = cleanName;
@@ -4334,7 +4395,7 @@ export class SettingsManager {
       }
       if (removeCustomIcon) {
         delete current[index].customIcon;
-        current[index].icon = getIconUrl(url);
+        if (isNavigableUrl(url)) current[index].icon = getIconUrl(url);
       }
       return state.set("userShortcuts", current);
     }
@@ -4388,30 +4449,29 @@ export class SettingsManager {
         if (localStorage.getItem("has_idb_bg") === "true") throw error;
         console.warn("IndexedDB was unavailable during backup:", error);
       }
-      const data = {
-        format: "YourDynamicDashboard",
-        version: 2,
-        createdAt: new Date().toISOString(),
-        localStorage: getYddStorageEntries(),
-        backgroundImage: backgroundBlob
-          ? await this.blobToDataUrl(backgroundBlob)
-          : null,
-      };
-      const blob = new Blob([JSON.stringify(data)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "ydd-backup.json";
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      downloadJson(
+        "ydd-backup.json",
+        await this._createBackupData(getYddOwnedEntries(), backgroundBlob),
+      );
     } catch (error) {
       console.error("Backup failed:", error);
       showCustomModal(
         "The backup could not be created. Your data was not changed.",
       );
     }
+  }
+
+  // Builds a backup file from the given storage entries and background image.
+  async _createBackupData(entries, image) {
+    const { localStorage: settings, recovery } = buildBackupEntries(entries);
+    return {
+      format: "YourDynamicDashboard",
+      version: 2,
+      createdAt: new Date().toISOString(),
+      localStorage: settings,
+      backgroundImage: image ? await this.blobToDataUrl(image) : null,
+      ...(Object.keys(recovery).length ? { recovery } : {}),
+    };
   }
 
   getThemeType(theme) {
@@ -4445,93 +4505,242 @@ export class SettingsManager {
       : "light";
   }
 
+  // Settings and the background image are in two stores that cannot be saved as
+  // one unit. Order: read the whole file, save the image, then replace the
+  // settings with no await, so a rollback never erases a later save elsewhere.
   async restore(e) {
     const file = e.target.files[0];
     if (!file) return;
-
-    let previousEntries = {};
-    let previousBackground = null;
-    let mutationStarted = false;
     try {
-      previousEntries = getYddStorageEntries();
-      try {
-        previousBackground = await secondStorage.getImage();
-      } catch (error) {
-        if (localStorage.getItem("has_idb_bg") === "true") {
-          throw new Error(
-            "The existing background could not be read safely before restore.",
-            { cause: error },
-          );
-        }
-        console.warn("IndexedDB was unavailable before restore:", error);
-      }
-      const data = JSON.parse(await file.text());
-      const isCurrentFormat = data?.format === "YourDynamicDashboard" &&
-        data?.version === 2;
-      const entries = validateYddStorageEntries(
-        isCurrentFormat ? data.localStorage : data,
-      );
-
-      let restoredBackground = null;
-      if (isCurrentFormat && data.backgroundImage !== null) {
-        if (!isValidImageDataUrl(data.backgroundImage, 20 * 1024 * 1024)) {
-          throw new TypeError("Invalid background image in backup.");
-        }
-        restoredBackground = await this.dataUrlToBlob(data.backgroundImage);
-        await validateImageBlob(restoredBackground);
-      }
-
-      mutationStarted = true;
-      clearYddLocalStorage();
-      Object.entries(entries).forEach(([key, value]) =>
-        localStorage.setItem(key, value)
-      );
-
-      if (isCurrentFormat) {
-        if (restoredBackground) {
-          await secondStorage.saveImage(restoredBackground);
-          localStorage.setItem("has_idb_bg", "true");
-        } else {
-          await secondStorage.deleteImage();
-          localStorage.removeItem("has_idb_bg");
-        }
-      } else if (entries.has_idb_bg === "true" && !previousBackground) {
-        localStorage.removeItem("has_idb_bg");
-      }
-
-      await secondStorage.deleteRandomBackgroundQueue();
-      await secondStorage.deleteRandomBackgroundCurrent();
-
-      await window.__newsFeedInstance?.revokeAllPublisherAccess?.();
-      location.reload();
-    } catch (error) {
-      console.error("Restore failed:", error);
-      let rollbackSucceeded = true;
-      if (mutationStarted) {
-        try {
-          clearYddLocalStorage();
-          Object.entries(previousEntries).forEach(([key, value]) =>
-            localStorage.setItem(key, value)
-          );
-          if (previousBackground) {
-            await secondStorage.saveImage(previousBackground);
-          } else {
-            await secondStorage.deleteImage();
-          }
-        } catch (rollbackError) {
-          rollbackSucceeded = false;
-          console.error("Restore rollback failed:", rollbackError);
-        }
-      }
-      showCustomModal(
-        rollbackSucceeded
-          ? "Invalid or incomplete backup. Your current data was preserved."
-          : "Restore failed and some previous data could not be recovered. " +
-            "Reload the tab before making more changes.",
-      );
+      await this._restoreFile(file);
     } finally {
       e.target.value = "";
     }
+  }
+
+  async _restoreFile(file) {
+    let backup;
+    try {
+      backup = await this._readBackup(file);
+    } catch (error) {
+      console.error("Restore failed:", error);
+      void showCustomModal(
+        "Invalid or incomplete backup. Your current data was preserved.",
+      );
+      return;
+    }
+
+    let previousImage = null;
+    try {
+      previousImage = await secondStorage.getImage() || null;
+    } catch (error) {
+      if (localStorage.getItem("has_idb_bg") === "true") {
+        console.error("Restore failed:", error);
+        void showCustomModal(
+          "The existing background could not be read safely, so nothing was " +
+            "restored. Your current data was preserved.",
+        );
+        return;
+      }
+      console.warn("IndexedDB was unavailable before restore:", error);
+    }
+
+    const changesImage = backup.isCurrentFormat &&
+      Boolean(backup.image || previousImage);
+    if (changesImage) {
+      try {
+        await this._storeImage(backup.image);
+      } catch (error) {
+        console.error("Restore failed:", error);
+        void showCustomModal(
+          `The background image could not be ${
+            backup.image ? "saved" : "removed"
+          }, so nothing was restored. Your current data was preserved.`,
+        );
+        return;
+      }
+    }
+
+    // No await from the snapshot until the settings are replaced or put back.
+    let previousEntries = {};
+    let replacing = false;
+    let settingsRestored = true;
+    try {
+      previousEntries = getYddOwnedEntries();
+      const entries = this._buildRestoredEntries(
+        previousEntries,
+        backup,
+        previousImage,
+      );
+      replacing = true;
+      replaceYddStorage(entries);
+    } catch (error) {
+      console.error("Restore failed:", error);
+      if (replacing) {
+        try {
+          replaceYddStorage(previousEntries);
+        } catch (rollbackError) {
+          settingsRestored = false;
+          console.error("Settings rollback failed:", rollbackError);
+        }
+      }
+      let imageRestored = true;
+      if (changesImage) {
+        try {
+          await this._storeImage(previousImage);
+        } catch (rollbackError) {
+          imageRestored = false;
+          console.error("Background rollback failed:", rollbackError);
+        }
+      }
+      await this._reportRestoreFailure({
+        settingsRestored,
+        imageRestored,
+        previousEntries,
+        previousImage,
+      });
+      return;
+    }
+
+    state.clearAllCache();
+    await this._clearBackgroundExtras();
+    // Rejected now, or set aside when the file was made and so not in it as
+    // settings.
+    const setAside = [
+      ...backup.rejected.map(([key]) => key),
+      ...Object.keys(backup.recovery).filter((key) => !(key in backup.entries)),
+    ];
+    if (setAside.length) {
+      await showCustomModal(
+        "Backup restored. Some items could not be used as they were and are " +
+          `kept as recovered data: ${describeKeys(setAside)}.\n\nYou can ` +
+          "download them under Backup & Restore in the full settings.",
+      );
+    }
+    location.reload();
+  }
+
+  // Reads, validates and decodes a backup file. Changes nothing.
+  async _readBackup(file) {
+    const data = JSON.parse(await file.text());
+    const isCurrentFormat = data?.format === "YourDynamicDashboard" &&
+      data?.version === 2;
+    const rejected = [];
+    const entries = validateYddStorageEntries(
+      isCurrentFormat ? data.localStorage : data,
+      rejected,
+    );
+    const recovery = isCurrentFormat
+      ? validateRecoveryData(data.recovery)
+      : {};
+
+    let image = null;
+    if (isCurrentFormat && data.backgroundImage !== null) {
+      if (!isValidImageDataUrl(data.backgroundImage, 20 * 1024 * 1024)) {
+        throw new TypeError("Invalid background image in backup.");
+      }
+      image = await this.dataUrlToBlob(data.backgroundImage);
+      await validateImageBlob(image);
+    }
+    return { isCurrentFormat, entries, rejected, recovery, image };
+  }
+
+  _storeImage(image) {
+    return image
+      ? secondStorage.saveImage(image)
+      : secondStorage.deleteImage();
+  }
+
+  // Everything YDD will own after the restore. Existing recovery copies stay;
+  // copies from the file, rejected values and any current value that only
+  // exists in place are added to them. A restore drops no copy, even past the
+  // limit that applies to edits.
+  _buildRestoredEntries(previous, backup, previousImage) {
+    const entries = { ...backup.entries };
+    if (backup.isCurrentFormat) {
+      if (backup.image) entries.has_idb_bg = "true";
+      else delete entries.has_idb_bg;
+    } else if (entries.has_idb_bg === "true" && !previousImage) {
+      delete entries.has_idb_bg;
+    }
+
+    const copies = new Map();
+    const keep = (key, ...added) =>
+      copies.set(key, [...(copies.get(key) || []), ...added]);
+    Object.entries(previous).forEach(([key, raw]) => {
+      if (key.startsWith(RECOVERY_PREFIX)) {
+        keep(key.slice(RECOVERY_PREFIX.length), ...parseRecoveryCopies(raw));
+      }
+    });
+    Object.entries(backup.recovery).forEach(([key, added]) =>
+      keep(key, ...added)
+    );
+    backup.rejected.forEach(([key, raw]) =>
+      keep(key, createRecoveryCopy(raw))
+    );
+    Object.entries(previous).forEach(([key, raw]) => {
+      if (
+        isYddStorageKey(key) && isRecoverable(key) && raw !== entries[key] &&
+        !state.isPreserved(key, raw)
+      ) {
+        keep(
+          key,
+          createRecoveryCopy(raw, previous[STATE_VERSION_PREFIX + key]),
+        );
+      }
+    });
+
+    copies.forEach((list, key) => {
+      if (list.length) {
+        entries[RECOVERY_PREFIX + key] = JSON.stringify(
+          uniqueRecoveryCopies(list),
+        );
+      }
+    });
+    return entries;
+  }
+
+  async _reportRestoreFailure({
+    settingsRestored,
+    imageRestored,
+    previousEntries,
+    previousImage,
+  }) {
+    if (settingsRestored && imageRestored) {
+      void showCustomModal(
+        "The backup could not be saved, probably because browser storage is " +
+          "full. Your previous settings and background were kept.",
+      );
+      return;
+    }
+
+    const failed = [
+      !settingsRestored && "settings",
+      !imageRestored && "background image",
+    ].filter(Boolean).join(" and ");
+    // Built from memory, so it does not depend on the storage that just failed.
+    let data;
+    try {
+      data = await this._createBackupData(previousEntries, previousImage);
+    } catch (error) {
+      console.error("Could not encode the previous background:", error);
+      data = await this._createBackupData(previousEntries, null);
+    }
+    void showCustomModal(
+      `The restore failed, and your previous ${failed} could not be put back.` +
+        "\n\nDownload your previous data now. It is a normal backup file " +
+        "that you can restore after freeing space. Then reload this tab " +
+        "before making more changes.",
+      false,
+      false,
+      [
+        {
+          text: "Download previous data",
+          value: () => downloadJson("ydd-previous-data.json", data),
+        },
+        { text: "Close", value: null, width: "120px" },
+      ],
+    );
   }
 
   blobToDataUrl(blob) {

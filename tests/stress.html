@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>YDD storage stress test</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+    pre { white-space: pre-wrap; }
+    #warning { color: #b00020; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Storage stress test (development only)</h1>
+  <p>
+    Open this page in two or more tabs or windows of the unpacked or temporary
+    extension, then press Run in one of them. It uses only the
+    <code>localStorage</code> key <code>ydd_test_stress_list</code> and removes
+    it afterwards. It does not read or change your dashboard data.
+  </p>
+  <p id="warning" hidden>Not an extension page: results here do not count.</p>
+  <p>
+    <label>Operations per tab <input id="ops" type="number" value="500" min="1" autocomplete="off"></label>
+    <label>Runs <input id="runs" type="number" value="5" min="1" autocomplete="off"></label>
+    <button id="run" type="button">Run</button>
+  </p>
+  <pre id="status">Ready.</pre>
+  <pre id="result"></pre>
+  <script src="stress.js"></script>
+</body>
+</html>
