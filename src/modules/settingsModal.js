@@ -11,6 +11,8 @@ import { syncFontSelect } from "./fontLoader.js";
 import {
   chooseGeocodingResult,
   createHoverPauseTimer,
+  fetchJson,
+  GEOCODING_TIMEOUT_MS,
   getGeocodingResults,
   getIconUrl,
   makeKeyboardInteractive,
@@ -2806,14 +2808,14 @@ export class FullSettingsModal {
     this.els.fsLocInput.disabled = true;
     this.els.fsLocSave.textContent = "...";
     try {
-      const res = await fetch(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${
-          encodeURIComponent(city)
-        }&count=5&language=en&format=json`,
-        { signal: controller.signal },
+      const results = getGeocodingResults(
+        await fetchJson(
+          `https://geocoding-api.open-meteo.com/v1/search?name=${
+            encodeURIComponent(city)
+          }&count=5&language=en&format=json`,
+          { signal: controller.signal, timeoutMs: GEOCODING_TIMEOUT_MS },
+        ),
       );
-      if (!res.ok) throw new Error(`Geocoding request failed (${res.status})`);
-      const results = getGeocodingResults(await res.json());
       if (requestId !== this._locationRequestId) return;
       if (results.length === 0) {
         showCustomModal(

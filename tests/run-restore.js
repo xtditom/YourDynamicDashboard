@@ -8,6 +8,8 @@
 //                                              restored into the working copy
 //   options: --runs=20 --only=full,colour --shots=<directory>
 //            --relay      with --upgrade: the custom suggestion relay field only
+//            --stale      with --upgrade: every other setting, changed after the
+//                         old tab was saved, must survive its restore
 //            --late-load  hold back the page's load event, see below
 //            --early-open with --upgrade: open the full settings before the
 //                         restored page has finished loading
@@ -640,6 +642,89 @@ async function runRelay(browser, extension, addons) {
   return overwritten;
 }
 
+// A tab saved by an older build, restored after the settings were changed. The
+// values the old tab kept must not come back, neither on load nor when the full
+// settings are closed. Use with --upgrade.
+async function runStale(browser, extension, addons) {
+  const later = v300Storage({
+    clockType: "analog",
+    clockFormat: "24",
+    tempUnit: "imperial",
+    tempDisplayMode: true,
+    showTodo: false,
+    showApps: false,
+    showAiTools: false,
+    showDate: true,
+    hideGreetings: true,
+    showEditableText: false,
+    disableAnimations: true,
+    transparencyActive: true,
+    hideVoiceSearch: true,
+    shortcutsPosition: "left",
+    widgetControl: "weather-quote",
+    fontFamily: "manrope",
+    searchSuggestionMode: "history-online",
+    bgBlurIntensity: "20",
+    newsEnabled: false,
+    yd_city: "Dhaka",
+    yd_lat: 23.81,
+    yd_lon: 90.41,
+  });
+  await setStorage(
+    browser,
+    v300Storage({ yd_city: "Oslo", yd_lat: 59.91, yd_lon: 10.75 }),
+  );
+  await browser.open();
+  await openFullSettings(browser);
+  const saved = await browser.chrome(
+    `const tab = gBrowser.selectedTab; await flush(tab);
+     return SessionStore.getTabState(tab);`,
+  );
+  const fields = Object.keys(JSON.parse(saved).formdata?.id || {}).length;
+  await browser.closeAll();
+  await buildExtension(extension, flags.into);
+  await addons.install();
+
+  const read = async () =>
+    Object.fromEntries(
+      await browser.content("return Object.entries(window.localStorage);"),
+    );
+  const changed = new Set();
+  let count = 0;
+  let replayed = 0;
+  for (let run = 0; run < runs; run += 1) {
+    await setStorage(browser, later);
+    await browser.open();
+    const before = await read();
+    await browser.closeAll();
+    if ("early-open" in flags) await restoreAndOpenEarly(browser, saved);
+    else await restoreState(browser, saved);
+    await browser.ready();
+    if (!("early-open" in flags)) {
+      // Not filled by YDD until the panel opens: only the restore can.
+      replayed += await browser.content(
+        `return document.getElementById("fs-location-input")?.value === "Oslo";`,
+      ) ? 1 : 0;
+      await openFullSettings(browser);
+    }
+    await sleep(500);
+    await browser.click(".fs-close-btn");
+    await sleep(500);
+    const after = await read();
+    const keys = Object.keys(later).filter((key) => after[key] !== before[key]);
+    keys.forEach((key) => changed.add(key));
+    if (keys.length) count += 1;
+  }
+  console.log(
+    `  settings changed after the tab was saved: ${fields} fields saved with ` +
+      `the tab; ${runs} restores, old values put back into the page in ` +
+      `${"early-open" in flags ? "(not counted)" : replayed}, ` +
+      `settings altered in ${count}` +
+      (count ? `: ${[...changed].join(", ")}` : ""),
+  );
+  return count;
+}
+
 // Every colour picker of this build saves its own colour.
 async function runPickers(browser) {
   const problems = [];
@@ -925,7 +1010,9 @@ async function main() {
       `\nFirefox ${session.capabilities.browserVersion}: ${build}`,
     );
     let failures = 0;
-    if (flags.upgrade && "relay" in flags) {
+    if (flags.upgrade && "stale" in flags) {
+      failures += await runStale(browser, extension, addons);
+    } else if (flags.upgrade && "relay" in flags) {
       failures += await runRelay(browser, extension, addons);
     } else if (flags.upgrade) {
       failures += await runUpgrade(browser, extension, addons);

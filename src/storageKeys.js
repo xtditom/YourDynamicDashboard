@@ -82,6 +82,10 @@ const EXTRA_STORAGE_KEYS = [
 // and reset clear it.
 export const BLACK_THEME_KEPT_KEY = "ydd_black_theme_kept";
 
+// The last forecast, with the coordinates it was fetched for. A cache: not
+// backed up, and restore and reset clear it.
+export const WEATHER_CACHE_KEY = "ydd_weather_cache";
+
 const YDD_STORAGE_KEYS = new Set([
   ...Object.keys(CONFIG.defaults),
   ...EXTRA_STORAGE_KEYS,
@@ -100,6 +104,7 @@ const INTERNAL_STORAGE_KEYS = new Set([
   "ydd_news_fetch_lock",
   SEEN_NOTICE_KEY,
   BLACK_THEME_KEPT_KEY,
+  WEATHER_CACHE_KEY,
 ]);
 const BACKGROUND_URL_KEYS = new Set([
   "backgroundImage",

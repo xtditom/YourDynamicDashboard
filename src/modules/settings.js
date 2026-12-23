@@ -13,6 +13,8 @@ import {
   chooseGeocodingResult,
   completeDefaultTask,
   createHoverPauseTimer,
+  fetchJson,
+  GEOCODING_TIMEOUT_MS,
   getGeocodingResults,
   getIconUrl,
   makeKeyboardInteractive,
@@ -2962,14 +2964,14 @@ export class SettingsManager {
     this.els.locInput.disabled = true;
     if (this.els.locSave) this.els.locSave.textContent = "...";
     try {
-      const res = await fetch(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${
-          encodeURIComponent(city)
-        }&count=5&language=en&format=json`,
-        { signal: controller.signal },
+      const results = getGeocodingResults(
+        await fetchJson(
+          `https://geocoding-api.open-meteo.com/v1/search?name=${
+            encodeURIComponent(city)
+          }&count=5&language=en&format=json`,
+          { signal: controller.signal, timeoutMs: GEOCODING_TIMEOUT_MS },
+        ),
       );
-      if (!res.ok) throw new Error(`Geocoding request failed (${res.status})`);
-      const results = getGeocodingResults(await res.json());
       if (requestId !== this._locationRequestId) return;
       if (results.length === 0) {
         showCustomModal(
@@ -3013,11 +3015,10 @@ export class SettingsManager {
 
   async reverseGeocode(lat, lon) {
     try {
-      const res = await fetch(
+      const data = await fetchJson(
         `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
+        { timeoutMs: GEOCODING_TIMEOUT_MS },
       );
-      if (!res.ok) throw new Error(`Reverse geocoding failed (${res.status})`);
-      const data = await res.json();
       if (!data || typeof data !== "object") {
         throw new TypeError("Invalid reverse geocoding response");
       }

@@ -167,6 +167,37 @@ export function getGeocodingResults(payload) {
   );
 }
 
+// Network
+export const GEOCODING_TIMEOUT_MS = 10000;
+
+// Fetches JSON and gives up after `timeoutMs`, the body included. A timeout
+// rejects with a TimeoutError; only an abort through `signal` (a newer request
+// replacing this one) rejects with an AbortError.
+export async function fetchJson(url, { signal, timeoutMs }) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    abort();
+  }, timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    return await response.json();
+  } catch (error) {
+    if (!timedOut) throw error;
+    const timeout = new Error("The request timed out.");
+    timeout.name = "TimeoutError";
+    throw timeout;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
 export function formatLocationResult(result) {
   return [result.name, result.admin1, result.country]
     .filter((part, index, parts) => part && parts.indexOf(part) === index)

@@ -302,35 +302,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initialize("Google Apps", () => new AppGrid());
   initialize("AI Tools", () => new AiTools());
   initialize("Shortcuts", () => new Shortcuts());
-  const settingsManager = initialize("Settings", () => new SettingsManager());
-
-  // Deferred module startup
-  const continueStartup = Promise.resolve(
-    settingsManager?.whenBackgroundReady?.(),
-  )
-    .catch((error) => {
-      console.error("[YDD] Background startup failed:", error);
-    })
-    .then(() => {
-      const weather = initialize("Weather", () => new Weather());
-      return Promise.resolve(weather?.ready).catch((error) => {
-        console.error("[YDD] Weather startup failed:", error);
-      });
-    })
-    .then(() => {
-      initialize("News Feeds", () => new NewsManager());
-      initialize("Full Settings", () => new FullSettingsModal());
-      initialize(
-        "Dark signal theme gesture",
-        () => new DarkSignalThemeGesture(),
-      );
-      initialize("Keyboard", () => new KeyboardManager());
-      initialize("Command Palette", () => new CommandPalette());
-      initialize("Welcome popup", () => manageWelcomePopup());
-    });
-  void continueStartup.catch((error) => {
-    console.error("[YDD] Deferred startup failed:", error);
-  });
+  initialize("Settings", () => new SettingsManager());
 
   // Visual state
   if (state.get("transparencyActive")) {
@@ -454,6 +426,15 @@ document.addEventListener("DOMContentLoaded", () => {
       if (e.key === "Enter") e.target.blur();
     });
   }
+
+  // Nothing below waits for the network or for the background to be ready.
+  initialize("Weather", () => new Weather());
+  initialize("News Feeds", () => new NewsManager());
+  initialize("Full Settings", () => new FullSettingsModal());
+  initialize("Dark signal theme gesture", () => new DarkSignalThemeGesture());
+  initialize("Keyboard", () => new KeyboardManager());
+  initialize("Command Palette", () => new CommandPalette());
+  initialize("Welcome popup", () => manageWelcomePopup());
 
   setTimeout(() => document.body.classList.add("loaded"), 100);
 });
