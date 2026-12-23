@@ -619,7 +619,9 @@ body.has-custom-bg .tool-edit-button {
   bottom: 80px;
   right: 4.5rem;
   width: 380px;
-  max-height: 615px;
+  /* In a short window it ends 1rem below the top edge and scrolls. */
+  max-height: min(615px, calc(100vh - 80px - 1rem));
+  overflow-y: auto;
   transform: scale(0.85);
   transform-origin: bottom right;
   display: flex;
@@ -708,6 +710,8 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
 /* Settings controls */
 .settings-content {
   flex-grow: 1;
+  /* In a very short window the popup scrolls rather than closing this up. */
+  min-height: 6rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;

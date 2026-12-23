@@ -8,10 +8,14 @@ import {
 import {
   markDefaultTaskComplete,
   markDefaultTaskIncomplete,
+  makeKeyboardInteractive,
 } from "../utils.js";
 
 const MAX_TASKS = 20;
 const MAX_PINNED_TASKS = 3;
+const ROW_CONTROLS = ["item", "checkbox", "text", "pin", "del"];
+const PIN_LIMIT_MESSAGE =
+  "You can only pin a maximum of 3 tasks to the dashboard.";
 
 function showTaskMessage(message) {
   import("../utils.js").then(({ showCustomModal }) => {
@@ -33,6 +37,9 @@ export class TodoManager {
     };
     this.draggedItemId = null;
     this.isEditing = false;
+    this.finishEdit = null;
+    // The controls of each listed task, by task id.
+    this.rows = new Map();
 
     if (!this.els.btn) return;
 
@@ -146,6 +153,13 @@ export class TodoManager {
   }
 
   // Task editing
+  // Saves an edit that is under way first, which redraws the list.
+  beginEdit(id) {
+    this.finishEdit?.();
+    const row = this.rows.get(id);
+    if (row) this.startNativeEdit(id, row.text, row.item);
+  }
+
   startNativeEdit(ref, textElement, itemElement) {
     const task = this.findTask(ref);
     if (!task) return;
@@ -165,6 +179,7 @@ export class TodoManager {
       if (finished || cancelled) return;
       finished = true;
       this.isEditing = false;
+      this.finishEdit = null;
       const newText = input.value.trim();
       if (newText !== "" && newText !== currentText) {
         if (newText.length > 50) {
@@ -179,20 +194,32 @@ export class TodoManager {
       this.render();
     };
 
+    const focusText = () => this.rows.get(String(id))?.text.focus();
+    this.finishEdit = saveEdit;
     input.onblur = saveEdit;
     input.onkeydown = (e) => {
-      if (e.key === "Enter") saveEdit();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveEdit();
+        focusText();
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         cancelled = true;
         finished = true;
         this.isEditing = false;
+        this.finishEdit = null;
         input.onblur = null;
         this.render();
+        focusText();
       }
     };
 
     itemElement.replaceChild(input, textElement);
+    // Otherwise selecting text in the field drags the task.
+    itemElement.draggable = false;
+    input.focus();
+    input.setSelectionRange?.(input.value.length, input.value.length);
   }
 
   // Task state
@@ -206,9 +233,15 @@ export class TodoManager {
       markDefaultTaskComplete(String(todo.id));
       return;
     }
-    this.changeTask(todo.id, (stored) => {
+    let unpinned = false;
+    this.changeTask(todo.id, (stored, todos) => {
+      unpinned = !completed && stored.completed && stored.pinned &&
+        todos.filter((t) => t.pinned && !t.completed).length >=
+          MAX_PINNED_TASKS;
+      if (unpinned) stored.pinned = false;
       stored.completed = completed;
     });
+    if (unpinned) showTaskMessage(PIN_LIMIT_MESSAGE);
     if (!completed && String(todo.id).startsWith("dt-")) {
       markDefaultTaskIncomplete(String(todo.id));
     }
@@ -227,7 +260,7 @@ export class TodoManager {
       stored.pinned = pinned;
     });
     if (full) {
-      showTaskMessage("You can only pin a maximum of 3 tasks to the dashboard.");
+      showTaskMessage(PIN_LIMIT_MESSAGE);
     }
   }
 
@@ -257,6 +290,8 @@ export class TodoManager {
   // Task rendering
   render() {
     if (this.els.list) {
+      const focused = this.focusedControl();
+      this.rows = new Map();
       this.els.list.innerHTML = "";
       const todos = this.getNormalizedTodos();
 
@@ -268,37 +303,48 @@ export class TodoManager {
         item.tabIndex = 0;
         item.setAttribute("aria-label", `Task: ${todo.text}`);
         item.addEventListener("keydown", (event) => {
+          // In the edit field the arrows move the caret.
+          if (event.target?.classList?.contains("todo-edit-input")) return;
           if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
             this.move(id, event.key === "ArrowUp" ? -1 : 1);
           }
         });
 
+        // While a task is being edited, pressing a control would end the edit,
+        // and the redraw would take the control away before its click.
+        const keepEdit = (e) => {
+          if (this.isEditing) e.preventDefault();
+        };
+        const press = (element, action) => {
+          element.onmousedown = keepEdit;
+          element.onclick = (e) => {
+            e.stopPropagation();
+            this.finishEdit?.();
+            action(e);
+          };
+        };
+
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
         checkbox.className = "todo-checkbox";
         checkbox.checked = todo.completed;
-        checkbox.setAttribute(
-          "aria-label",
-          `${todo.completed ? "Completed" : "Edit"} task: ${todo.text}`,
-        );
-        checkbox.onclick = (e) => {
+        checkbox.setAttribute("aria-label", `Complete task: ${todo.text}`);
+        press(checkbox, (e) => {
+          // The redraw shows what was saved.
           e.preventDefault();
-          e.stopPropagation();
-          if (!todo.completed) {
-            this.startNativeEdit(id, text, item);
-          } else {
-            this.toggleStatus(id);
-          }
-        };
+          this.toggleStatus(id);
+        });
 
         const text = document.createElement("span");
         text.className = "todo-text";
         text.textContent = todo.text;
-        text.onclick = (e) => {
-          e.stopPropagation();
-          this.toggleStatus(id);
-        };
+        press(text, () => this.beginEdit(id));
+        makeKeyboardInteractive(
+          text,
+          () => this.beginEdit(id),
+          `Edit task: ${todo.text}`,
+        );
 
         const pinBtn = document.createElement("button");
         pinBtn.className = `action-btn pin-btn ${todo.pinned ? "active" : ""}`;
@@ -311,10 +357,9 @@ export class TodoManager {
         );
         pinBtn.appendChild(pinParsedSvg.documentElement);
         pinBtn.title = "Pin to Dashboard";
-        pinBtn.onclick = (e) => {
-          e.stopPropagation();
-          this.togglePin(id);
-        };
+        pinBtn.setAttribute("aria-label", `Pin to Dashboard: ${todo.text}`);
+        pinBtn.setAttribute("aria-pressed", String(todo.pinned));
+        press(pinBtn, () => this.togglePin(id));
 
         const delBtn = document.createElement("button");
         delBtn.className = "action-btn delete-btn";
@@ -326,10 +371,8 @@ export class TodoManager {
         );
         delBtn.appendChild(delParsedSvg.documentElement);
         delBtn.title = "Delete Task";
-        delBtn.onclick = (e) => {
-          e.stopPropagation();
-          this.remove(id);
-        };
+        delBtn.setAttribute("aria-label", `Delete task: ${todo.text}`);
+        press(delBtn, () => this.remove(id));
 
         item.draggable = true;
         item.ondragstart = (e) => {
@@ -362,6 +405,7 @@ export class TodoManager {
         item.appendChild(pinBtn);
         item.appendChild(delBtn);
         this.els.list.appendChild(item);
+        this.rows.set(id, { item, checkbox, text, pin: pinBtn, del: delBtn });
       });
       if (todos.length > 1) {
         const footer = document.createElement("div");
@@ -371,17 +415,41 @@ export class TodoManager {
         footer.appendChild(footerSpan);
         this.els.list.appendChild(footer);
       }
+      this.restoreFocus(focused);
     }
 
     this.renderPinned();
+  }
+
+  // Redrawing replaces the controls; the focused one is given back.
+  focusedControl() {
+    const rows = [...this.rows];
+    for (let index = 0; index < rows.length; index++) {
+      const [id, row] = rows[index];
+      const part = ROW_CONTROLS.find((name) =>
+        row[name] === document.activeElement
+      );
+      if (part) return { id, part, index };
+    }
+    return null;
+  }
+
+  restoreFocus(focused) {
+    if (!focused) return;
+    const rows = [...this.rows.values()];
+    // For a deleted task, the same control of the one now in its place.
+    const row = this.rows.get(focused.id) ||
+      rows[Math.min(focused.index, rows.length - 1)];
+    (row ? row[focused.part] : this.els.input).focus();
   }
 
   // Pinned task rendering
   renderPinned() {
     if (!this.els.pinnedWidget || !this.els.pinnedList) return;
 
-    const todos = this.getNormalizedTodos();
-    const pinnedTasks = todos.filter((t) => t.pinned && !t.completed);
+    const pinnedTasks = state.get("showTodo")
+      ? this.getNormalizedTodos().filter((t) => t.pinned && !t.completed)
+      : [];
 
     if (pinnedTasks.length === 0) {
       this.els.pinnedWidget.classList.add("hidden");
@@ -410,6 +478,8 @@ export class TodoManager {
   updateVisibility() {
     const show = state.get("showTodo");
     this.els.btn.classList.toggle("hidden", !show);
+    if (!show) this.close();
+    this.renderPinned();
   }
 }
 // [src/modules/todo.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)

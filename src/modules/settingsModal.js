@@ -9,6 +9,7 @@ import {
 } from "../themeRecovery.js";
 import { syncFontSelect } from "./fontLoader.js";
 import {
+  bindTabKeys,
   chooseGeocodingResult,
   createHoverPauseTimer,
   fetchJson,
@@ -18,6 +19,7 @@ import {
   makeKeyboardInteractive,
   playNotificationSound,
   showCustomModal,
+  syncTabStops,
 } from "../utils.js";
 import {
   CONFIG,
@@ -639,7 +641,11 @@ export class FullSettingsModal {
     titlebar.append(miniBtn, titleH2, closeBtn);
     this.els.titlebar = titlebar;
 
-    const tabs = this._el("div", { className: "fs-tabs" });
+    const tabs = this._el("div", {
+      className: "fs-tabs",
+      role: "tablist",
+      "aria-label": "Settings sections",
+    });
     const tabDefs = [
       { id: "fs-tab-general", label: "General" },
       { id: "fs-tab-appearance", label: "Appearance" },
@@ -652,6 +658,7 @@ export class FullSettingsModal {
       const btn = this._el("button", {
         className: `fs-tab-btn ${i === 0 ? "active" : ""}`,
         textContent: def.label,
+        id: `${def.id}-button`,
         "data-tab": def.id,
         role: "tab",
         "aria-selected": i === 0 ? "true" : "false",
@@ -674,6 +681,8 @@ export class FullSettingsModal {
       (pane, i) => {
         pane.id = tabDefs[i].id;
         pane.classList.add("fs-pane");
+        pane.setAttribute("role", "tabpanel");
+        pane.setAttribute("aria-labelledby", `${tabDefs[i].id}-button`);
         if (i === 0) pane.classList.add("active");
         this.els.panes.push(pane);
         content.appendChild(pane);
@@ -1464,6 +1473,8 @@ export class FullSettingsModal {
           sm.els.popup.classList.add("visible");
           sm.els.popup.setAttribute("aria-hidden", "false");
           sm.els.btn?.setAttribute("aria-expanded", "true");
+          // The pressed button has just been hidden with its dialog.
+          sm.els.btn?.focus();
         }
       });
     }
@@ -1481,6 +1492,7 @@ export class FullSettingsModal {
         if (this.els.panes[idx]) this.els.panes[idx].classList.add("active");
       });
     });
+    bindTabKeys(this.els.tabBtns);
 
     this.els.titlebar.addEventListener(
       "mousedown",
@@ -1579,10 +1591,9 @@ export class FullSettingsModal {
     this.els.fsDark.addEventListener("change", () => {
       if (this.els.fsDark.disabled) return;
       const sm = this._sm();
-      if (sm) sm.disableAutoTheme();
       if (sm) {
-        sm.applyDarkModePreference?.(this.els.fsDark.checked);
-        sm.recordDarkModeToggleUse?.();
+        const applied = sm.applyDarkModePreference?.(this.els.fsDark.checked);
+        if (applied !== false) sm.recordDarkModeToggleUse?.();
       }
     });
 
@@ -2197,6 +2208,9 @@ export class FullSettingsModal {
     state.set("fullSettingsEverOpened", true);
 
     const miniPopup = document.getElementById("settings-popup");
+    const focusWasInMiniPopup = Boolean(
+      miniPopup?.contains(document.activeElement),
+    );
     if (miniPopup) {
       miniPopup.classList.remove("visible");
       miniPopup.setAttribute("aria-hidden", "true");
@@ -2211,6 +2225,7 @@ export class FullSettingsModal {
     this.overlay.inert = false;
     this.overlay.setAttribute("aria-hidden", "false");
     this.isOpen = true;
+    if (focusWasInMiniPopup) this.modal.focus();
     window.addEventListener("keydown", this._onDialogKeyDown, true);
     document.addEventListener("keydown", this._onDialogKeyDown, true);
     state.set("lastSettingsView", "full");
@@ -2259,6 +2274,7 @@ export class FullSettingsModal {
       button.setAttribute("aria-selected", String(active));
       this.els.panes[buttonIndex]?.classList.toggle("active", active);
     });
+    syncTabStops(this.els.tabBtns);
   }
 
   // News settings
@@ -2738,7 +2754,10 @@ export class FullSettingsModal {
       this.modal.querySelectorAll(
         'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
       ),
-    ).filter((element) => element.offsetParent !== null);
+    ).filter((element) =>
+      element.offsetParent !== null &&
+      element.getAttribute("tabindex") !== "-1"
+    );
     if (focusable.length === 0) {
       event.preventDefault();
       this.modal.focus();

@@ -19,104 +19,7 @@ try {
     document.documentElement.classList.add("zen-mode-preload");
   }
 
-  // Theme color fallbacks
-  var THEME_COLORS = {
-    "default-light": "#c3c3c3",
-    "default-dark": "#030303",
-    "theme-1": "#000000",
-    "theme-2": "#000000",
-    "theme-3": "#bebebe",
-    "theme-4": "#90c69e",
-    "theme-5": "#ffa9d2",
-    "theme-6": "#0A043C",
-    "theme-7": "#0f0f15",
-    "theme-8": "#ded6ff",
-  };
-
-  var THEME_DARK_COLORS = {
-    "theme-3": "#1c2635",
-    "theme-4": "#14291d",
-    "theme-5": "#321727",
-    "theme-8": "#211d3b",
-  };
-
-  var THEME_LIGHT_COLORS = {
-    "theme-1": "#f4f4f4",
-    "theme-2": "#e7f3d0",
-    "theme-6": "#d8f7f7",
-    "theme-7": "#d9e2c5",
-  };
-
-  var dm = localStorage.getItem("darkMode");
-  var gm = localStorage.getItem("gradientModeActive");
-  var thId = (localStorage.getItem("normalThemeId") || '"default-dark"')
-    .replace(/^"|"$/g, "");
-
-  if (gm !== "true" && (dm === null || dm === "true")) {
-    document.documentElement.setAttribute("data-theme", "dark");
-    document.documentElement.setAttribute("data-theme-id", thId);
-    var preloadColor = (dm === null || dm === "true")
-      ? (THEME_DARK_COLORS[thId] || THEME_COLORS[thId] || "#030303")
-      : (THEME_LIGHT_COLORS[thId] || THEME_COLORS[thId] || "#c3c3c3");
-    document.documentElement.style.setProperty("--bg-primary", preloadColor);
-    document.documentElement.style.backgroundColor = preloadColor;
-  } else if (gm === "true") {
-    document.documentElement.classList.add("gradient-mode-active");
-    var gradientId = (localStorage.getItem("gradientThemeId") || "gradient")
-      .replace(/^"|"$/g, "");
-    document.documentElement.setAttribute(
-      "data-theme-id",
-      "gradient-" + gradientId,
-    );
-    document.documentElement.style.backgroundColor = "#302b63";
-  } else {
-    document.documentElement.setAttribute("data-theme", "light");
-    document.documentElement.setAttribute("data-theme-id", thId);
-    if (thId === "custom") {
-      var rawBgp = localStorage.getItem("custom---bg-primary");
-      var customBgp = readStoredColor(rawBgp);
-      if (customBgp) {
-        document.documentElement.style.setProperty("--bg-primary", customBgp);
-        document.documentElement.style.backgroundColor = customBgp;
-      }
-    } else {
-      var color = THEME_LIGHT_COLORS[thId] || THEME_COLORS[thId] || "#c3c3c3";
-      document.documentElement.style.setProperty("--bg-primary", color);
-      document.documentElement.style.backgroundColor = color;
-    }
-  }
-
-  // Background state
-  var bgMode = localStorage.getItem("randomBgMode");
-  var bg = localStorage.getItem("backgroundImage");
-  var savedBg = localStorage.getItem("savedBgUrl");
-  var randomBgSchedule = localStorage.getItem("randomBgSchedule");
-  var randomBgCurrentPreview = localStorage.getItem("randomBgCurrentPreview");
-  var randomBgNextPreview = localStorage.getItem("randomBgNextPreview");
-  var randomBgNext = localStorage.getItem("randomBgNextUrl");
-  var bgTime = localStorage.getItem("randomBgTime");
-  var imgUrl = null;
-  var RANDOM_BG_MAX_WIDTH = 1920;
-  var RANDOM_BG_MAX_HEIGHT = 1080;
-
-  // Stored value readers
-  var readStoredUrl = function (value) {
-    if (!value || value === "null" || value === '"null"') return null;
-    var parsed = value;
-    try {
-      parsed = JSON.parse(value);
-    } catch (error) {
-    }
-    if (typeof parsed !== "string" || !parsed) return null;
-    try {
-      var url = new URL(parsed, document.baseURI);
-      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-      return url.href;
-    } catch (error) {
-      return null;
-    }
-  };
-
+  // Stored color readers
   var isSafeThemeColor = function (value) {
     var color = typeof value === "string" ? value.trim() : "";
     var number = "[-+]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)%?";
@@ -164,6 +67,117 @@ try {
     }
     var color = typeof parsed === "string" ? parsed.trim() : "";
     return isSafeThemeColor(color) ? color : null;
+  };
+
+  // The page color of each built-in theme, [light, dark], as
+  // modules/settings.js applies it. tests/theme-init.test.js compares them.
+  var THEME_COLORS = {
+    "default-light": ["#c3c3c3", "#0a0a0a"],
+    "default-dark": ["#c3c3c3", "#0a0a0a"],
+    "theme-1": ["#f4f4f4", "#000000"],
+    "theme-2": ["#c9d378", "#000000"],
+    "theme-3": ["#bebebe", "#1c2635"],
+    "theme-4": ["#90c69e", "#14291d"],
+    "theme-5": ["#ffa9d2ff", "#321727"],
+    "theme-6": ["#b8eaea", "#0A043C"],
+    "theme-7": ["#d9e2c5", "#0f0f15"],
+    "theme-8": ["#ded6ff", "#211d3b"],
+  };
+  // The first color of each built-in gradient.
+  var GRADIENT_COLORS = {
+    "electric-sky": "#1580FD",
+    "cotton-candy": "#eb76beff",
+    "glacier": "#20e3b2",
+    "bio-lime": "#42bd00ff",
+    "dawn-bloom": "#ffd6a5",
+    "grey": "#c9c9c9",
+    "royal": "#9500ebff",
+    "deep-space": "#302b63",
+    "ember": "#480048",
+    "forest": "#295038",
+  };
+
+  var readStoredId = function (key, fallback) {
+    return (localStorage.getItem(key) || fallback).replace(/^"|"$/g, "");
+  };
+  // The background of a saved theme preset, or null if there is none by that id.
+  var readPresetColor = function (id) {
+    try {
+      var presets = JSON.parse(localStorage.getItem("userSavedThemes")) || [];
+      var preset = presets.find(function (item) {
+        return item && item.id === id;
+      });
+      return preset ? readStoredColor(preset.colors["--bg-primary"]) : null;
+    } catch (error) {
+      return null;
+    }
+  };
+
+  var dm = localStorage.getItem("darkMode");
+  var gm = localStorage.getItem("gradientModeActive");
+  var thId = readStoredId("normalThemeId", "default-dark");
+  var pageColor;
+
+  if (gm === "true") {
+    var gradientId = readStoredId("gradientThemeId", "");
+    if (!GRADIENT_COLORS.hasOwnProperty(gradientId)) {
+      gradientId = "electric-sky";
+    }
+    document.documentElement.classList.add("gradient-mode-active");
+    document.documentElement.setAttribute(
+      "data-theme-id",
+      "gradient-" + gradientId,
+    );
+    // Colors changed by the user count only for the gradient they were set on.
+    var changed = readStoredId("gradientColorThemeId", "") === gradientId &&
+      readStoredColor(localStorage.getItem("gradientColor2")) &&
+      readStoredColor(localStorage.getItem("gradientColor1"));
+    pageColor = changed || GRADIENT_COLORS[gradientId];
+  } else {
+    var dark = dm !== "false";
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme-id", thId);
+    pageColor = THEME_COLORS.hasOwnProperty(thId)
+      ? THEME_COLORS[thId][dark ? 1 : 0]
+      // A saved preset or the user's own colors.
+      : readPresetColor(thId) ||
+        readStoredColor(localStorage.getItem("custom---bg-primary")) ||
+        "#0a0a0a";
+    document.documentElement.style.setProperty("--bg-primary", pageColor);
+  }
+  // Painted by css/layout.css on the body until the settings are applied.
+  document.documentElement.style.setProperty("--ydd-prepaint-bg", pageColor);
+  document.documentElement.style.backgroundColor = pageColor;
+
+  // Background state
+  var bgMode = localStorage.getItem("randomBgMode");
+  var bg = localStorage.getItem("backgroundImage");
+  var savedBg = localStorage.getItem("savedBgUrl");
+  var randomBgSchedule = localStorage.getItem("randomBgSchedule");
+  var randomBgCurrentPreview = localStorage.getItem("randomBgCurrentPreview");
+  var randomBgNextPreview = localStorage.getItem("randomBgNextPreview");
+  var randomBgNext = localStorage.getItem("randomBgNextUrl");
+  var bgTime = localStorage.getItem("randomBgTime");
+  var imgUrl = null;
+  var RANDOM_BG_MAX_WIDTH = 1920;
+  var RANDOM_BG_MAX_HEIGHT = 1080;
+
+  // Stored value readers
+  var readStoredUrl = function (value) {
+    if (!value || value === "null" || value === '"null"') return null;
+    var parsed = value;
+    try {
+      parsed = JSON.parse(value);
+    } catch (error) {
+    }
+    if (typeof parsed !== "string" || !parsed) return null;
+    try {
+      var url = new URL(parsed, document.baseURI);
+      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+      return url.href;
+    } catch (error) {
+      return null;
+    }
   };
 
   var isCompatiblePicsumUrl = function (value) {
@@ -338,7 +352,6 @@ try {
   if (imgUrl || hasIdbBg) {
     document.documentElement.classList.add("ydd-custom-bg-pending");
   }
-  var fallback = THEME_COLORS[thId] || "#0a0a0a";
   var randomModeWithoutImage = bgMode === '"random"' && !imgUrl;
   if (
     (hasIdbBg && bgMode !== '"random"') || bgMode === '"freeze"' ||
@@ -346,8 +359,7 @@ try {
   ) {
     var preloader = document.createElement("style");
     preloader.id = "idb-preloader";
-    var pColor = fallback || "#0a0a0a";
-    preloader.textContent = "body { background-color: " + pColor +
+    preloader.textContent = "body { background-color: " + pageColor +
       " !important; background-image: none !important; transition: none !important; }";
     document.head.appendChild(preloader);
   }
@@ -389,7 +401,9 @@ try {
             isSafeStoredRandomEntryUrl(storedBackground?.url)
             ? storedBackground.blob
             : null;
-        var usableBackground = storedRandomBlob || storedBackground;
+        var usableBackground = randomUsesCurrentRecord
+          ? storedRandomBlob
+          : storedBackground instanceof Blob ? storedBackground : null;
         if (
           usableBackground && preloadBackgroundEnabled &&
           (bgMode !== '"random"' || randomUsesCurrentRecord)

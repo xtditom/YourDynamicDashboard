@@ -18,6 +18,12 @@ body:not(.loaded) {
   transition: none !important;
 }
 
+/* Until the settings are applied (which marks the body with data-theme-id),
+   the page has the color theme-init.js chose, not the stylesheet's default. */
+html body:not([data-theme-id]) {
+  background-color: var(--ydd-prepaint-bg, var(--bg-primary));
+}
+
 #bg-blur-overlay {
   position: fixed;
   top: 0;
@@ -31,6 +37,14 @@ body:not(.loaded) {
   -webkit-backdrop-filter: blur(var(--bg-blur, 0px))
     brightness(var(--bg-brightness, 1));
   transition: backdrop-filter 0.5s ease;
+}
+
+/* The room the news feed takes above or below the columns (news.js). */
+body.news-at-top:not(.zen-mode) {
+  --news-top: var(--news-extent, 0px);
+}
+body.news-at-bottom:not(.zen-mode) {
+  --news-bottom: var(--news-extent, 0px);
 }
 
 /* The dashboard is a grid: the columns sit between flexible margins, so they are
@@ -74,18 +88,36 @@ body.shortcuts-at-right:not(.zen-mode) {
     510px
     minmax(var(--pad-right), 1fr)
     minmax(0, var(--reserve-left, 0px));
+  /* The news feed has a row of its own at either end. The rows next to them
+     mirror what the bar and the feed take at the other end. */
   grid-template-rows:
-    minmax(0, var(--reserve-bottom, 0px))
+    [news-top] auto
+    minmax(
+      0,
+      max(
+        0px,
+        var(--reserve-bottom, 0px) + var(--news-bottom, 0px) -
+          var(--reserve-top, 0px) - var(--news-top, 0px)
+      )
+    )
     minmax(var(--pad-y), 1fr)
-    auto
+    [clock cards] auto
     minmax(var(--pad-y), 1fr)
-    minmax(0, var(--reserve-top, 0px));
+    minmax(
+      0,
+      max(
+        0px,
+        var(--reserve-top, 0px) + var(--news-top, 0px) -
+          var(--reserve-bottom, 0px) - var(--news-bottom, 0px)
+      )
+    )
+    [news-bottom] auto;
   overflow: auto;
   overscroll-behavior: contain;
 }
 .column-left {
   grid-column: 3;
-  grid-row: 3;
+  grid-row: clock;
   place-self: center;
   min-width: 0;
   display: flex;
@@ -95,7 +127,7 @@ body.shortcuts-at-right:not(.zen-mode) {
 }
 .column-right {
   grid-column: 5;
-  grid-row: 3;
+  grid-row: cards;
   place-self: center;
   min-width: 0;
   display: flex;
@@ -153,21 +185,19 @@ body.shortcuts-at-right:not(.zen-mode) {
     padding: 0 var(--pad-x);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows:
+      [news-top] auto
       minmax(var(--pad-y), 1fr)
-      auto
-      auto
-      minmax(var(--pad-y), 1fr);
+      [clock] auto
+      [cards] auto
+      minmax(var(--pad-y), 1fr)
+      [news-bottom] auto;
   }
   .column-left,
   .column-right {
     grid-column: 1;
     justify-self: stretch;
   }
-  .column-left {
-    grid-row: 2;
-  }
   .column-right {
-    grid-row: 3;
     gap: 0.75rem;
     margin-top: var(--stack-gap);
   }

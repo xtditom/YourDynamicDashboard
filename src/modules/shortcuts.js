@@ -259,6 +259,7 @@ export class Shortcuts {
         img.style.display = "none";
         const span = document.createElement("span");
         span.className = "shortcut-fallback-text";
+        span.setAttribute("aria-hidden", "true");
         span.textContent = shortcut.name.charAt(0).toUpperCase();
         iconDiv.appendChild(span);
       };

@@ -687,6 +687,9 @@ export class NewsManager {
     });
     this.updatePlacement();
     this.render();
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(() => this.updateExtent()).observe(this.container);
+    }
     void this.initializeNewsPermissions().catch((error) => {
       console.error("[YDD] Could not initialize News publisher access.", error);
     });
@@ -746,6 +749,19 @@ export class NewsManager {
     const position = this.getEffectivePosition();
     this.container.classList.add(`position-${position}`);
     document.body.classList.add(`news-at-${position}`);
+    this.updateExtent();
+  }
+
+  // The height the feed takes, which the dashboard grid mirrors at the other
+  // end to keep the columns centred (css/layout.css).
+  updateExtent() {
+    if (typeof getComputedStyle !== "function") return;
+    const height = this.container.offsetHeight;
+    if (!height) return;
+    const { marginTop, marginBottom } = getComputedStyle(this.container);
+    const extent = height + parseFloat(marginTop) + parseFloat(marginBottom);
+    if (!Number.isFinite(extent)) return;
+    document.body.style.setProperty("--news-extent", `${extent}px`);
   }
 
   getRefreshIntervalMs() {

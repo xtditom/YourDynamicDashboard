@@ -35,7 +35,16 @@ export class KeyboardManager {
 
     const tag = e.target.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable) {
-      if (e.key === "Escape") e.target.blur();
+      if (e.key === "Escape") {
+        // Escape leaves a text field first. A switch or a slider has nothing
+        // to leave, so there it closes the popup.
+        const control = tag === "INPUT" &&
+          ["checkbox", "radio", "range", "color", "button"].includes(
+            e.target.type,
+          );
+        if (control) this.closeAllPopups();
+        else e.target.blur();
+      }
       return;
     }
 
@@ -203,12 +212,17 @@ export class KeyboardManager {
   // Popup cleanup
   closeAllPopups() {
     const popups = document.querySelectorAll(".popup-container.visible");
+    const focused = document.activeElement;
+    // Focus inside a closing popup goes back to the button that opens it.
+    let returnTo = null;
     popups.forEach((p) => {
+      const button = document.querySelector(`[aria-controls="${p.id}"]`);
+      if (button && (button === focused || p.contains(focused))) {
+        returnTo = button;
+      }
       p.classList.remove("visible");
       p.setAttribute("aria-hidden", "true");
-      document
-        .querySelector(`[aria-controls="${p.id}"]`)
-        ?.setAttribute("aria-expanded", "false");
+      button?.setAttribute("aria-expanded", "false");
     });
 
     const openBtns = document.querySelectorAll(".corner-button.is-open");
@@ -219,7 +233,8 @@ export class KeyboardManager {
 
     window.__settingsManagerInstance?.closeInfoModal?.();
 
-    if (document.activeElement) document.activeElement.blur();
+    if (returnTo) returnTo.focus();
+    else document.activeElement?.blur();
   }
 }
 // [src/modules/keyboard.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)

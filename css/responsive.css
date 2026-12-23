@@ -306,6 +306,14 @@
   }
 }
 
+/* The popups start 80px from the top or bottom edge, so the 85vh above would
+   run them off the other one. */
+@media (max-height: 600px) and (min-width: 601px) {
+  .popup-container {
+    max-height: min(85vh, calc(100vh - 80px - 0.5rem)) !important;
+  }
+}
+
 /* Short and narrow at once (a small window zoomed in): the clock's size follows
    the width a side shortcut bar leaves, not only the height. */
 @media (max-width: 600px) and (max-height: 600px) {

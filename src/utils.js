@@ -141,6 +141,35 @@ export function makeKeyboardInteractive(element, handler, label) {
   return element;
 }
 
+// A tab list is one stop for Tab: the selected tab.
+export function syncTabStops(tabs) {
+  tabs.forEach((tab) => {
+    tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+  });
+}
+
+// Arrow, Home and End keys move along a tab list and select. Call this after
+// the click handlers that do the selecting are in place.
+export function bindTabKeys(tabs) {
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => syncTabStops(tabs));
+    tab.addEventListener("keydown", (event) => {
+      const next = {
+        ArrowLeft: index - 1,
+        ArrowRight: index + 1,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const target = tabs[(next + tabs.length) % tabs.length];
+      target.focus();
+      target.click();
+    });
+  });
+  syncTabStops(tabs);
+}
+
 // Geocoding helpers
 export function isValidCoordinate(value, min, max) {
   if (

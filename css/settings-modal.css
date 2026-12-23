@@ -508,7 +508,10 @@
   gap: 0.55rem;
 }
 
+/* Positioned so that focusing its hidden checkbox scrolls the tab's content,
+   not the whole dialog. */
 .fs-news-choice {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.55rem;

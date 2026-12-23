@@ -586,16 +586,56 @@ class StateManager {
     return true;
   }
 
+  // What is stored now under the keys a change would write.
+  snapshot(keys) {
+    return keys.flatMap((key) => [key, this.versionKey(key)])
+      .map((key) => [key, localStorage.getItem(key)]);
+  }
+
+  // Whether setAll would have room now. Nothing stays written and nothing is
+  // announced. For a step that cannot be undone and comes before setAll.
+  fits(values) {
+    if (this.readOnly) return true;
+    if (this.expired()) return false;
+    let previous = [];
+    try {
+      previous = this.snapshot(Object.keys(values));
+      Object.entries(values).forEach(([key, value]) =>
+        this.writeValue(key, value)
+      );
+      return true;
+    } catch (error) {
+      console.error("These values could not be saved:", error);
+      this.showStorageWarning();
+      return false;
+    } finally {
+      this.putBack(previous);
+    }
+  }
+
   // Saves several values as one: if a write fails, every one is put back as it
-  // was and false is returned.
+  // was and false is returned. Like set, it writes only what differs from
+  // storage.
   setAll(values) {
     if (this.readOnly) return true;
     if (this.expired()) return false;
-    const entries = Object.entries(values);
+    let entries = [];
+    try {
+      entries = Object.entries(values)
+        .map(([key, value]) => [key, this.normalizeValue(key, value)])
+        .filter(([key, value]) => {
+          const { value: stored, unusable } = this.load(key);
+          if (!this.areEqual(stored, value)) return true;
+          if (!unusable) this.catchUp(key, stored);
+          return false;
+        });
+    } catch (error) {
+      console.warn("Rejected invalid state.", error);
+      return false;
+    }
     let previous = [];
     try {
-      previous = entries.flatMap(([key]) => [key, this.versionKey(key)])
-        .map((key) => [key, localStorage.getItem(key)]);
+      previous = this.snapshot(entries.map(([key]) => key));
       if (!entries.every(([key]) => this.keepOriginal(key))) return false;
       entries.forEach(([key, value]) => this.writeValue(key, value));
     } catch (error) {

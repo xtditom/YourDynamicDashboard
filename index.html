@@ -448,7 +448,7 @@
 
     <!-- Mini settings -->
     <div id="settings-popup" class="popup-container" role="dialog"
-      aria-labelledby="settings-popup-title" aria-hidden="true">
+      aria-labelledby="settings-popup-title" aria-hidden="true" inert>
       <div style="position: relative; text-align: center; margin-bottom: 1rem">
         <button
           id="info-btn"
@@ -495,7 +495,7 @@
         </button>
       </div>
 
-      <div class="settings-tabs">
+      <div class="settings-tabs" role="tablist" aria-label="Settings sections">
         <button id="quick-tab" class="settings-tab-button active" role="tab"
           aria-selected="true" aria-controls="quick-content">Quick</button>
         <button id="look-tab" class="settings-tab-button" role="tab"
@@ -504,7 +504,8 @@
 
       <div class="settings-content">
         <!-- Quick settings -->
-        <div id="quick-content" class="settings-pane active">
+        <div id="quick-content" class="settings-pane active" role="tabpanel"
+          aria-labelledby="quick-tab">
           <div class="setting-row">
             <div class="label">
               <span>Analog Clock</span><small>Use the analog clock.</small>
@@ -736,7 +737,8 @@
         </div>
 
         <!-- Appearance settings -->
-        <div id="look-content" class="settings-pane">
+        <div id="look-content" class="settings-pane" role="tabpanel"
+          aria-labelledby="look-tab">
           <div class="setting-row">
             <div class="label">
               <span class="mini-dark-mode-label">
@@ -1105,6 +1107,10 @@
           </div>
         </div>
       </div>
+
+      <!-- News feed: a row above or below the columns (css/layout.css) -->
+      <section id="news-feed-container" class="hidden"
+        aria-label="News feeds"></section>
     </div>
 
     <!-- Information modal -->
@@ -1159,9 +1165,6 @@
       </div>
     </div>
 
-    <!-- News feed -->
-    <section id="news-feed-container" class="hidden"
-      aria-label="News feeds"></section>
     <!-- Shortcuts -->
     <div id="shortcuts-container"></div>
 

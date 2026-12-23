@@ -10,6 +10,7 @@ import {
 import { redrawWhenUnused, trackUserInput } from "../fields.js";
 import { applyFontFamily, syncFontSelect } from "./fontLoader.js";
 import {
+  bindTabKeys,
   chooseGeocodingResult,
   completeDefaultTask,
   createHoverPauseTimer,
@@ -1241,6 +1242,7 @@ export class SettingsManager {
       this.els.glowToggle = document.getElementById("glow-effect-toggle");
     }
 
+    this.followPopupState();
     this.loadInitialState();
     this.setupEventListeners();
     this.renderThemes();
@@ -1398,6 +1400,21 @@ export class SettingsManager {
     }, APPEARANCE_SETTLE_MS);
   }
 
+  // A closed popup leaves the tab order at once, not when its fade ends.
+  // Several modules open and close it, so this follows its class.
+  followPopupState() {
+    const popup = this.els.popup;
+    if (!popup || typeof MutationObserver !== "function") return;
+    const sync = () => {
+      popup.inert = !popup.classList.contains("visible");
+    };
+    new MutationObserver(sync).observe(popup, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    sync();
+  }
+
   isPanelOpen() {
     return Boolean(
       this.els.popup?.classList.contains("visible") ||
@@ -1493,7 +1510,7 @@ export class SettingsManager {
     const themeToApply = this.isDarkModeAvailableForTheme(theme)
       ? this.getDarkModeTheme(theme, state.get("darkMode") === true)
       : theme;
-    this.applyNormalTheme(themeToApply, true, true);
+    this.applyNormalTheme(themeToApply, true, true, { showUnsaved: true });
     return true;
   }
 
@@ -1684,8 +1701,8 @@ export class SettingsManager {
     if (state.get("autoTheme")) {
       if (document.body.classList.contains("has-custom-bg")) {
         this.disableAutoTheme();
-      } else {
-        this.applyRandomTheme();
+      } else if (!this.applyRandomTheme() && !this.showStoredTheme()) {
+        this.applyCustomColors();
       }
     } else if (!this.showStoredTheme() && !this.offerThemeRecovery()) {
       this.applyCustomColors();
@@ -1807,13 +1824,16 @@ export class SettingsManager {
       GENERATED_THEME_RECIPES[generationIndex % GENERATED_THEME_RECIPES.length];
     generatedThemeIndex += 1;
 
-    this.disableAutoTheme();
-    this.applyNormalTheme({
-      name: "Generated Theme",
-      type: mode,
-      colors: createGeneratedTheme(mode, recipe, generationIndex),
-    });
-    return true;
+    return this.applyNormalTheme(
+      {
+        name: "Generated Theme",
+        type: mode,
+        colors: createGeneratedTheme(mode, recipe, generationIndex),
+      },
+      false,
+      false,
+      { stopAutoTheme: true },
+    );
   }
 
   isValidSavedTheme(theme) {
@@ -1893,18 +1913,20 @@ export class SettingsManager {
     const available = candidates.length > 0 ? candidates : pool;
     const random = available[Math.floor(Math.random() * available.length)];
 
-    if (random.mode === "gradient") this.applyGradientTheme(random);
-    else this.applyNormalTheme(random);
-    return true;
+    return random.mode === "gradient"
+      ? this.applyGradientTheme(random)
+      : this.applyNormalTheme(random);
   }
 
   disableAutoTheme() {
     if (state.get("autoTheme")) {
       state.set("autoTheme", false);
-      if (this.els.autoThemeToggle) {
-        this.els.autoThemeToggle.checked = false;
-      }
+      this.clearAutoThemeToggle();
     }
+  }
+
+  clearAutoThemeToggle() {
+    if (this.els.autoThemeToggle) this.els.autoThemeToggle.checked = false;
   }
 
   setupEventListeners() {
@@ -1979,7 +2001,6 @@ export class SettingsManager {
     const glowToggle = document.getElementById("glow-effect-toggle");
     if (glowToggle) {
       glowToggle.addEventListener("change", (e) => {
-        console.log("GLOW TOGGLE CHANGED:", e.target.checked);
         state.set("glowEffect", e.target.checked);
         document.body.classList.toggle("no-glow", !e.target.checked);
       });
@@ -1999,6 +2020,7 @@ export class SettingsManager {
         }
       });
     });
+    bindTabKeys(this.els.tabs);
 
     if (this.els.widgetControl) {
       this.els.widgetControl.addEventListener(
@@ -2060,8 +2082,9 @@ export class SettingsManager {
           this.updateDarkModeControlState();
           return;
         }
-        this.disableAutoTheme();
-        this.applyDarkModePreference(this.els.dark.checked);
+        if (this.applyDarkModePreference(this.els.dark.checked) === false) {
+          return;
+        }
         this.recordDarkModeToggleUse();
 
         import("../utils.js").then((utils) => {
@@ -2538,25 +2561,72 @@ export class SettingsManager {
         ],
       );
       if (decision !== "ok") return false;
+      // Removing the background cannot be undone, so first make sure that the
+      // theme can be saved.
+      const values = isGradient
+        ? this.gradientThemeValues(
+          theme,
+          theme.colors.slice(0, 2).map(normalizeHexColor),
+          theme.type !== "light",
+        )
+        : this.normalThemeValues(theme);
+      if (!state.fits(values)) return false;
       if (!(await this.removeCustomBg())) return false;
     }
 
-    this.disableAutoTheme();
-    if (isGradient) this.applyGradientTheme(theme);
-    else this.applyNormalTheme(theme);
+    const options = { stopAutoTheme: true };
+    const saved = isGradient
+      ? this.applyGradientTheme(theme, true, false, options)
+      : this.applyNormalTheme(theme, false, false, options);
+    if (!saved) return false;
     this.recordThemePresetUse(theme.id);
     completeDefaultTask("dt-5");
     return true;
   }
 
-  applyNormalTheme(
+  // Everything that applying a theme saves.
+  normalThemeValues(
     theme,
     preserveTransparency = false,
     preserveDarkSignalBackground = false,
   ) {
-    clearDerivedThemeStyles();
+    const id = theme.id || "custom";
+    const values = {
+      gradientModeActive: false,
+      normalThemeId: id,
+      darkMode: this.getThemeType(theme) === "dark",
+      grayscaleActive: id === "default-dark" && !this.hasCustomBackground(),
+    };
+    if (!preserveTransparency) values.transparencyActive = false;
+    if (!preserveDarkSignalBackground) {
+      values.darkSignalBackgroundActive = false;
+    }
+    Object.entries(theme.colors).forEach(([key, value]) => {
+      values[`custom-${key}`] = value;
+    });
+    return values;
+  }
 
-    state.set("gradientModeActive", false);
+  // Saves a theme and shows it. It is saved as a whole: if storage is full,
+  // nothing changes and false is returned. `showUnsaved` is for showing the
+  // theme already stored, which must be shown whether or not anything can be
+  // written.
+  applyNormalTheme(
+    theme,
+    preserveTransparency = false,
+    preserveDarkSignalBackground = false,
+    { stopAutoTheme = false, showUnsaved = false } = {},
+  ) {
+    const values = this.normalThemeValues(
+      theme,
+      preserveTransparency,
+      preserveDarkSignalBackground,
+    );
+    if (stopAutoTheme && state.get("autoTheme")) values.autoTheme = false;
+    if (!state.setAll(values) && !showUnsaved) return false;
+    if (values.autoTheme === false) this.clearAutoThemeToggle();
+
+    clearDerivedThemeStyles();
     document.body.classList.remove("gradient-mode-active");
     document.body.classList.remove("gradient-dark");
     document.body.classList.remove("gradient-light");
@@ -2566,22 +2636,11 @@ export class SettingsManager {
         state.get("transparencyActive") === true,
       );
     } else {
-      state.set("transparencyActive", false);
       document.body.classList.remove("transparency-active");
-    }
-    if (!preserveDarkSignalBackground) {
-      state.set("darkSignalBackgroundActive", false);
-    }
-
-    if (theme.id) {
-      state.set("normalThemeId", theme.id);
-    } else {
-      state.set("normalThemeId", "custom");
     }
 
     Object.entries(theme.colors).forEach(([key, val]) => {
       document.body.style.setProperty(key, val);
-      state.set(`custom-${key}`, val);
       if (key === "--bg-tertiary") this.updateIconInversion(val);
     });
 
@@ -2599,7 +2658,6 @@ export class SettingsManager {
 
     this.syncColorPickers(theme.colors);
 
-    state.set("darkMode", isDarkType);
     if (this.els.dark) this.els.dark.checked = isDarkType;
     document.body.setAttribute("data-theme", isDarkType ? "dark" : "light");
     this.syncThemeIdentity(theme.id || "custom");
@@ -2612,6 +2670,7 @@ export class SettingsManager {
     this.updateAutoThemeGlowState();
     this.updateDarkModeControlState();
     document.body.classList.remove("force-white-text");
+    return true;
   }
 
   applyCustomThemeUI(colors = {}) {
@@ -2688,11 +2747,38 @@ export class SettingsManager {
     const baseTheme = THEMES.normal.find((theme) => theme.id === themeId);
     if (!baseTheme) return;
 
-    this.applyNormalTheme(this.getDarkModeTheme(baseTheme, enabled));
+    const applied = this.applyNormalTheme(
+      this.getDarkModeTheme(baseTheme, enabled),
+      false,
+      false,
+      { stopAutoTheme: true },
+    );
+    // The switch goes back to what is stored.
+    if (!applied) this.updateDarkModeControlState();
+    return applied;
   }
 
-  applyGradientTheme(theme, save = true, preserveMotion = false) {
-    if (!theme?.colors?.length || theme.colors.length < 2) return;
+  gradientThemeValues(theme, colors, isDarkType) {
+    return {
+      gradientModeActive: true,
+      gradientThemeId: theme.id,
+      transparencyActive: false,
+      gradientColorThemeId: theme.id,
+      gradientColor1: colors[0],
+      gradientColor2: colors[1],
+      darkMode: isDarkType,
+      grayscaleActive: false,
+    };
+  }
+
+  // With `save`, all or nothing is saved, as for a normal theme.
+  applyGradientTheme(
+    theme,
+    save = true,
+    preserveMotion = false,
+    { stopAutoTheme = false } = {},
+  ) {
+    if (!theme?.colors?.length || theme.colors.length < 2) return false;
     const storedThemeId = state.get("gradientColorThemeId");
     const storedColors = [
       normalizeHexColor(state.get("gradientColor1")),
@@ -2705,19 +2791,6 @@ export class SettingsManager {
       ? storedColors
       : theme.colors.slice(0, 2).map(normalizeHexColor);
 
-    if (save) {
-      state.set("gradientModeActive", true);
-      state.set("gradientThemeId", theme.id);
-      state.set("transparencyActive", false);
-      state.set("gradientColorThemeId", theme.id);
-      state.set("gradientColor1", gradientColors[0]);
-      state.set("gradientColor2", gradientColors[1]);
-    } else if (!storedThemeId) {
-      state.set("gradientColorThemeId", theme.id);
-      state.set("gradientColor1", gradientColors[0]);
-      state.set("gradientColor2", gradientColors[1]);
-    }
-
     const builtInTheme = THEMES.gradient.find((item) => item.id === theme.id);
     const colorsWereCustomized = Boolean(builtInTheme) &&
       gradientColors.some(
@@ -2728,7 +2801,23 @@ export class SettingsManager {
       ? classifyGradientType(gradientColors)
       : theme.type || classifyGradientType(gradientColors);
     const isDarkType = gradientType === "dark";
-    state.set("darkMode", isDarkType);
+    if (save) {
+      const values = this.gradientThemeValues(
+        theme,
+        gradientColors,
+        isDarkType,
+      );
+      if (stopAutoTheme && state.get("autoTheme")) values.autoTheme = false;
+      if (!state.setAll(values)) return false;
+      if (values.autoTheme === false) this.clearAutoThemeToggle();
+    } else {
+      if (!storedThemeId) {
+        state.set("gradientColorThemeId", theme.id);
+        state.set("gradientColor1", gradientColors[0]);
+        state.set("gradientColor2", gradientColors[1]);
+      }
+      state.set("darkMode", isDarkType);
+    }
     if (this.els.dark) this.els.dark.checked = isDarkType;
 
     document.body.style.setProperty("--gradient-color-1", gradientColors[0]);
@@ -2778,6 +2867,7 @@ export class SettingsManager {
     this.updateWarningText();
     this.updateAutoThemeGlowState();
     this.updateDarkModeControlState();
+    return true;
   }
 
   updateGradientColor(index, value) {

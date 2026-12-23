@@ -153,6 +153,14 @@ body.loaded #shortcuts-container.position-right .shortcut-item {
   background-color: var(--bg-interactive);
 }
 
+/* Shown when a shortcut's icon cannot be loaded. */
+.shortcut-fallback-text {
+  color: var(--text-primary);
+  /* Large bold text, also where the root font size is 14px or 12px. */
+  font-size: max(1.2rem, 19px);
+  font-weight: 700;
+}
+
 .shortcut-item:hover,
 .shortcut-item:focus-visible {
   z-index: 30;

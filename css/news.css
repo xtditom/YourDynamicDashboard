@@ -1,19 +1,50 @@
-/* News feed */
+/* News feed: a row of the dashboard grid (layout.css), so it takes room of its
+   own and does not cover the cards or the shortcut bar. */
 #news-feed-container {
-  position: absolute;
-  left: 50%;
+  /* Kept free at each side for the corner buttons. */
+  --news-left: calc(2.5rem + 52px);
+  --news-right: calc(2.5rem + 52px);
+  position: relative;
   z-index: 80;
-  width: min(92vw, 1480px);
-  transform: translateX(-50%);
+  grid-column: 1 / -1;
+  justify-self: center;
+  /* The row's width less the margins. Given as a minimum on an empty width,
+     with only percentages, it never widens the grid's columns. */
+  width: 0;
+  min-width: min(1480px, 100% - var(--news-left) - var(--news-right));
+  margin-left: var(--news-left);
+  margin-right: var(--news-right);
   color: var(--text-primary);
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.25s ease;
 }
 
 #news-feed-container.position-top {
-  top: 1.25rem;
+  grid-row: news-top;
+  align-self: start;
+  margin-top: 1.25rem;
 }
 #news-feed-container.position-bottom {
-  bottom: 1.25rem;
+  grid-row: news-bottom;
+  align-self: end;
+  margin-bottom: 1.25rem;
+}
+
+/* A side bar's room already holds the buttons of that side. */
+body.shortcuts-at-left:not(.zen-mode) #news-feed-container {
+  --news-left: 0.75rem;
+}
+body.shortcuts-at-right:not(.zen-mode) #news-feed-container {
+  --news-right: 0.75rem;
+}
+
+/* Hidden in zen mode, where it also takes no room. */
+html.zen-mode-preload #news-feed-container,
+body.zen-mode #news-feed-container {
+  position: absolute;
+  /* And it never gives the page something to scroll. */
+  grid-row: 1 / -1;
+  max-height: 100%;
+  overflow: hidden;
 }
 
 .news-feed-header {
@@ -277,15 +308,6 @@
 
 /* Responsive news grid */
 @media (max-width: 700px) {
-  #news-feed-container {
-    width: 94vw;
-  }
-  #news-feed-container.position-top {
-    top: 4.6rem;
-  }
-  #news-feed-container.position-bottom {
-    bottom: 4.6rem;
-  }
   .news-feed-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.55rem;
@@ -295,6 +317,46 @@
   }
   .news-card-headline {
     font-size: 0.8rem;
+  }
+}
+
+/* Short or zoomed-in windows: compact cards, so the feed leaves room for the
+   dashboard below it. The attribute outranks the desktop grid's heights. */
+@media (max-height: 800px) {
+  #news-feed-container.position-top {
+    margin-top: 0.5rem;
+  }
+  #news-feed-container.position-bottom {
+    margin-bottom: 0.5rem;
+  }
+  .news-feed-header {
+    margin-bottom: 0.2rem;
+  }
+  #news-feed-container[data-total-cards] .news-card {
+    height: 68px;
+  }
+  #news-feed-container[data-total-cards] .news-card-headline {
+    font-size: 0.78rem;
+    -webkit-line-clamp: 2;
+  }
+  .news-card-content {
+    gap: 0.2rem;
+    padding: 0.45rem 0.6rem;
+  }
+}
+
+/* Here the dashboard already ends short of the corner buttons (layout.css), so
+   the feed can use the whole width between its margins. */
+@media (max-width: 600px) {
+  #news-feed-container {
+    --news-left: 3vw;
+    --news-right: 3vw;
+  }
+  #news-feed-container.position-top {
+    margin-top: 0.5rem;
+  }
+  #news-feed-container.position-bottom {
+    margin-bottom: 0.5rem;
   }
 }
 

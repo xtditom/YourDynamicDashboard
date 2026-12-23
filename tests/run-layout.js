@@ -15,25 +15,24 @@
 // city name in Roboto Mono, three-digit temperatures, an old forecast and three
 // pinned tasks. Forecast requests are blocked; fonts and favicons are loaded.
 // Then come the other display settings, the labels of a scrolling bar, resizing
-// an open page, the search list, scrolling with the wheel and clicking the icons
-// of a scrolling bar up to their edges.
-// --only=panels checks the panels behind the corner buttons, and --only=news the
-// news feed (with stored stories and the publisher access granted in the test
-// copy only; none is fetched). Both still find problems, the same or worse with
-// --ref=f79d101, so they are not part of the normal run.
+// an open page, the search list, scrolling with the wheel, clicking the icons
+// of a scrolling bar up to their edges, the panels behind the corner buttons and
+// the news feed (with stored stories and the publisher access granted in the
+// test copy only; none is fetched).
 // Set EDGE_PATH or FIREFOX_PATH if a browser is installed elsewhere.
 
-import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { connect } from "node:net";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  BROWSERS,
+  setZoom,
+  sleep,
+  waitFor,
+} from "./helpers/browsers.js";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(
   args.filter((arg) => arg.startsWith("--")).map((arg) =>
@@ -79,6 +78,9 @@ function storage({ count, position, crowded, extra = {} }) {
     yd_lon: place.longitude,
     disableAnimations: true,
     userName: "Alex",
+    // Otherwise the first load gives up the publisher access, which Firefox
+    // lets it do, and the news checks later have none.
+    newsPermissionModelVersion: 1,
     shortcutsPosition: position,
     userShortcuts: Array.from({ length: count }, (_, index) => ({
       name: `${SITES[index % SITES.length].split(".")[0]} ${index + 1}`,
@@ -179,8 +181,9 @@ const MEASURE = `
     "#clock-hours, #clock-seconds, #clock-ampm, #clock-date-row, " +
     "#analog-clock-container, " +
     "#greeting-text, #welcome-text, #pinned-tasks-widget, #weather-widget, " +
-    "#search-form, #quote-widget",
+    "#search-form, #quote-widget, .news-feed-header span, .news-card",
   )].filter(shown);
+  const news = document.getElementById("news-feed-container");
   const corners = [...document.querySelectorAll(".corner-button")]
     .filter(shown);
   const items = [...bar.querySelectorAll(".shortcut-item")];
@@ -266,6 +269,26 @@ const MEASURE = `
   if (corners.some((b) => visibleIcons().some((i) => hits(rect(b), i)))) {
     overlaps.add("corner button over shortcuts");
   }
+  // The news feed takes its own room: nothing lies under it.
+  if (shown(news)) {
+    const area = rect(news);
+    for (const el of content) {
+      if (!news.contains(el) && hits(area, rect(el))) {
+        overlaps.add("news over " + name(el));
+      }
+    }
+    for (const end of [0, container.scrollHeight]) {
+      container.scrollTop = end;
+      for (const card of news.querySelectorAll(".news-card")) {
+        const r = cut(rect(card), cut(viewport, rect(container)));
+        if (r.right - r.left <= 1 || r.bottom - r.top <= 1) continue;
+        if (corners.some((button) => hits(rect(button), r))) {
+          overlaps.add("corner button over a news card");
+        }
+      }
+    }
+    container.scrollTop = 0;
+  }
   overlaps.forEach((what) => add("overlap", what));
 
   // Each element can be scrolled wholly into view with nothing over it.
@@ -277,23 +300,43 @@ const MEASURE = `
         r.left + r.width * x, r.top + r.height * y))));
   };
   const most = container.scrollHeight - container.clientHeight;
-  for (const el of content) {
+  const reachable = (el) => {
     container.scrollTop = 0;
     const r = rect(el);
     const start = r.top - rect(container).top;
     const spare = container.clientHeight - r.height;
-    const found = [0, most, start, start - spare, start - spare / 2,
+    return [0, most, start, start - spare, start - spare / 2,
       start - spare / 4, start - spare * 3 / 4].some((at) => {
         container.scrollTop = at;
         return seen(el);
       });
-    if (!found) add("hidden", name(el) + " cannot be seen whole");
+  };
+  // A card taller than the content area cannot be seen whole at once. Then each
+  // of its parts must be, and the case is listed.
+  const tall = [];
+  for (const el of content) {
+    if (rect(el).height <= container.clientHeight + 1) {
+      if (!reachable(el)) add("hidden", name(el) + " cannot be seen whole");
+      continue;
+    }
+    const parts = [...el.querySelectorAll("*")].filter((part) =>
+      !part.closest("svg:not(:scope)") && !part.children.length && shown(part));
+    const lost = parts.filter((part) => !reachable(part));
+    if (!parts.length || lost.length) {
+      add("hidden", name(el) + " has parts that cannot be seen: " +
+        lost.map(name).join(", "));
+    } else {
+      tall.push(name(el) + " " + Math.round(rect(el).height) + "px in " +
+        container.clientHeight + "px, all " + parts.length + " parts reachable");
+    }
   }
   // The last card, at the end of the scroll.
-  const last = document.getElementById("quote-widget");
+  const last = shown(news) && news.classList.contains("position-bottom")
+    ? [...news.querySelectorAll(".news-card")].at(-1)
+    : document.getElementById("quote-widget");
   if (shown(last)) {
     container.scrollTop = most;
-    if (!seen(last)) add("hidden", "quote-widget is not whole at the end");
+    if (!seen(last)) add("hidden", name(last) + " is not whole at the end");
   }
   container.scrollTop = 0;
 
@@ -353,25 +396,12 @@ const MEASURE = `
     ].map(Math.round);
   }
   return JSON.stringify({
-    problems, places, W, H,
+    problems, places, tall, W, H,
     font: getComputedStyle(document.body).fontFamily.split(",")[0],
     contentScrolls: container.scrollHeight - container.clientHeight > 1,
     barScrolls,
   });
 `;
-
-async function waitFor(what, probe, seconds = 30) {
-  const deadline = Date.now() + seconds * 1000;
-  for (;;) {
-    try {
-      const value = await probe();
-      if (value) return value;
-    } catch {
-    }
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}.`);
-    await sleep(50);
-  }
-}
 
 // Loaded, shortcuts drawn, fonts and icons settled.
 const READY = `return document.body.classList.contains("loaded") &&
@@ -379,357 +409,6 @@ const READY = `return document.body.classList.contains("loaded") &&
   document.fonts.status === "loaded" &&
   [...document.querySelectorAll("link[data-ydd-font]")]
     .every((link) => link.dataset.loadState !== "loading");`;
-
-async function buildExtension(directory, manifestName) {
-  const items = ["index.html", "privacy-policy.html", "src", "css", "assets"];
-  await mkdir(directory, { recursive: true });
-  if (flags.ref) {
-    execFileSync("git", [
-      "archive",
-      "-o",
-      join(directory, "source.tar"),
-      flags.ref,
-      ...items,
-      manifestName,
-    ], { cwd: root });
-    execFileSync("tar", ["-xf", "source.tar"], { cwd: directory });
-    await rm(join(directory, "source.tar"));
-  } else {
-    for (const item of [...items, manifestName]) {
-      await cp(join(root, item), join(directory, item), { recursive: true });
-    }
-  }
-  const path = join(directory, manifestName);
-  const manifest = JSON.parse(await readFile(path, "utf8"));
-  // News is shown only with access to its publishers, which a person grants.
-  manifest.host_permissions = [
-    ...(manifest.host_permissions || []),
-    ...(manifest.optional_host_permissions || []),
-  ];
-  delete manifest.optional_host_permissions;
-  await writeFile(path, JSON.stringify(manifest));
-  return manifest;
-}
-
-// Edge, over the DevTools protocol.
-async function edge(executable, work) {
-  const extension = join(work, "extension");
-  const profile = join(work, "profile");
-  const manifest = await buildExtension(extension, "manifest.json");
-  const der = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey
-    .export({ type: "spki", format: "der" });
-  manifest.key = der.toString("base64");
-  const id = [...createHash("sha256").update(der).digest("hex").slice(0, 32)]
-    .map((digit) => String.fromCharCode(97 + parseInt(digit, 16))).join("");
-  await writeFile(join(extension, "manifest.json"), JSON.stringify(manifest));
-
-  const child = spawn(executable, [
-    "--headless=new",
-    `--user-data-dir=${profile}`,
-    `--load-extension=${extension}`,
-    `--disable-extensions-except=${extension}`,
-    "--remote-debugging-port=0",
-    "--window-size=1600,1000",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "about:blank",
-  ], { stdio: "ignore" });
-  const portFile = join(profile, "DevToolsActivePort");
-  const [port, path] = await waitFor("the debugging port", async () => {
-    const lines = (await readFile(portFile, "utf8")).trim().split("\n");
-    return lines.length === 2 && lines;
-  });
-  const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = reject;
-  });
-  const pending = new Map();
-  const errors = [];
-  let lastId = 0;
-  socket.onmessage = ({ data }) => {
-    const message = JSON.parse(data);
-    if (message.method === "Runtime.exceptionThrown") {
-      errors.push(message.params.exceptionDetails.exception?.description);
-    }
-    if (message.method) return;
-    const request = pending.get(message.id);
-    pending.delete(message.id);
-    if (message.error) request?.reject(new Error(message.error.message));
-    else request?.resolve(message.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const messageId = ++lastId;
-      pending.set(messageId, { resolve, reject });
-      socket.send(
-        JSON.stringify({ id: messageId, method, params, sessionId }),
-      );
-    });
-  const version = (await send("Browser.getVersion")).product;
-  // Edge reloads new tab pages once shortly after a new profile first starts.
-  await sleep(15000);
-
-  const { targetId } = await send("Target.createTarget", {
-    url: "about:blank",
-  });
-  const { sessionId } = await send("Target.attachToTarget", {
-    targetId,
-    flatten: true,
-  });
-  const own = (method, params) => send(method, params, sessionId);
-  await own("Page.enable");
-  await own("Runtime.enable");
-  await own("Network.enable");
-  await own("Network.setBlockedURLs", {
-    urls: ["*open-meteo.com*", "*bbci.co.uk*", "*theguardian.com*", "*cnn.io*"],
-  });
-  const run = async (body) => {
-    const reply = await own("Runtime.evaluate", {
-      expression: `(() => { ${body} })()`,
-      returnByValue: true,
-    });
-    if (reply.exceptionDetails) {
-      throw new Error(reply.exceptionDetails.exception?.description);
-    }
-    return reply.result.value;
-  };
-  const go = async (file) => {
-    await own("Page.navigate", { url: `chrome-extension://${id}/${file}` });
-    await waitFor(file, () =>
-      run(`return location.pathname === "/${file}" &&
-        document.readyState !== "loading";`));
-  };
-  return {
-    version,
-    errors,
-    run,
-    go,
-    async click(x, y) {
-      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
-        await own("Input.dispatchMouseEvent", {
-          type,
-          x,
-          y,
-          button: type === "mouseMoved" ? "none" : "left",
-          clickCount: 1,
-        });
-      }
-    },
-    wheel: (x, y, deltaY) =>
-      own("Input.dispatchMouseEvent", {
-        type: "mouseWheel",
-        x,
-        y,
-        deltaX: 0,
-        deltaY,
-      }),
-    resize: (width, height) =>
-      own("Emulation.setDeviceMetricsOverride", {
-        width,
-        height,
-        deviceScaleFactor: 1,
-        mobile: false,
-      }),
-    async shot(file) {
-      const { data } = await own("Page.captureScreenshot", {});
-      await writeFile(file, data, "base64");
-    },
-    async quit() {
-      await send("Browser.close").catch(() => {});
-      socket.close();
-      await sleep(1500);
-    },
-    child,
-  };
-}
-
-// Firefox, through Marionette.
-async function firefox(executable, work) {
-  const extension = join(work, "extension");
-  const profile = join(work, "profile");
-  const manifest = await buildExtension(extension, "firefox-manifest.json");
-  await writeFile(join(extension, "manifest.json"), JSON.stringify(manifest));
-  const uuid = randomUUID();
-  const base = `moz-extension://${uuid}/`;
-  const preferences = {
-    "marionette.port": 0,
-    "extensions.webextensions.uuids": JSON.stringify({
-      [manifest.browser_specific_settings.gecko.id]: uuid,
-    }),
-    // Forecast requests go nowhere.
-    "network.dns.localDomains": "api.open-meteo.com",
-    "browser.shell.checkDefaultBrowser": false,
-    "browser.startup.homepage_override.mstone": "ignore",
-    "datareporting.policy.dataSubmissionEnabled": false,
-    "toolkit.telemetry.reportingpolicy.firstRun": false,
-  };
-  if (flags.scrollbars) {
-    preferences["ui.useOverlayScrollbars"] =
-      flags.scrollbars === "overlay" ? 1 : 0;
-  }
-  await mkdir(profile);
-  await writeFile(
-    join(profile, "user.js"),
-    Object.entries(preferences).map(([name, value]) =>
-      `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});`
-    ).join("\n"),
-  );
-  const child = spawn(executable, [
-    "--headless",
-    "--no-remote",
-    "--wait-for-browser",
-    "--marionette",
-    "--window-size=1600,1000",
-    "--profile",
-    profile,
-  ], {
-    stdio: "ignore",
-    env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" },
-  });
-  const portFile = join(profile, "MarionetteActivePort");
-  await waitFor("Marionette", () => existsSync(portFile), 60);
-  await sleep(500);
-
-  const socket = connect(Number(await readFile(portFile, "utf8")), "127.0.0.1");
-  const pending = new Map();
-  let buffer = Buffer.alloc(0);
-  let lastId = 0;
-  let greeted;
-  const ready = new Promise((resolve) => (greeted = resolve));
-  socket.on("data", (chunk) => {
-    buffer = Buffer.concat([buffer, chunk]);
-    for (;;) {
-      const colon = buffer.indexOf(":");
-      const length = Number(buffer.subarray(0, colon));
-      if (colon < 0 || buffer.length < colon + 1 + length) return;
-      const message = JSON.parse(buffer.subarray(colon + 1, colon + 1 + length));
-      buffer = buffer.subarray(colon + 1 + length);
-      if (!Array.isArray(message)) {
-        greeted();
-        continue;
-      }
-      const [, id, error, result] = message;
-      const request = pending.get(id);
-      pending.delete(id);
-      if (error) request.reject(new Error(error.message));
-      else request.resolve(result);
-    }
-  });
-  await ready;
-  const send = (name, params = {}) =>
-    new Promise((resolve, reject) => {
-      const id = ++lastId;
-      pending.set(id, { resolve, reject });
-      const text = JSON.stringify([0, id, name, params]);
-      socket.write(`${Buffer.byteLength(text)}:${text}`);
-    });
-  const session = await send("WebDriver:NewSession");
-  await send("Addon:Install", { path: extension, temporary: true });
-
-  const run = async (body) =>
-    (await send("WebDriver:ExecuteScript", { script: body, args: [] })).value;
-  await send("Marionette:SetContext", { value: "chrome" });
-  const handle = await run(
-    `const win = Services.wm.getMostRecentWindow("navigator:browser");
-     const { gBrowser } = win;
-     const tab = gBrowser.addTab(${JSON.stringify(base + "privacy-policy.html")}, {
-       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
-     });
-     gBrowser.selectedTab = tab;
-     return ChromeUtils.importESModule(
-       "chrome://remote/content/shared/NavigableManager.sys.mjs",
-     ).NavigableManager.getIdForBrowser(tab.linkedBrowser);`,
-  );
-  await send("Marionette:SetContext", { value: "content" });
-  await send("WebDriver:SwitchToWindow", { handle, focus: true });
-  const go = async (file) => {
-    // Extension pages may not be opened by URL from here; they open each other.
-    await run(`location.href = ${JSON.stringify(base + file)};`);
-    await waitFor(file, () =>
-      run(`return location.pathname === "/${file}" &&
-        document.readyState !== "loading";`));
-  };
-  let outer = { width: 1600, height: 1000 };
-  return {
-    version: `Firefox ${session.capabilities.browserVersion}`,
-    run,
-    go,
-    click: (x, y) =>
-      send("WebDriver:PerformActions", {
-        actions: [{
-          type: "pointer",
-          id: "mouse",
-          actions: [
-            {
-              type: "pointerMove",
-              x: Math.round(x),
-              y: Math.round(y),
-              origin: "viewport",
-            },
-            { type: "pointerDown", button: 0 },
-            { type: "pointerUp", button: 0 },
-          ],
-        }],
-      }),
-    wheel: (x, y, deltaY) =>
-      send("WebDriver:PerformActions", {
-        actions: [{
-          type: "wheel",
-          id: "wheel",
-          actions: [{
-            type: "scroll",
-            x: Math.round(x),
-            y: Math.round(y),
-            deltaX: 0,
-            deltaY,
-            origin: "viewport",
-          }],
-        }],
-      }),
-    // Sizes the window until the page has the wanted size. Zoomed, the page's
-    // pixels are larger than the window's.
-    async resize(width, height) {
-      const wantedWidth = Math.round(width / zoom);
-      const wantedHeight = Math.round(height / zoom);
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const [innerWidth, innerHeight] = await run(
-          "return [innerWidth, innerHeight];",
-        );
-        if (innerWidth === wantedWidth && innerHeight === wantedHeight) return;
-        outer = {
-          width: outer.width + Math.round((wantedWidth - innerWidth) * zoom),
-          height: outer.height + Math.round((wantedHeight - innerHeight) * zoom),
-        };
-        outer = await send("WebDriver:SetWindowRect", outer);
-        await sleep(200);
-      }
-    },
-    async shot(file) {
-      const reply = await send("WebDriver:TakeScreenshot", { full: false });
-      await writeFile(file, reply.value, "base64");
-    },
-    async quit() {
-      await send("Marionette:Quit").catch(() => {});
-      socket.destroy();
-      await sleep(1500);
-    },
-    child,
-  };
-}
-
-const BROWSERS = {
-  edge: {
-    path: process.env.EDGE_PATH ||
-      "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    start: edge,
-  },
-  firefox: {
-    path: process.env.FIREFOX_PATH ||
-      "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
-    start: firefox,
-  },
-};
 
 // Screenshots: [name, size, count, position, crowded].
 const SHOTS = [
@@ -751,19 +430,6 @@ const SHOTS = [
 
 let failed = false;
 const report = {};
-
-// The browser's zoom, kept for every page of the extension.
-async function setZoom(browser) {
-  if (zoom === 1) return;
-  await browser.go("privacy-policy.html");
-  await browser.run(
-    `const page = window.wrappedJSObject || window;
-     const api = page.browser || page.chrome;
-     api.tabs.getCurrent((tab) => api.tabs.setZoom(tab.id, ${zoom}));`,
-  );
-  await waitFor("the zoom", () =>
-    browser.run(`return Math.abs(devicePixelRatio - ${zoom}) < 0.01;`), 10);
-}
 
 // Whether the page came out at the size asked for.
 const reached = (result, size) =>
@@ -802,8 +468,7 @@ function check(what, ok, detail = "") {
 const clean = (what, result, more = true) =>
   check(what, !result.problems.length && more, result.problems.join("; "));
 
-// Sizes for the panels and the news feed.
-const SMALL_SIZES = [
+const PANEL_SIZES = [
   [1920, 1080],
   [1366, 650],
   [1280, 650],
@@ -839,33 +504,72 @@ const reach = (selector) => `
   if (!panel || getComputedStyle(panel).visibility === "hidden") {
     return JSON.stringify({ open: false });
   }
-  const controls = [...panel.querySelectorAll(
+  const found = [...panel.querySelectorAll(
     "button, input:not([type=hidden]):not([type=file]), select, textarea, " +
     "a[href], .toggle-switch, .todo-item, .app-item, .ai-tool-item",
   )].filter((el) => !el.matches(".toggle-switch input") &&
     el.getClientRects().length && el.getBoundingClientRect().width > 0 &&
     getComputedStyle(el).visibility !== "hidden" &&
     getComputedStyle(el).opacity !== "0");
+  // A disabled control is not meant to be clicked. Nothing else may ignore the
+  // pointer.
+  const disabled = (el) => el.matches(":disabled") ||
+    Boolean(el.querySelector(":scope > input:disabled"));
+  const controls = found.filter((el) => !disabled(el));
+  const called = (el) => el.id || el.getAttribute("aria-label") ||
+    el.textContent.trim().slice(0, 20) || el.className;
+  // A visually hidden checkbox is worked through its label.
+  const target = (el) => el.getBoundingClientRect().width <= 2
+    ? el.closest("label") || el
+    : el;
   const lost = [];
+  const box = panel.getBoundingClientRect();
+  if (box.top < -1 || box.bottom > innerHeight + 1) {
+    lost.push("the panel runs off screen, " + Math.round(box.top) + " to " +
+      Math.round(box.bottom) + " of " + innerHeight);
+  }
   for (const el of controls) {
-    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (getComputedStyle(el).pointerEvents === "none") {
+      lost.push(called(el) + " is enabled but ignores the pointer");
+      continue;
+    }
+    target(el).scrollIntoView({ block: "nearest", inline: "nearest" });
     // A person can scroll only what shows a scroll bar.
     for (let up = el.parentElement; up; up = up.parentElement) {
       if (!/auto|scroll/.test(getComputedStyle(up).overflowY)) up.scrollTop = 0;
       if (!/auto|scroll/.test(getComputedStyle(up).overflowX)) up.scrollLeft = 0;
     }
-    const r = el.getBoundingClientRect();
+    const r = target(el).getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const top = document.elementFromPoint(x, y);
     const label = el.closest("label");
     if (!top || !(el.contains(top) || label?.contains(top))) {
-      lost.push((el.id || el.getAttribute("aria-label") ||
-        el.textContent.trim().slice(0, 20) || el.className) +
+      lost.push(called(el) +
         (top ? " under " + (top.id || top.className) : " off screen") +
         " at " + Math.round(y));
     }
   }
-  return JSON.stringify({ open: true, total: controls.length, lost });
+  // Keyboard focus brings each control into view, and does not scroll the full
+  // settings dialog's title away. Partly in view counts: Firefox does not
+  // scroll further for a tile that already shows.
+  for (const el of controls.filter((el) => el.tabIndex >= 0)) {
+    el.focus();
+    if (document.activeElement !== el) continue;
+    const r = target(el).getBoundingClientRect();
+    const shows = Math.min(r.bottom, innerHeight, box.bottom) -
+      Math.max(r.top, 0, box.top);
+    if (shows < Math.min(12, r.height)) {
+      lost.push(called(el) + " is focused out of view at " + Math.round(r.top));
+    }
+    if (panel.id === "full-settings-modal" && panel.scrollTop > 0) {
+      lost.push(called(el) + " focused scrolls the dialog " + panel.scrollTop);
+      panel.scrollTop = 0;
+    }
+  }
+  return JSON.stringify({
+    open: true, total: controls.length, disabled: found.length - controls.length,
+    lost,
+  });
 `;
 
 async function panelChecks(browser, results) {
@@ -875,14 +579,26 @@ async function panelChecks(browser, results) {
     completed: false,
     pinned: index < 3,
   }));
-  for (const size of SMALL_SIZES) {
+  for (const size of PANEL_SIZES) {
     for (const [name, clicks, selector] of PANELS) {
       await open(browser, {
         size,
         count: 27,
         position: "bottom",
-        extra: { todos },
+        // Without the first-use hint, which lies over the panel for a while.
+        extra: { todos, fullSettingsEverOpened: true },
       });
+      const at = JSON.parse(
+        await browser.run(
+          `return JSON.stringify({ W: innerWidth, H: innerHeight });`,
+        ),
+      );
+      if (!reached(at, size)) {
+        console.log(
+          `  NOT VERIFIED, size not reached: ${name} at ${size.join("x")}`,
+        );
+        continue;
+      }
       for (const target of clicks) {
         await browser.run(click(target));
         await sleep(450);
@@ -902,31 +618,60 @@ async function panelChecks(browser, results) {
   }
 }
 
-// The news feed lies over the page. What matters is that everything under it can
-// still be scrolled clear.
+// The feed goes opposite a top or bottom shortcut bar, and where the setting
+// says beside a side one.
+const NEWS_PLACES = [
+  ["bottom", "bottom"],
+  ["top", "bottom"],
+  ["left", "bottom"],
+  ["left", "top"],
+  ["right", "bottom"],
+  ["right", "top"],
+];
+
 async function newsChecks(browser, results) {
-  for (const size of SMALL_SIZES) {
-    for (const position of POSITIONS) {
-      for (const count of [5, 60]) {
-        const result = await measure(browser, {
-          size,
-          count,
-          position,
-          extra: { newsEnabled: true },
-          settle: 800,
-        });
-        const caseName = `news, ${size.join("x")} ${position} ${count}`;
-        results[caseName] = result;
-        const cards = await browser.run(
-          `return document.querySelectorAll(".news-card").length;`,
-        );
-        check(
-          caseName,
-          cards === 6 && !result.problems.length,
-          cards === 6 ? result.problems.join("; ") : `${cards} stories shown`,
-        );
+  const skipped = new Set();
+  let cases = 0, bad = 0;
+  for (const size of SIZES) {
+    for (const crowded of [false, true]) {
+      for (const [position, newsPosition] of NEWS_PLACES) {
+        for (const count of COUNTS) {
+          // Crowded cards only with the fewest and the most shortcuts.
+          if (crowded && count !== 5 && count !== 60) continue;
+          const caseName = `news ${newsPosition}, ${size.join("x")} ${
+            crowded ? "crowded" : "plain"
+          } ${position} ${count}`;
+          const result = await measure(browser, {
+            size,
+            count,
+            position,
+            crowded,
+            extra: { newsEnabled: true, newsPosition },
+          });
+          if (!reached(result, size)) {
+            skipped.add(`${size.join("x")} (got ${result.W}x${result.H})`);
+            continue;
+          }
+          results[caseName] = result;
+          cases++;
+          const cards = await browser.run(
+            `return document.querySelectorAll(".news-card").length;`,
+          );
+          if (cards === 6 && !result.problems.length) continue;
+          bad++;
+          check(
+            caseName,
+            false,
+            cards === 6 ? result.problems.join("; ") : `${cards} stories shown`,
+          );
+        }
       }
     }
+  }
+  check(`news feed, ${cases} cases`, cases > 0 && !bad, bad ? `${bad} failed` : "");
+  if (skipped.size) {
+    console.log(`  NOT VERIFIED, size not reached: ${[...skipped]}`);
+    failed = true;
   }
 }
 
@@ -1232,9 +977,9 @@ for (const browserName of wanted.length ? wanted : ["edge"]) {
   const work = await mkdtemp(join(tmpdir(), "ydd-layout-"));
   let browser = null;
   try {
-    browser = await config.start(config.path, work);
+    browser = await config.start(config.path, work, flags);
     browser.name = browserName;
-    await setZoom(browser);
+    await setZoom(browser, zoom);
     console.log(
       `\n${browser.version}: ${flags.ref || "working copy"}` +
         (zoom === 1 ? "" : `, zoom ${zoom * 100}%`),
@@ -1287,10 +1032,13 @@ for (const browserName of wanted.length ? wanted : ["edge"]) {
     if (group("behaviour") && zoom === 1) await behaviourChecks(browser);
     if (group("scroll")) await scrollChecks(browser);
     if (group("clicks")) await clickChecks(browser);
-    // Asked for by name: they find problems older than the layout, so compare
-    // with --ref before reading anything into them.
-    if (flags.only === "panels") await panelChecks(browser, results);
-    if (flags.only === "news") await newsChecks(browser, results);
+    if (group("panels")) await panelChecks(browser, results);
+    if (group("news")) await newsChecks(browser, results);
+    for (const [name, result] of Object.entries(results)) {
+      for (const card of result.tall || []) {
+        console.log(`  taller than the content area, ${name}: ${card}`);
+      }
+    }
     if (flags.shots) {
       await mkdir(flags.shots, { recursive: true });
       for (const [shot, size, count, position, crowded] of SHOTS) {
