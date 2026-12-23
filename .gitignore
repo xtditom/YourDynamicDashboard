@@ -32,3 +32,6 @@ lerna-debug.log*
 
 # Local worker deployment files
 /worker/
+
+# Local Documents
+/local-docs
