@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { openTab } from "./helpers/env.js";
 import { closed, modals, waitForModal } from "./helpers/modals.js";
 import {
   openSettings,
@@ -61,6 +62,16 @@ test("a restore replaces both stores and reloads", async () => {
   assert.equal(context.storage.getItem("ydd_state_version:userName"), null);
   assert.equal(context.reloaded(), true);
   assert.equal(modals(context.document).length, 0);
+});
+
+test("after a restore another open tab cannot write old data back", async () => {
+  const context = await openSettings(current(), { image: PNG });
+  const other = await openTab().state();
+  assert.equal(other.get("userName"), "Current");
+  await context.restore(incoming());
+  assert.equal(other.set("userName", "Current"), false);
+  assert.equal(other.update("todos", () => []), false);
+  assert.equal(JSON.parse(context.storage.getItem("userName")), "Incoming");
 });
 
 test("if the image cannot be saved, nothing changes", async () => {
@@ -322,7 +333,8 @@ const owned = () => ({
 test("reset deletes settings, recovery copies, versions and the lock", async () => {
   const context = await openSettings(owned(), { image: PNG });
   await reset(context);
-  assert.deepEqual(context.storage.snapshot(), {});
+  // Only the marker that makes other tabs reload is left.
+  assert.deepEqual(Object.keys(context.storage.snapshot()), ["ydd_data_epoch"]);
   assert.equal(await context.storedImage(), null);
   assert.equal(context.reloaded(), true);
 });
@@ -338,7 +350,7 @@ test("reset says before reloading that the image was not deleted", async () => {
   assert.ok(context.storage.getItem("userName"));
   notice.click("OK");
   await done;
-  assert.deepEqual(context.storage.snapshot(), {});
+  assert.deepEqual(Object.keys(context.storage.snapshot()), ["ydd_data_epoch"]);
   assert.equal(context.reloaded(), true);
   assert.equal(await toDataUrl(context.store.image), PNG);
 });

@@ -20,6 +20,10 @@ import {
   sanitizeShortcuts,
 } from "./validators.js";
 
+// Changed by every restore and reset, so that other tabs know to reload. Not one
+// of the owned entries: nothing backs it up, restores it or clears it.
+export const DATA_EPOCH_KEY = "ydd_data_epoch";
+
 export const STATE_SCHEMA_VERSION = 1;
 export const STATE_VERSION_PREFIX = "ydd_state_version:";
 

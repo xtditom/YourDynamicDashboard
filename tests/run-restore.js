@@ -7,6 +7,7 @@
 //   node tests/run-restore.js --upgrade=v3.0.0 tabs saved by that build,
 //                                              restored into the working copy
 //   options: --runs=20 --only=full,colour --shots=<directory>
+//            --relay      with --upgrade: the custom suggestion relay field only
 //            --late-load  hold back the page's load event, see below
 //            --early-open with --upgrade: open the full settings before the
 //                         restored page has finished loading
@@ -579,6 +580,66 @@ async function runUpgrade(browser, extension, addons) {
   return changed;
 }
 
+// A tab saved by an older build with the old custom relay address in its field,
+// restored after another tab has saved a new address. Closing the settings must
+// not bring the old one back. Use with --upgrade and --early-open.
+async function runRelay(browser, extension, addons) {
+  const relay = (address) =>
+    v300Storage({
+      searchSuggestionMode: "history-custom",
+      searchSuggestionProxyUrl: address,
+    });
+  const oldAddress = "https://old-relay.invalid/suggest";
+  const newAddress = "https://new-relay.invalid/suggest";
+  const stored = async () =>
+    JSON.parse(
+      await browser.content(
+        `return window.localStorage.getItem("searchSuggestionProxyUrl");`,
+      ),
+    );
+  const field = () =>
+    browser.content(
+      `return [...document.querySelectorAll(".fs-suggestion-proxy-control input")]
+         .map((input) => input.value)[0] ?? null;`,
+    );
+
+  await setStorage(browser, relay(oldAddress));
+  await browser.open();
+  await openFullSettings(browser);
+  const saved = await browser.chrome(
+    `const tab = gBrowser.selectedTab; await flush(tab);
+     return SessionStore.getTabState(tab);`,
+  );
+  const inState = saved.includes("old-relay");
+  await browser.closeAll();
+  await buildExtension(extension, undefined);
+  await addons.install();
+
+  let refilled = 0;
+  let overwritten = 0;
+  for (let run = 0; run < runs; run += 1) {
+    await setStorage(browser, relay(newAddress));
+    if ("early-open" in flags) {
+      await restoreAndOpenEarly(browser, saved);
+    } else {
+      await restoreState(browser, saved);
+    }
+    await browser.ready();
+    if (!("early-open" in flags)) await openFullSettings(browser);
+    await sleep(500);
+    if (await field() === oldAddress) refilled += 1;
+    await browser.click(".fs-close-btn");
+    await sleep(500);
+    if (await stored() !== newAddress) overwritten += 1;
+  }
+  console.log(
+    `  custom relay: old address saved with the tab: ${inState ? "yes" : "no"}; ` +
+      `${runs} restores, field refilled with it ${refilled}, ` +
+      `stored address overwritten ${overwritten}`,
+  );
+  return overwritten;
+}
+
 // Every colour picker of this build saves its own colour.
 async function runPickers(browser) {
   const problems = [];
@@ -864,7 +925,9 @@ async function main() {
       `\nFirefox ${session.capabilities.browserVersion}: ${build}`,
     );
     let failures = 0;
-    if (flags.upgrade) {
+    if (flags.upgrade && "relay" in flags) {
+      failures += await runRelay(browser, extension, addons);
+    } else if (flags.upgrade) {
       failures += await runUpgrade(browser, extension, addons);
     } else {
       for (const [name, scenario] of Object.entries(SCENARIOS)) {

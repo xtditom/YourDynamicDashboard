@@ -460,6 +460,9 @@ export function sanitizeShortcuts(value) {
     const storedUrl = typeof item.url === "string" ? item.url : "";
     if (!name && !storedUrl) continue;
     const shortcut = { name, url: canonicalHttpUrl(storedUrl) ?? storedUrl };
+    if (typeof item.id === "string" && /^[\w-]{1,64}$/.test(item.id)) {
+      shortcut.id = item.id;
+    }
     if (item.icon === FALLBACK_ICON_PATH || isValidStoredIcon(item.icon)) {
       shortcut.icon = item.icon;
     }

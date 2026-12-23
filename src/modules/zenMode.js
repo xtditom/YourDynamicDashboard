@@ -13,15 +13,21 @@ export class ZenModeController {
     this.timers = [];
 
     this.apply(state.get("zenMode") === true);
-    this.unsubscribe = state.subscribe((key, value) => {
-      if (key === "zenMode") this.apply(value === true);
+    this.unsubscribe = state.subscribe((key, value, meta) => {
+      if (key === "zenMode") this.apply(value === true, meta?.remote);
     });
   }
 
-  apply(active) {
+  // `remote`: another tab switched it. Panels open here are left as they are,
+  // so that what is being typed in them is not lost, and no notice is shown.
+  apply(active, remote = false) {
     document.body.classList.toggle("zen-mode", active);
     document.documentElement.classList.remove("zen-mode-preload");
 
+    if (remote) {
+      if (!active) this.hideNotice();
+      return;
+    }
     if (active) this.closeBorderUi();
 
     if (active && state.get("zenNoticeAcknowledged") !== true) {

@@ -1,7 +1,6 @@
-// Known bugs in which one open tab destroys what another saved (planned: M3).
+// Ways in which one open tab destroyed what another saved (fixed in M3).
 // Each tab below runs the real modules with its own cache over shared storage.
-// No `storage` events pass between them yet; M3 must add delivery to the helper
-// when the source starts listening.
+// The calls follow each other directly, so no `storage` event has arrived yet.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -39,7 +38,7 @@ async function twoTodoTabs() {
   return { ...browser, first, second };
 }
 
-test("[BUG-11] tasks added in two tabs are both kept", async () => {
+test("tasks added in two tabs are both kept", async () => {
   const { storage, first, second } = await twoTodoTabs();
   first.todo.add("From the first tab");
   second.todo.add("From the second tab");
@@ -48,7 +47,7 @@ test("[BUG-11] tasks added in two tabs are both kept", async () => {
   assert.ok(texts(storage).includes("From the first tab"));
 });
 
-test("[BUG-12] shortcuts added in two tabs are both kept", async () => {
+test("shortcuts added in two tabs are both kept", async () => {
   const { storage } = setupBrowser(v300Storage());
   const first = await shortcutTab();
   const second = await shortcutTab();
@@ -66,7 +65,7 @@ test("[BUG-12] shortcuts added in two tabs are both kept", async () => {
   assert.ok(names(storage).includes("First"));
 });
 
-test("[BUG-13] editing a shortcut in one tab keeps another tab's delete", async () => {
+test("editing a shortcut in one tab keeps another tab's delete", async () => {
   const { storage } = setupBrowser(v300Storage());
   const first = await shortcutTab();
   const second = await shortcutTab();
@@ -77,7 +76,7 @@ test("[BUG-13] editing a shortcut in one tab keeps another tab's delete", async 
   assert.ok(!names(storage).includes("Site 6"), "the deleted shortcut came back");
 });
 
-test("[BUG-14] searches from two tabs are both kept in history", async () => {
+test("searches from two tabs are both kept in history", async () => {
   const { storage } = setupBrowser(v300Storage());
   const searchTab = async () => {
     const tab = openTab();
@@ -98,7 +97,7 @@ test("[BUG-14] searches from two tabs are both kept in history", async () => {
   assert.deepEqual(queries.sort(), ["first query", "second query"]);
 });
 
-test("[BUG-15] a choice equal to a tab's stale value is still saved", async () => {
+test("a choice equal to a tab's stale value is still saved", async () => {
   const { storage } = setupBrowser(v300Storage());
   const first = await openTab().state();
   const second = await openTab().state();
@@ -108,7 +107,7 @@ test("[BUG-15] a choice equal to a tab's stale value is still saved", async () =
   assert.equal(stored(storage, "userName"), "Alex");
 });
 
-test("[BUG-16] finishing a task edit keeps a task added in another tab", async () => {
+test("finishing a task edit keeps a task added in another tab", async () => {
   const { storage, first, second } = await twoTodoTabs();
   const item = new FakeElement("div");
   const label = item.appendChild(new FakeElement("span"));

@@ -57,9 +57,10 @@ export class Shortcuts {
 
     this.render();
 
-    state.subscribe((key) => {
+    state.subscribe((key, value, meta) => {
       if (key === "userShortcuts") {
-        this.ensureMinimumShortcuts();
+        // The tab that changed the list has already seen to its minimum.
+        if (!meta?.remote) this.ensureMinimumShortcuts();
         this.render();
       }
       if (key === "shortcutsDisplayMode") {
@@ -79,6 +80,20 @@ export class Shortcuts {
     if (next.length >= MIN_SHORTCUTS) return true;
     const unusable = state.holdsUnusableValue("userShortcuts");
 
+    // A stored list that cannot be read is not replaced until the user edits.
+    if (unusable) {
+      state.showWithoutSaving(
+        "userShortcuts",
+        state.normalizeValue("userShortcuts", this.addDefaults(next)),
+      );
+      return true;
+    }
+    return state.update("userShortcuts", (list = []) =>
+      list.length >= MIN_SHORTCUTS ? undefined : this.addDefaults(list));
+  }
+
+  addDefaults(list) {
+    const next = [...list];
     const existingUrls = new Set(next.map((shortcut) => shortcut.url));
     for (const shortcut of this.defaults) {
       if (next.length >= MIN_SHORTCUTS) break;
@@ -89,13 +104,7 @@ export class Shortcuts {
       });
       existingUrls.add(shortcut.url);
     }
-
-    // A stored list that cannot be read is not replaced until the user edits.
-    if (unusable) {
-      state.showWithoutSaving("userShortcuts", next);
-      return true;
-    }
-    return next.length >= MIN_SHORTCUTS && state.set("userShortcuts", next);
+    return next;
   }
 
   _getExtensionApi() {

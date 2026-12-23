@@ -636,7 +636,7 @@ export class NewsManager {
     window.__newsFeedInstance = this;
     if (!this.container) return;
 
-    state.subscribe((key, value) => {
+    state.subscribe((key, value, meta) => {
       if (["newsEnabled", "newsPosition", "shortcutsPosition"].includes(key)) {
         this.updatePlacement();
       }
@@ -658,22 +658,14 @@ export class NewsManager {
         if (this.lastRenderedCacheKey === this.getRenderCacheKey(value)) {
           this.updateLiveAge();
         } else this.render();
+        if (meta?.remote) this.scheduleAutoRefresh();
       }
       if (key === "linkTargets") this.render();
     });
     window.addEventListener("storage", (event) => {
-      if (["newsCache", LOCK_KEY].includes(event.key)) {
-        const previousCacheKey = this.lastRenderedCacheKey;
-        state.clearCache?.("newsCache");
-        const cache = state.get("newsCache") || CONFIG.defaults.newsCache;
-        if (
-          event.key === "newsCache" &&
-          previousCacheKey === this.getRenderCacheKey(cache)
-        ) {
-          this.updateLiveAge();
-        } else {
-          this.render();
-        }
+      // Cached news saved by another tab arrives through the subscription above.
+      if (event.key === LOCK_KEY) {
+        this.render();
         this.scheduleAutoRefresh();
       }
     });

@@ -657,6 +657,7 @@ export class CommandPalette {
   }
 
   open() {
+    window.__settingsManagerInstance?.refreshAppearance?.();
     this.isOpen = true;
     this.els.overlay.classList.remove("hidden");
     this.els.overlay.inert = false;
@@ -702,8 +703,7 @@ export class CommandPalette {
     this.els?.input?.focus?.({ preventScroll: true });
   }
 
-  getCommandUsage() {
-    const usage = state.get("commandUsage");
+  getCommandUsage(usage = state.get("commandUsage")) {
     if (!usage || typeof usage !== "object" || Array.isArray(usage)) return {};
 
     return Object.fromEntries(
@@ -738,10 +738,12 @@ export class CommandPalette {
   recordCommandUsage(command) {
     if (!command?.id || command.id === "cp-back-button") return;
 
-    const usage = this.getCommandUsage();
-    const current = usage[command.id] || 0;
-    usage[command.id] = Math.min(current + 1, Number.MAX_SAFE_INTEGER);
-    state.set("commandUsage", usage);
+    state.update("commandUsage", (stored) => {
+      const usage = this.getCommandUsage(stored);
+      const current = usage[command.id] || 0;
+      usage[command.id] = Math.min(current + 1, Number.MAX_SAFE_INTEGER);
+      return usage;
+    });
   }
 
   // Command filtering
@@ -909,6 +911,7 @@ export class CommandPalette {
     ) {
       this.close();
     }
+    window.__settingsManagerInstance?.refreshAppearance?.();
     this.recordCommandUsage(command);
     command.action();
     return true;

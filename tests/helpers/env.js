@@ -2,8 +2,8 @@
 //
 // Each tab gets its own copy of every module under src/, so each has its own
 // `state` singleton and in-memory cache, while all tabs share one localStorage.
-// That is the situation of several new-tab pages open at once. No `storage`
-// events are delivered between these tabs; the M3 work has to add that here.
+// That is the situation of several new-tab pages open at once. `storage` events
+// reach the other tabs in a later task, as they do in a browser.
 
 import { registerHooks } from "node:module";
 import { createDocument, FakeElement } from "./dom.js";
@@ -33,6 +33,50 @@ function define(name, value) {
   });
 }
 
+// The number of the tab whose source code is running, from the module URLs on
+// the stack. Undefined for a call made by the test itself.
+function callingTab() {
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 60;
+  const stack = new Error().stack;
+  Error.stackTraceLimit = limit;
+  return /\?tab=(\d+)/.exec(stack)?.[1];
+}
+
+// As in a browser, a change to localStorage raises a `storage` event, in a later
+// task, in every tab that listens except the one that made it.
+function deliverStorageEvents(storage, window) {
+  const listeners = [];
+  const addEventListener = window.addEventListener.bind(window);
+  window.addEventListener = (type, listener, ...rest) => {
+    if (type === "storage") listeners.push({ tab: callingTab(), listener });
+    else addEventListener(type, listener, ...rest);
+  };
+
+  const announce = (key, oldValue, newValue) => {
+    const writer = callingTab();
+    setTimeout(() => {
+      if (globalThis.localStorage !== storage) return;
+      for (const { tab, listener } of listeners) {
+        if (tab !== writer) {
+          listener({ key, oldValue, newValue, storageArea: storage });
+        }
+      }
+    }, 0);
+  };
+
+  for (const method of ["setItem", "removeItem", "clear"]) {
+    const change = storage[method].bind(storage);
+    storage[method] = (key, value) => {
+      const before = key === undefined ? null : storage.getItem(key);
+      change(key, value);
+      const after = key === undefined ? null : storage.getItem(key);
+      if (method === "clear") announce(null, null, null);
+      else if (before !== after) announce(String(key), before, after);
+    };
+  }
+}
+
 // Fresh storage and browser globals. Call at the start of every test.
 export function setupBrowser(initialStorage = {}) {
   const storage = new MemoryStorage(initialStorage);
@@ -49,6 +93,7 @@ export function setupBrowser(initialStorage = {}) {
     location: { reload: () => log.push(["reload"]) },
   });
 
+  deliverStorageEvents(storage, window);
   define("localStorage", storage);
   define("document", document);
   define("window", window);

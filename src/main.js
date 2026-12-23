@@ -19,8 +19,10 @@ import { KeyboardManager } from "./modules/keyboard.js";
 import { CommandPalette } from "./modules/palette.js";
 import { ZenModeController } from "./modules/zenMode.js";
 import { initializeDefaultTasks } from "./utils.js";
+import { newItemId } from "./items.js";
 import { isYddStorageKey } from "./storageKeys.js";
 import { isThemeRecoveryPending } from "./themeRecovery.js";
+import { isAppearanceKey } from "./appearance.js";
 
 // Startup migration
 function initializeGlowDefault() {
@@ -282,25 +284,16 @@ document.addEventListener("DOMContentLoaded", () => {
   initialize("To-Do migration", () => {
     // Unreadable or newer-version tasks are left as they are.
     if (state.holdsUnusableValue("todos")) return;
-    const oldTodosJson = localStorage.getItem("todos");
-    if (oldTodosJson) {
-      const parsed = JSON.parse(oldTodosJson);
-      if (
-        Array.isArray(parsed) &&
-        parsed.length > 0 &&
-        typeof parsed[0] === "string"
-      ) {
-        console.log("Migrating older To-Do list format to v2.1 objects...");
-        const migrated = parsed.map((taskString, index) => ({
-          id: Date.now() + index,
-          text: taskString,
-          completed: false,
-          pinned: false,
-        }));
-        localStorage.setItem("todos", JSON.stringify(migrated));
-        console.log("V2.1 To-Do Migration Complete.");
-      }
-    }
+    state.update("todos", (todos) => {
+      if (typeof todos?.[0] !== "string") return undefined;
+      console.log("Migrating older To-Do list format to v2.1 objects...");
+      return todos.map((text) => ({
+        id: newItemId(),
+        text,
+        completed: false,
+        pinned: false,
+      }));
+    });
   });
 
   initialize("Welcome tasks", () => initializeDefaultTasks());
@@ -365,7 +358,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  state.subscribe((key, value) => {
+  state.subscribe((key, value, meta) => {
+    // A theme chosen in another tab is applied by the settings, before it is
+    // next needed here.
+    if (meta?.remote && isAppearanceKey(key)) return;
     if (key === "fontFamily") applyFontFamily(value);
     if (key === "transparencyActive") {
       document.body.classList.toggle("transparency-active", value);
@@ -413,7 +409,20 @@ document.addEventListener("DOMContentLoaded", () => {
   // Welcome text
   const welcomeEl = document.getElementById("welcome-text");
   if (welcomeEl) {
-    welcomeEl.textContent = state.get("welcomeText") || "";
+    // What was last shown from storage. Only the user's own change to it is
+    // saved, so that leaving the field never undoes another tab's text.
+    let shownText = state.get("welcomeText") || "";
+    welcomeEl.textContent = shownText;
+    const showStored = () => {
+      shownText = state.get("welcomeText") || "";
+      welcomeEl.textContent = shownText;
+    };
+    state.subscribe((key, value, meta) => {
+      if (
+        key === "welcomeText" && meta?.remote &&
+        document.activeElement !== welcomeEl
+      ) showStored();
+    });
     welcomeEl.classList.toggle(
       "hidden",
       state.get("showEditableText") === false,
@@ -421,7 +430,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     welcomeEl.addEventListener("blur", () => {
       if (welcomeEl.textContent.trim() === "") welcomeEl.innerHTML = "";
-      state.set("welcomeText", welcomeEl.textContent);
+      if (welcomeEl.textContent === shownText) showStored();
+      else if (state.set("welcomeText", welcomeEl.textContent)) {
+        shownText = welcomeEl.textContent;
+      }
     });
 
     welcomeEl.addEventListener("input", () => {

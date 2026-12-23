@@ -1,3 +1,4 @@
+import { moveItem } from "../items.js";
 import { state } from "../state.js";
 import {
   CONFIG,
@@ -183,7 +184,8 @@ export class Search {
     this.startTypewriterEffect();
     window.addEventListener("resize", this._resizeHandler);
 
-    state.subscribe((key) => {
+    state.subscribe((key, value, meta) => {
+      if (meta?.remote) this.showRemoteChange(key, value);
       if (key === "linkTargets") this.updateButtons();
       if (key === "hideVoiceSearch") this.updateVoiceButton();
       if (key === "googleAiSearchActive") {
@@ -308,6 +310,24 @@ export class Search {
     });
   }
 
+  // Views that otherwise change only when this tab changes the value.
+  showRemoteChange(key, value) {
+    if (key === "searchProvider") {
+      this.current = this.getValidProvider(value);
+      this.updateUI();
+      this.updateButtons();
+      this.renderProviderDropdown();
+    } else if (key === "searchHistory") {
+      this.refreshOpenHistoryViews(state.get("searchHistory") || []);
+    } else if (key === "searchHistoryPaused") {
+      const pause = document.querySelector(".sh-ghost-toggle input");
+      if (pause) pause.checked = Boolean(value);
+    } else if (key === "searchAutoDeleteDays") {
+      const days = document.querySelector(".sh-auto-delete-select");
+      if (days) days.value = String(value);
+    }
+  }
+
   // Search history
   getHistoryMaxAge() {
     const configuredDays = Number(state.get("searchAutoDeleteDays"));
@@ -353,22 +373,26 @@ export class Search {
   }
 
   pruneExpiredHistory() {
-    const history = state.get("searchHistory") || [];
     const cutoff = Date.now() - this.getHistoryMaxAge();
-    const retained = history.filter((item) => item.timestamp > cutoff);
+    let expired = false;
+    const saved = state.update("searchHistory", (history) => {
+      const retained = history.filter((item) => item.timestamp > cutoff);
+      if (retained.length === history.length) return undefined;
+      expired = true;
+      return retained;
+    });
+    const history = state.get("searchHistory") || [];
 
-    if (retained.length !== history.length) {
-      if (!state.set("searchHistory", retained)) {
-        clearTimeout(this._historyExpiryTimer);
-        this._historyExpiryTimer = null;
-        return history;
-      }
-      this.refreshOpenHistoryViews(retained);
+    if (!saved) {
+      clearTimeout(this._historyExpiryTimer);
+      this._historyExpiryTimer = null;
+    } else if (expired) {
+      this.refreshOpenHistoryViews(history);
     } else {
-      this.scheduleHistoryExpiry(retained);
+      this.scheduleHistoryExpiry(history);
     }
 
-    return retained;
+    return history;
   }
 
   refreshOpenHistoryViews(history) {
@@ -401,13 +425,12 @@ export class Search {
     if (engineId === "brave") engineId = "perplexity";
 
     const now = Date.now();
-    let history = this.pruneExpiredHistory();
-
-    history.unshift({ query, engineId, timestamp: now });
-
-    history = history.slice(0, 1000);
-
-    state.set("searchHistory", history);
+    const cutoff = now - this.getHistoryMaxAge();
+    state.update("searchHistory", (history) =>
+      [
+        { query, engineId, timestamp: now },
+        ...history.filter((item) => item.timestamp > cutoff),
+      ].slice(0, 1000));
   }
 
   // Search suggestions
@@ -1132,10 +1155,11 @@ export class Search {
         delBtn.title = "Remove this entry";
         delBtn.setAttribute("aria-label", `Remove search ${item.query}`);
         delBtn.addEventListener("click", () => {
-          const h = (state.get("searchHistory") || []).filter(
-            (x) => x.timestamp !== item.timestamp,
-          );
-          state.set("searchHistory", h);
+          state.update("searchHistory", (saved) =>
+            saved.filter((other) =>
+              other.timestamp !== item.timestamp ||
+              other.query !== item.query || other.engineId !== item.engineId
+            ));
           this._renderModalList(filter, container);
         });
 
@@ -2081,11 +2105,14 @@ export class Search {
   }
 
   deleteCustomSearchEngine(id) {
-    const current = state.get("customSearchEngines") || [];
-    const next = current.filter((provider) => provider.id !== id);
-    if (
-      next.length === current.length || !state.set("customSearchEngines", next)
-    ) return false;
+    let next = null;
+    const saved = state.update("customSearchEngines", (current) => {
+      const retained = current.filter((provider) => provider.id !== id);
+      if (retained.length === current.length) return undefined;
+      next = retained;
+      return retained;
+    });
+    if (!saved || !next) return false;
 
     if (this.current.id === id) {
       this.current = this.getValidProvider(CONFIG.defaults.searchProvider);
@@ -2102,18 +2129,13 @@ export class Search {
 
   reorderCustomSearchEngines(sourceId, targetId) {
     if (!sourceId || !targetId || sourceId === targetId) return false;
-    const current = [...(state.get("customSearchEngines") || [])];
-    const sourceIndex = current.findIndex((provider) =>
-      provider.id === sourceId
-    );
-    const targetIndex = current.findIndex((provider) =>
-      provider.id === targetId
-    );
-    if (sourceIndex < 0 || targetIndex < 0) return false;
-
-    const [moved] = current.splice(sourceIndex, 1);
-    current.splice(targetIndex, 0, moved);
-    return state.set("customSearchEngines", current);
+    let moved = false;
+    const saved = state.update("customSearchEngines", (current) => {
+      const next = moveItem(current || [], sourceId, targetId);
+      moved = Boolean(next);
+      return next;
+    });
+    return saved && moved;
   }
 
   openCustomSearchEngineModal(editProvider = null) {
@@ -2598,12 +2620,24 @@ export class Search {
           queryParams,
           queryParam: queryParams[0],
         };
-        const next = isEditing
-          ? current.map((
-            item,
-          ) => (item.id === editProvider.id ? provider : item))
-          : [...current, provider];
-        if (!state.set("customSearchEngines", next)) {
+        // Applied to the list as stored now: it may have changed while the
+        // dialog was open. An engine deleted meanwhile stays deleted.
+        let full = false;
+        const saved = state.update("customSearchEngines", (stored = []) => {
+          if (isEditing) {
+            return stored.map((item) =>
+              item.id === editProvider.id ? provider : item
+            );
+          }
+          full = stored.length >= MAX_CUSTOM_SEARCH_ENGINES;
+          return full ? undefined : [...stored, provider];
+        });
+        if (full) {
+          formError.textContent =
+            `You can add up to ${MAX_CUSTOM_SEARCH_ENGINES} custom search engines.`;
+          return;
+        }
+        if (!saved) {
           formError.textContent =
             "The search engine could not be saved. Check browser storage.";
           return;

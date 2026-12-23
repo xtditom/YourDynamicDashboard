@@ -1,4 +1,6 @@
 import { state } from "../state.js";
+import { itemByRef, withoutSavedTheme } from "../items.js";
+import { redrawWhenUnused, trackUserInput } from "../fields.js";
 import {
   isUserPickerInput,
   pendingThemeColor,
@@ -382,6 +384,7 @@ class DarkSignalThemeGesture {
   }
 
   activateSignalBackground() {
+    window.__settingsManagerInstance?.refreshAppearance?.();
     if (!this.canActivateSignalBackground()) return;
     if (!state.set("darkSignalBackgroundActive", true)) return;
 
@@ -885,7 +888,10 @@ export class FullSettingsModal {
       searchSectionBadge,
     );
     const proxyInput = this._el("input", {
-      id: "fs-search-suggestion-proxy",
+      // Firefox refills a form field by its id when it restores a tab, and an
+      // old address put back here would be saved over the current one.
+      id: "fs-suggestion-relay-url",
+      autocomplete: "off",
       className: "fs-location-input",
       type: "url",
       placeholder:
@@ -1540,7 +1546,9 @@ export class FullSettingsModal {
         this._updateSearchSuggestionRelayAvailability();
       },
     );
-    this.els.fsSearchSuggestionProxy.addEventListener("input", () => {
+    this.els.fsSearchSuggestionProxy.addEventListener("input", (event) => {
+      // Only what the user types is saved, never what the browser fills in.
+      if (document.activeElement !== event.target) return;
       this._searchSuggestionProxyDirty = true;
       this._searchSuggestionRelayValidationPending = true;
     });
@@ -1933,8 +1941,10 @@ export class FullSettingsModal {
 
   // State synchronization
   subscribeState() {
-    state.subscribe((key, value) => {
-      if (key === "newsEnabled" && value === true) this._dismissNewsBadge();
+    state.subscribe((key, value, meta) => {
+      if (key === "newsEnabled" && value === true && !meta?.remote) {
+        this._dismissNewsBadge();
+      }
       if (key === "newsBadgeDismissed" && this.els.fsNewsNewSticker) {
         this.els.fsNewsNewSticker.hidden = value === true;
       }
@@ -1961,7 +1971,10 @@ export class FullSettingsModal {
       }
       if (!this.isOpen) return;
       this._renderRecoveryRow();
-      this._syncToggle(key, value);
+      const typing = meta?.remote && key === "yd_city" &&
+        document.activeElement === this.els.fsLocInput;
+      if (!typing) this._syncToggle(key, value);
+      if (meta?.remote) this._showRemoteValue(key, value);
       if (key === "keyMap") {
         this._renderKeyEditor();
       }
@@ -2024,6 +2037,39 @@ export class FullSettingsModal {
         this._updateBgState();
       }
     });
+  }
+
+  // Controls that otherwise change only when this tab changes the value. A
+  // field the user is typing in is left alone.
+  _showRemoteValue(key, value) {
+    if (key === "userShortcuts") {
+      redrawWhenUnused(
+        this.els.fsShortcutList,
+        () => this._renderShortcutEditor(),
+      );
+    }
+    if (key === "linkTargets") this._renderLinkDirectionEditor();
+    if (key === "bgBlurIntensity" && this.els.fsBlurSelect) {
+      this.els.fsBlurSelect.value = value || "0";
+    }
+    if (key === "randomBgSchedule" && this.els.fsRandomBgSchedule) {
+      this.els.fsRandomBgSchedule.value = value || "1m";
+    }
+    const relay = this.els.fsSearchSuggestionProxy;
+    if (
+      key === "searchSuggestionProxyUrl" && relay &&
+      !this._searchSuggestionProxyDirty && document.activeElement !== relay
+    ) {
+      relay.value = value || "";
+    }
+  }
+
+  // The colour controls read what is shown, which has just changed.
+  refreshColorControls() {
+    if (!this.isOpen) return;
+    this._syncColorPickers();
+    this._updateColorControlsState();
+    this._updateBgState();
   }
 
   _syncToggle(key, value) {
@@ -2144,6 +2190,7 @@ export class FullSettingsModal {
   // Modal lifecycle
   open() {
     if (this.isOpen) return;
+    window.__settingsManagerInstance?.refreshAppearance?.();
     this._searchSuggestionValidationId += 1;
     state.set("fullSettingsEverOpened", true);
 
@@ -2950,9 +2997,10 @@ export class FullSettingsModal {
         del.setAttribute("aria-label", `Delete ${theme.name}`);
         del.addEventListener("click", (e) => {
           e.stopPropagation();
-          const newSaved = savedThemes.filter((_, idx) => idx !== i);
-          newSaved.forEach((t, idx) => (t.name = `Preset ${idx + 1}`));
-          state.set("userSavedThemes", newSaved);
+          state.update(
+            "userSavedThemes",
+            (themes = []) => withoutSavedTheme(themes, theme.id),
+          );
           this._renderSavedThemes();
           if (sm) sm.renderSavedThemes();
         });
@@ -3193,6 +3241,7 @@ export class FullSettingsModal {
     const shortcuts = state.get("userShortcuts") || [];
 
     shortcuts.forEach((s, index) => {
+      const { id } = s;
       const div = this._el("div", {
         className: "shortcut-editor-item",
         draggable: "true",
@@ -3253,18 +3302,29 @@ export class FullSettingsModal {
       unsupportedNote.hidden = isNavigableUrl(s.url);
       inputsDiv.append(nameInput, urlInput, unsupportedNote);
 
+      const nameTyped = trackUserInput(nameInput);
+      const urlTyped = trackUserInput(urlInput);
+      // A field the user did not type in is left as stored.
+      const typed = () => [
+        nameTyped.edited ? nameInput.value : undefined,
+        urlTyped.edited ? urlInput.value : undefined,
+      ];
       const triggerSave = () => {
         const sm = this._sm();
-        if (sm && !sm.updateShortcut(index, nameInput.value, urlInput.value)) {
-          const saved = (state.get("userShortcuts") || [])[index];
-          if (saved) {
-            nameInput.value = saved.name;
-            urlInput.value = saved.url;
-          }
+        if (!sm) return;
+        const accepted = sm.updateShortcut(id, ...typed());
+        nameTyped.reset();
+        urlTyped.reset();
+        const saved = itemByRef(state.get("userShortcuts") || [], id);
+        if (!saved) {
+          this._renderShortcutEditor();
+          return;
         }
-        unsupportedNote.hidden = isNavigableUrl(
-          state.get("userShortcuts")?.[index]?.url,
-        );
+        if (!accepted) {
+          nameInput.value = saved.name;
+          urlInput.value = saved.url;
+        }
+        unsupportedNote.hidden = isNavigableUrl(saved.url);
       };
       nameInput.addEventListener("blur", triggerSave);
       urlInput.addEventListener("blur", triggerSave);
@@ -3280,7 +3340,7 @@ export class FullSettingsModal {
       resetIconBtn.addEventListener("click", () => {
         const sm = this._sm();
         if (!sm) return;
-        sm.updateShortcut(index, nameInput.value, urlInput.value, null, true);
+        sm.updateShortcut(id, ...typed(), null, true);
         this._renderShortcutEditor();
       });
       const delBtn = this._el("button", {
@@ -3292,7 +3352,7 @@ export class FullSettingsModal {
       delBtn.addEventListener("click", () => {
         const sm = this._sm();
         if (sm) {
-          sm.deleteShortcut(index);
+          sm.deleteShortcut(id);
           this._renderShortcutEditor();
         }
       });
@@ -3322,14 +3382,7 @@ export class FullSettingsModal {
             canvas.getContext("2d").drawImage(tempImg, 0, 0, 256, 256);
             const dataUrl = canvas.toDataURL("image/png");
             const sm = this._sm();
-            if (
-              sm?.updateShortcut(
-                index,
-                nameInput.value,
-                urlInput.value,
-                dataUrl,
-              )
-            ) {
+            if (sm?.updateShortcut(id, ...typed(), dataUrl)) {
               img.src = dataUrl;
               resetIconBtn.hidden = false;
             }
@@ -3346,7 +3399,7 @@ export class FullSettingsModal {
       div.append(handle, iconContainer, inputsDiv, actionsDiv);
 
       div.addEventListener("dragstart", (e) => {
-        e.dataTransfer.setData("text/plain", index);
+        e.dataTransfer.setData("text/plain", id);
         div.classList.add("dragging");
         list.classList.add("is-reordering");
       });
@@ -3357,10 +3410,10 @@ export class FullSettingsModal {
       div.addEventListener("dragover", (e) => e.preventDefault());
       div.addEventListener("drop", (e) => {
         e.preventDefault();
-        const from = parseInt(e.dataTransfer.getData("text/plain"));
+        const from = e.dataTransfer.getData("text/plain");
         const sm = this._sm();
         if (sm) {
-          sm.reorderShortcuts(from, index);
+          sm.reorderShortcuts(from, id);
           this._renderShortcutEditor();
         }
       });
@@ -3426,19 +3479,22 @@ export class FullSettingsModal {
         return;
       }
 
-      const nextMap = { ...currentMap };
-      nextMap[action] = structuredClone(defaults);
-      nextMap[conflictAction] = {
-        ...getEntry(currentMap[conflictAction]),
-        key: displaced.key || defaults.key,
-      };
-      state.set("keyMap", nextMap);
+      state.update("keyMap", (map) => ({
+        ...map,
+        [action]: structuredClone(defaults),
+        [conflictAction]: {
+          ...getEntry(map?.[conflictAction]),
+          key: displaced.key || defaults.key,
+        },
+      }));
       this._renderKeyEditor();
       return;
     }
 
-    const nextMap = { ...currentMap, [action]: structuredClone(defaults) };
-    state.set("keyMap", nextMap);
+    state.update(
+      "keyMap",
+      (map) => ({ ...map, [action]: structuredClone(defaults) }),
+    );
     this._renderKeyEditor();
   }
 
@@ -3585,9 +3641,13 @@ export class FullSettingsModal {
               }, 1000);
               return;
             }
-            const newMap = { ...currentMap };
-            newMap[action] = { key: pressedKey, enabled: true };
-            state.set("keyMap", newMap);
+            state.update(
+              "keyMap",
+              (map) => ({
+                ...map,
+                [action]: { key: pressedKey, enabled: true },
+              }),
+            );
             this._renderKeyEditor();
           };
 
@@ -3611,9 +3671,10 @@ export class FullSettingsModal {
       checkbox.checked = data.enabled;
       toggleLabel.append(checkbox, this._el("span", { className: "slider" }));
       checkbox.addEventListener("change", () => {
-        const newMap = { ...state.get("keyMap") };
-        newMap[action] = { ...data, enabled: checkbox.checked };
-        state.set("keyMap", newMap);
+        state.update("keyMap", (map) => ({
+          ...map,
+          [action]: { ...(map?.[action] || data), enabled: checkbox.checked },
+        }));
         this._renderKeyEditor();
       });
       controls.appendChild(toggleLabel);
@@ -3675,9 +3736,10 @@ export class FullSettingsModal {
       const resetButton = this._createResetIconButton(
         `Reset ${labelText}`,
         () => {
-          const currentTargets = { ...state.get("linkTargets") };
-          currentTargets[key] = defaults[key];
-          state.set("linkTargets", currentTargets);
+          state.update(
+            "linkTargets",
+            (stored) => ({ ...stored, [key]: defaults[key] }),
+          );
           this._renderLinkDirectionEditor();
         },
       );
@@ -3700,9 +3762,10 @@ export class FullSettingsModal {
       checkbox.checked = isNewTab;
       toggleLabel.append(checkbox, this._el("span", { className: "slider" }));
       checkbox.addEventListener("change", () => {
-        const newTargets = { ...state.get("linkTargets") };
-        newTargets[key] = checkbox.checked ? "_blank" : "_self";
-        state.set("linkTargets", newTargets);
+        state.update("linkTargets", (stored) => ({
+          ...stored,
+          [key]: checkbox.checked ? "_blank" : "_self",
+        }));
         this._renderLinkDirectionEditor();
       });
       controls.appendChild(toggleLabel);

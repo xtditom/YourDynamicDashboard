@@ -1,4 +1,13 @@
 import { state } from "../state.js";
+import { isAppearanceKey } from "../appearance.js";
+import {
+  indexOfItem,
+  itemByRef,
+  moveItem,
+  newItemId,
+  withoutSavedTheme,
+} from "../items.js";
+import { redrawWhenUnused, trackUserInput } from "../fields.js";
 import { applyFontFamily, syncFontSelect } from "./fontLoader.js";
 import {
   chooseGeocodingResult,
@@ -21,6 +30,7 @@ import {
   uniqueRecoveryCopies,
 } from "../recovery.js";
 import {
+  isThemeRecoveryPending,
   isUserPickerInput,
   pendingThemeColor,
   startThemeRecovery,
@@ -137,6 +147,36 @@ const makeDarkGradientUI = (switchActiveBg) => ({
   ...ALIEN_DARK,
   "--switch-active-bg": switchActiveBg,
 });
+
+// Longer than it takes the storage events of one change to arrive.
+const APPEARANCE_SETTLE_MS = 50;
+
+const BLUR_PIXELS = Object.freeze({ 10: 2, 20: 4, 30: 6, 40: 8, 50: 10 });
+
+// Interface colours that a theme may set on top of its own.
+const DERIVED_THEME_PROPERTIES = Object.freeze([
+  "--bg-interactive",
+  "--bg-interactive-hover",
+  "--bg-hover-translucent",
+  "--border-color",
+  "--switch-bg",
+  "--switch-border",
+  "--switch-thumb",
+  "--switch-active-bg",
+  "--form-control-bg",
+  "--form-control-text",
+  "--form-control-placeholder",
+  "--form-control-border",
+  "--widget-bg",
+  "--widget-border",
+  "--text-color",
+  "--text-shadow",
+]);
+
+const clearDerivedThemeStyles = () =>
+  DERIVED_THEME_PROPERTIES.forEach((property) =>
+    document.body.style.removeProperty(property)
+  );
 
 const GENERATED_THEME_COLOR_KEYS = Object.freeze([
   "--bg-primary",
@@ -1206,7 +1246,8 @@ export class SettingsManager {
     this.renderMiniThemes();
     this.renderShortcutEditor();
 
-    state.subscribe((key, value) => {
+    state.subscribe((key, value, meta) => {
+      if (meta?.remote) this.showRemoteValue(key, value);
       if (
         key === "widgetControl" ||
         key === "yd_city" ||
@@ -1223,12 +1264,15 @@ export class SettingsManager {
         if (this.els.autoThemeToggle) {
           this.els.autoThemeToggle.checked = value;
         }
-        if (value) {
+        // The tab where it was switched on picks the theme and saves it.
+        if (value && !meta?.remote) {
           this.applyRandomTheme();
         }
       }
       if (key === "yd_city") {
-        if (this.els.locInput) this.els.locInput.value = value || "";
+        const typing = meta?.remote &&
+          document.activeElement === this.els.locInput;
+        if (this.els.locInput && !typing) this.els.locInput.value = value || "";
       }
       if (key === "showDate") {
         if (this.els.dateToggle) {
@@ -1280,7 +1324,7 @@ export class SettingsManager {
         this.updateWarningText();
         this.updateDarkModeControlState();
       }
-      if (key === "glowEffect") {
+      if (key === "glowEffect" && !meta?.remote) {
         const isGlowOn = value === true;
         if (this.els.glowToggle) this.els.glowToggle.checked = isGlowOn;
         document.body.classList.toggle("no-glow", !isGlowOn);
@@ -1311,10 +1355,168 @@ export class SettingsManager {
       if (key === "transparencyActive" && this.els.transparencyToggle) {
         this.els.transparencyToggle.checked = value === true;
       }
-      if (key === "grayscaleActive") {
+      if (key === "grayscaleActive" && !meta?.remote) {
         this.syncThemeIdentity(document.body.getAttribute("data-theme-id"));
       }
     });
+  }
+
+  // Changes saved by other tabs
+  showRemoteValue(key, value) {
+    if (isAppearanceKey(key)) this.markAppearanceStale();
+
+    const toggle = this._toggles?.get(key);
+    if (toggle) toggle.el.checked = toggle.checked(value);
+
+    if (key === "userShortcuts") {
+      redrawWhenUnused(
+        this.els.shortcutList,
+        () => this.renderShortcutEditor(),
+      );
+    }
+    if (key === "shortcutsPosition" && this.els.shortcutsPosition) {
+      this.els.shortcutsPosition.value = value || "bottom";
+    }
+    if (key === "bgBlurIntensity" && this.els.bgBlurSelect) {
+      this.els.bgBlurSelect.value = value || "0";
+    }
+    if (key === "darkMode" && this.els.dark) {
+      this.els.dark.checked = value === true;
+    }
+  }
+
+  // Another tab saved a newer theme or background. A tab shows it when it next
+  // loads; one with a panel open, or about to run a theme command, shows it now.
+  markAppearanceStale() {
+    this._appearanceStale = true;
+    if (this._appearanceTimer) return;
+    this._appearanceTimer = window.setTimeout(() => {
+      this._appearanceTimer = null;
+      if (this.isPanelOpen()) this.refreshAppearance();
+    }, APPEARANCE_SETTLE_MS);
+  }
+
+  isPanelOpen() {
+    return Boolean(
+      this.els.popup?.classList.contains("visible") ||
+        window.__fullSettingsModalInstance?.isOpen ||
+        window.YD_CommandPalette?.isOpen,
+    );
+  }
+
+  // Shows the stored theme and background if another tab changed them. Saves
+  // nothing back and never picks a random theme.
+  refreshAppearance() {
+    if (!this._appearanceStale) return;
+    this._appearanceStale = false;
+    // A background change still loading here belongs to the old view.
+    const operationId = ++this._backgroundOperationId;
+    state.withoutSaving(() => {
+      this.applyBlur(state.get("bgBlurIntensity") || "0");
+      void this.showStoredBackground(operationId);
+      if (!isThemeRecoveryPending()) {
+        if (!this.showStoredTheme()) this.showCustomTheme();
+        document.body.classList.toggle(
+          "transparency-active",
+          state.get("transparencyActive") === true,
+        );
+      }
+      const glow = state.get("glowEffect") === true;
+      document.body.classList.toggle("no-glow", !glow);
+      if (this.els.glowToggle) this.els.glowToggle.checked = glow;
+      this._syncBackgroundControls();
+      this.updateWarningText();
+    });
+    this._scheduleRandomBackgroundRefresh();
+    window.__fullSettingsModalInstance?.refreshColorControls?.();
+  }
+
+  async showStoredBackground(operationId) {
+    const mode = state.get("randomBgMode");
+    const uploaded = localStorage.getItem("has_idb_bg") === "true";
+    const url = state.get("savedBgUrl") || state.get("backgroundImage");
+    if (!url && !mode && !uploaded) {
+      this._releaseActiveBackgroundObjectUrl();
+      this._removePreloadedBackgroundStyles();
+      document.documentElement.classList.remove("ydd-custom-bg-pending");
+      document.body.classList.remove("has-custom-bg");
+      ["background-image", "background-size", "background-position"]
+        .forEach((property) => document.body.style.removeProperty(property));
+      return;
+    }
+    document.body.classList.add("has-custom-bg");
+
+    let blob = null;
+    let shownUrl = url;
+    try {
+      if (mode === "random") {
+        const current = (await this._getStoredRandomBackgroundCurrent()) ||
+          this._getRandomBackgroundFallbackCurrent();
+        blob = current?.blob;
+        shownUrl = current?.url || url;
+      } else if (uploaded) {
+        blob = await secondStorage.getImage();
+      }
+    } catch (error) {
+      console.warn("The stored background could not be read:", error);
+    }
+    if (operationId !== this._backgroundOperationId) return;
+    if (!blob && !shownUrl) return;
+
+    this._releaseActiveBackgroundObjectUrl();
+    this._removePreloadedBackgroundStyles();
+    if (blob) this._activeBackgroundObjectUrl = URL.createObjectURL(blob);
+    state.withoutSaving(() => {
+      this._applyBackgroundUrl(this._activeBackgroundObjectUrl || shownUrl);
+      this._syncBackgroundControls();
+    });
+  }
+
+  // Applies the stored preset or gradient theme, if the stored id names one.
+  showStoredTheme() {
+    if (state.get("gradientModeActive")) {
+      const themeId = state.get("gradientThemeId");
+      const theme = THEMES.gradient.find((t) => t.id === themeId) ||
+        THEMES.gradient[0];
+      this.applyGradientTheme(theme, false);
+      this.resetGrayscaleForCurrentContext();
+      return true;
+    }
+
+    const savedId = state.get("normalThemeId");
+    const theme = THEMES.normal.find((t) => t.id === savedId) ||
+      (state.get("userSavedThemes") || []).find((t) => t.id === savedId);
+    if (!theme) return false;
+
+    const themeToApply = this.isDarkModeAvailableForTheme(theme)
+      ? this.getDarkModeTheme(theme, state.get("darkMode") === true)
+      : theme;
+    this.applyNormalTheme(themeToApply, true, true);
+    return true;
+  }
+
+  // The user's own colours, in place of whatever theme is shown now.
+  showCustomTheme() {
+    clearDerivedThemeStyles();
+    document.body.classList.remove(
+      "gradient-mode-active",
+      "gradient-dark",
+      "gradient-light",
+      "force-white-text",
+    );
+    document.body.setAttribute(
+      "data-theme",
+      state.get("darkMode") === true ? "dark" : "light",
+    );
+    this.applyCustomColors();
+    this.updateAutoThemeGlowState();
+    this.updateDarkModeControlState();
+  }
+
+  applyBlur(value) {
+    const pixels = BLUR_PIXELS[value] || 0;
+    document.documentElement.style.setProperty("--bg-blur", pixels + "px");
+    document.documentElement.classList.toggle("high-bg-blur", pixels > 0);
   }
 
   whenBackgroundReady() {
@@ -1410,29 +1612,7 @@ export class SettingsManager {
     if (this.els.bgBlurSelect) {
       const savedBlur = state.get("bgBlurIntensity") || "0";
       this.els.bgBlurSelect.value = savedBlur;
-
-      const blurMap = {
-        0: 0,
-        10: 2,
-        20: 4,
-        30: 6,
-        40: 8,
-        50: 10,
-      };
-      const blurPx = blurMap[savedBlur] || 0;
-      document.documentElement.style.setProperty("--bg-blur", blurPx + "px");
-
-      if (
-        savedBlur === "10" ||
-        savedBlur === "20" ||
-        savedBlur === "30" ||
-        savedBlur === "40" ||
-        savedBlur === "50"
-      ) {
-        document.documentElement.classList.add("high-bg-blur");
-      } else {
-        document.documentElement.classList.remove("high-bg-blur");
-      }
+      this.applyBlur(savedBlur);
     }
 
     const bg = state.get("backgroundImage");
@@ -1505,33 +1685,8 @@ export class SettingsManager {
       } else {
         this.applyRandomTheme();
       }
-    } else {
-      const isGradient = state.get("gradientModeActive");
-      if (isGradient) {
-        const themeId = state.get("gradientThemeId");
-        const theme = THEMES.gradient.find((t) => t.id === themeId) ||
-          THEMES.gradient[0];
-        this.applyGradientTheme(theme, false);
-        this.resetGrayscaleForCurrentContext();
-      } else {
-        const savedId = state.get("normalThemeId");
-
-        let theme = THEMES.normal.find((t) => t.id === savedId);
-
-        if (!theme) {
-          const savedPresets = state.get("userSavedThemes") || [];
-          theme = savedPresets.find((t) => t.id === savedId);
-        }
-
-        if (theme) {
-          const themeToApply = this.isDarkModeAvailableForTheme(theme)
-            ? this.getDarkModeTheme(theme, state.get("darkMode") === true)
-            : theme;
-          this.applyNormalTheme(themeToApply, true, true);
-        } else if (!this.offerThemeRecovery()) {
-          this.applyCustomColors();
-        }
-      }
+    } else if (!this.showStoredTheme() && !this.offerThemeRecovery()) {
+      this.applyCustomColors();
     }
 
     this.updateClockFormatState();
@@ -1640,6 +1795,7 @@ export class SettingsManager {
 
   // Automatic theme selection
   generateCuratedTheme() {
+    this.refreshAppearance();
     const hasBackground = this.hasCustomBackground();
     if (state.get("gradientModeActive") === true || hasBackground) return false;
 
@@ -1726,6 +1882,7 @@ export class SettingsManager {
   }
 
   applyRandomTheme() {
+    this.refreshAppearance();
     const pool = this.buildAutoThemePool();
     if (pool.length === 0) return false;
 
@@ -1794,29 +1951,7 @@ export class SettingsManager {
       this.els.bgBlurSelect.addEventListener("change", (e) => {
         const val = e.target.value;
         state.set("bgBlurIntensity", val);
-
-        const blurMap = {
-          0: 0,
-          10: 2,
-          20: 4,
-          30: 6,
-          40: 8,
-          50: 10,
-        };
-        const blurPx = blurMap[val] || 0;
-        document.documentElement.style.setProperty("--bg-blur", blurPx + "px");
-
-        if (
-          val === "10" ||
-          val === "20" ||
-          val === "30" ||
-          val === "40" ||
-          val === "50"
-        ) {
-          document.documentElement.classList.add("high-bg-blur");
-        } else {
-          document.documentElement.classList.remove("high-bg-blur");
-        }
+        this.applyBlur(val);
       });
     }
 
@@ -2081,6 +2216,7 @@ export class SettingsManager {
   }
 
   handleMiniSettingsOpened() {
+    this.refreshAppearance();
     if (state.get("fullSettingsEverOpened") === true) return;
 
     const previousCount = Number(state.get("miniSettingsOpenCount")) || 0;
@@ -2195,6 +2331,7 @@ export class SettingsManager {
   }
 
   saveCurrentTheme() {
+    this.refreshAppearance();
     if (state.get("gradientModeActive")) {
       showCustomModal("You cannot save Gradient themes as presets.");
       return;
@@ -2225,28 +2362,22 @@ export class SettingsManager {
       return;
     }
 
-    let savedThemes = state.get("userSavedThemes") || [];
     const type = document.body.getAttribute("data-theme") === "dark"
       ? "dark"
       : "light";
+    const id = `preset-${newItemId()}`;
 
-    if (savedThemes.length >= 5) {
-      savedThemes[4] = {
-        id: `preset-${Date.now()}`,
-        name: `Preset 5`,
+    // With five saved already, the last one is replaced.
+    state.update("userSavedThemes", (themes = []) => {
+      const slot = Math.min(themes.length, 4);
+      themes[slot] = {
+        id,
+        name: `Preset ${slot + 1}`,
         colors: currentColors,
         type,
       };
-    } else {
-      savedThemes.push({
-        id: `preset-${Date.now()}`,
-        name: `Preset ${savedThemes.length + 1}`,
-        colors: currentColors,
-        type,
-      });
-    }
-
-    state.set("userSavedThemes", savedThemes);
+      return themes;
+    });
     this.renderSavedThemes();
   }
 
@@ -2290,9 +2421,10 @@ export class SettingsManager {
           del.setAttribute("aria-label", `Delete ${theme.name}`);
           del.addEventListener("click", (e) => {
             e.stopPropagation();
-            const newSaved = savedThemes.filter((_, idx) => idx !== i);
-            newSaved.forEach((t, idx) => (t.name = `Preset ${idx + 1}`));
-            state.set("userSavedThemes", newSaved);
+            state.update(
+              "userSavedThemes",
+              (themes = []) => withoutSavedTheme(themes, theme.id),
+            );
             this.renderSavedThemes();
           });
           btn.appendChild(del);
@@ -2386,6 +2518,7 @@ export class SettingsManager {
 
   // Theme application
   async applySelectedTheme(theme, isGradient = false) {
+    this.refreshAppearance();
     if (this.hasCustomBackground()) {
       const decision = await showCustomModal(
         "Applying this theme will permanently delete your custom background. Continue?",
@@ -2419,24 +2552,7 @@ export class SettingsManager {
     preserveTransparency = false,
     preserveDarkSignalBackground = false,
   ) {
-    [
-      "--bg-interactive",
-      "--bg-interactive-hover",
-      "--bg-hover-translucent",
-      "--border-color",
-      "--switch-bg",
-      "--switch-border",
-      "--switch-thumb",
-      "--switch-active-bg",
-      "--form-control-bg",
-      "--form-control-text",
-      "--form-control-placeholder",
-      "--form-control-border",
-      "--widget-bg",
-      "--widget-border",
-      "--text-color",
-      "--text-shadow",
-    ].forEach((property) => document.body.style.removeProperty(property));
+    clearDerivedThemeStyles();
 
     state.set("gradientModeActive", false);
     document.body.classList.remove("gradient-mode-active");
@@ -2560,6 +2676,7 @@ export class SettingsManager {
   }
 
   applyDarkModePreference(enabled) {
+    this.refreshAppearance();
     if (!this.isDarkModeAvailable()) {
       this.updateDarkModeControlState();
       return;
@@ -2662,6 +2779,7 @@ export class SettingsManager {
   }
 
   updateGradientColor(index, value) {
+    this.refreshAppearance();
     const color = String(value || "").trim();
     if (![0, 1].includes(index) || !isHexColor(color)) return false;
     const themeId = state.get("gradientThemeId") ||
@@ -3186,6 +3304,12 @@ export class SettingsManager {
 
   bindSimpleToggle(el, key, trueValue, onUse = null) {
     if (!el) return;
+    // A boolean `trueValue` only marks the setting as boolean: on means true.
+    const on = typeof trueValue === "boolean" ? true : trueValue;
+    (this._toggles ||= new Map()).set(key, {
+      el,
+      checked: (value) => value === on,
+    });
     const current = state.get(key);
     if (key === "showDate" || key === "hideGreetings") {
       if (current === undefined || current === null) {
@@ -3227,6 +3351,10 @@ export class SettingsManager {
   bindHideToggle(el, key) {
     if (!el) return;
     el.checked = state.get(key) === false;
+    (this._toggles ||= new Map()).set(key, {
+      el,
+      checked: (value) => value === false,
+    });
     el.addEventListener("change", () => {
       state.set(key, !el.checked);
     });
@@ -4170,6 +4298,7 @@ export class SettingsManager {
       }
       clearSuggestionCache();
       clearYddLocalStorage();
+      state.startNewEpoch();
       location.reload();
     }
   }
@@ -4196,6 +4325,7 @@ export class SettingsManager {
     this.els.shortcutList.innerHTML = "";
     const shortcuts = state.get("userShortcuts") || [];
     shortcuts.forEach((s, index) => {
+      const { id } = s;
       const div = document.createElement("div");
       div.className = "shortcut-editor-item";
       div.draggable = true;
@@ -4258,10 +4388,20 @@ export class SettingsManager {
       unsupportedNote.textContent = UNSUPPORTED_LINK_NOTE;
       unsupportedNote.hidden = isNavigableUrl(s.url);
 
+      const nameTyped = trackUserInput(nameInput);
+      const urlTyped = trackUserInput(urlInput);
+      // A field the user did not type in is left as stored.
+      const typed = () => [
+        nameTyped.edited ? nameInput.value : undefined,
+        urlTyped.edited ? urlInput.value : undefined,
+      ];
       const triggerSave = () => {
-        this.updateShortcut(index, nameInput.value, urlInput.value);
+        if (this.updateShortcut(id, ...typed())) {
+          nameTyped.reset();
+          urlTyped.reset();
+        }
         unsupportedNote.hidden = isNavigableUrl(
-          state.get("userShortcuts")?.[index]?.url,
+          itemByRef(state.get("userShortcuts") || [], id)?.url,
         );
       };
 
@@ -4293,7 +4433,7 @@ export class SettingsManager {
       }
 
       resetBtn.addEventListener("click", () => {
-        this.updateShortcut(index, nameInput.value, urlInput.value, null, true);
+        this.updateShortcut(id, ...typed(), null, true);
         img.src = getShortcutIcon({ url: urlInput.value });
         resetBtn.style.display = "none";
       });
@@ -4325,12 +4465,7 @@ export class SettingsManager {
             const dataUrl = canvas.toDataURL("image/png");
 
             img.src = dataUrl;
-            this.updateShortcut(
-              index,
-              nameInput.value,
-              urlInput.value,
-              dataUrl,
-            );
+            this.updateShortcut(id, ...typed(), dataUrl);
             resetBtn.style.display = "";
           };
           tempImg.onerror = () =>
@@ -4360,9 +4495,9 @@ export class SettingsManager {
       div.appendChild(inputsDiv);
       div.appendChild(actionsDiv);
 
-      delBtn.addEventListener("click", () => this.deleteShortcut(index));
+      delBtn.addEventListener("click", () => this.deleteShortcut(id));
       div.addEventListener("dragstart", (e) => {
-        e.dataTransfer.setData("text/plain", index);
+        e.dataTransfer.setData("text/plain", id);
         div.classList.add("dragging");
         this.els.shortcutList.classList.add("is-reordering");
       });
@@ -4375,18 +4510,19 @@ export class SettingsManager {
       });
       div.addEventListener("drop", (e) => {
         e.preventDefault();
-        const fromIndex = parseInt(e.dataTransfer.getData("text/plain"));
-        const toIndex = index;
-        this.reorderShortcuts(fromIndex, toIndex);
+        this.reorderShortcuts(e.dataTransfer.getData("text/plain"), id);
       });
       this.els.shortcutList.appendChild(div);
     });
   }
 
+  // In the methods below a shortcut is named by its id, or by its place in this
+  // tab's list. The change is made to that shortcut in the list as stored now.
   async addShortcut(name, url) {
-    const current = [...(state.get("userShortcuts") || [])];
-    if (current.length >= MAX_SHORTCUTS) {
-      await showCustomModal(`You can add up to ${MAX_SHORTCUTS} shortcuts.`);
+    const atLimit = () =>
+      showCustomModal(`You can add up to ${MAX_SHORTCUTS} shortcuts.`);
+    if ((state.get("userShortcuts") || []).length >= MAX_SHORTCUTS) {
+      await atLimit();
       return false;
     }
     const cleanName = String(name || "").trim().slice(
@@ -4403,113 +4539,123 @@ export class SettingsManager {
       await showCustomModal(error.message);
       return false;
     }
-    current.push({ name: cleanName, url, icon: getIconUrl(url) });
-    if (!state.set("userShortcuts", current)) return false;
+    let full = false;
+    const saved = state.update("userShortcuts", (list = []) => {
+      full = list.length >= MAX_SHORTCUTS;
+      if (full) return undefined;
+      return [
+        ...list,
+        { id: newItemId(), name: cleanName, url, icon: getIconUrl(url) },
+      ];
+    });
+    if (full) await atLimit();
+    if (!saved || full) return false;
     this.renderShortcutEditor();
     return true;
   }
 
+  // An undefined name or address is left as stored.
   updateShortcut(
-    index,
+    ref,
     name,
     url,
     customIconData = undefined,
     removeCustomIcon = false,
   ) {
-    const current = [...(state.get("userShortcuts") || [])];
-    if (!Number.isInteger(index) || index < 0 || index >= current.length) {
-      return false;
-    }
-    const cleanName = String(name || "").trim().slice(
-      0,
-      MAX_SHORTCUT_NAME_LENGTH,
-    );
+    const shown = itemByRef(state.get("userShortcuts") || [], ref);
+    if (!shown) return false;
+    const cleanName = name === undefined
+      ? shown.name
+      : String(name || "").trim().slice(0, MAX_SHORTCUT_NAME_LENGTH);
     // Only a changed address is validated, so that a stored link YDD cannot
     // open can still be renamed, and leaving its fields saves nothing.
-    const requestedUrl = String(url || "").trim();
-    const urlChanged = requestedUrl !== String(current[index]?.url).trim();
-    const iconChanged = removeCustomIcon ||
-      (customIconData !== undefined && customIconData !== null);
-    if (!urlChanged && !iconChanged && cleanName === current[index]?.name) {
+    const requestedUrl = String((url === undefined ? shown.url : url) || "")
+      .trim();
+    const nameChanged = cleanName !== shown.name;
+    const urlChanged = requestedUrl !== String(shown.url).trim();
+    const newIcon = customIconData !== undefined && customIconData !== null;
+    if (!nameChanged && !urlChanged && !newIcon && !removeCustomIcon) {
       return true;
     }
-    if (!cleanName) {
+    if (nameChanged && !cleanName) {
       void showCustomModal("Enter a shortcut name.");
       return false;
     }
-    url = current[index].url;
+    let nextUrl = shown.url;
     if (urlChanged) {
       try {
-        url = normalizeHttpUrl(requestedUrl);
+        nextUrl = normalizeHttpUrl(requestedUrl);
       } catch (error) {
         void showCustomModal(error.message);
         return false;
       }
     }
-    if (current[index]) {
-      current[index].name = cleanName;
-      const oldUrl = current[index].url;
-      current[index].url = url;
-
-      if (!current[index].customIcon && !customIconData) {
-        if (oldUrl !== url) {
-          current[index].icon = getIconUrl(url);
-        }
-      }
-
-      if (customIconData !== undefined && customIconData !== null) {
-        if (
-          typeof customIconData !== "string" ||
-          !customIconData.startsWith("data:image/") ||
-          customIconData.length > 3_000_000
-        ) {
-          void showCustomModal("The processed shortcut icon is too large.");
-          return false;
-        }
-        current[index].customIcon = customIconData;
-      }
-      if (removeCustomIcon) {
-        delete current[index].customIcon;
-        if (isNavigableUrl(url)) current[index].icon = getIconUrl(url);
-      }
-      return state.set("userShortcuts", current);
-    }
-    return false;
-  }
-
-  deleteShortcut(index) {
-    const current = [...(state.get("userShortcuts") || [])];
-    if (!Number.isInteger(index) || index < 0 || index >= current.length) {
+    if (
+      newIcon &&
+      (typeof customIconData !== "string" ||
+        !customIconData.startsWith("data:image/") ||
+        customIconData.length > 3_000_000)
+    ) {
+      void showCustomModal("The processed shortcut icon is too large.");
       return false;
     }
-    if (current.length <= MIN_SHORTCUTS) {
+
+    let found = false;
+    const saved = state.update("userShortcuts", (list = []) => {
+      const item = list[indexOfItem(list, shown.id)];
+      if (!item) return undefined;
+      found = true;
+      if (nameChanged) item.name = cleanName;
+      if (urlChanged && item.url !== nextUrl) {
+        item.url = nextUrl;
+        if (!item.customIcon && !newIcon) item.icon = getIconUrl(nextUrl);
+      }
+      if (newIcon) item.customIcon = customIconData;
+      if (removeCustomIcon) {
+        delete item.customIcon;
+        if (isNavigableUrl(item.url)) item.icon = getIconUrl(item.url);
+      }
+      return list;
+    });
+    // Deleted in another tab: it is not brought back.
+    if (!found) this.renderShortcutEditor();
+    return saved && found;
+  }
+
+  deleteShortcut(ref) {
+    const shown = state.get("userShortcuts") || [];
+    const target = itemByRef(shown, ref);
+    if (!target) return false;
+    let tooFew = false;
+    const saved = state.update("userShortcuts", (list = []) => {
+      const index = indexOfItem(list, target.id);
+      if (index < 0) return undefined;
+      tooFew = list.length <= MIN_SHORTCUTS;
+      if (tooFew) return undefined;
+      list.splice(index, 1);
+      return list;
+    });
+    if (tooFew) {
       void showCustomModal(
         `There must be at least ${MIN_SHORTCUTS} shortcuts.`,
       );
-      return false;
     }
-    current.splice(index, 1);
-    if (!state.set("userShortcuts", current)) return false;
+    if (!saved || tooFew) return false;
     this.renderShortcutEditor();
     return true;
   }
 
-  reorderShortcuts(fromIndex, toIndex) {
-    const current = [...(state.get("userShortcuts") || [])];
-    if (
-      !Number.isInteger(fromIndex) ||
-      !Number.isInteger(toIndex) ||
-      fromIndex < 0 ||
-      toIndex < 0 ||
-      fromIndex >= current.length ||
-      toIndex >= current.length
-    ) {
-      return false;
-    }
-    if (fromIndex === toIndex) return true;
-    const item = current.splice(fromIndex, 1)[0];
-    current.splice(toIndex, 0, item);
-    if (!state.set("userShortcuts", current)) return false;
+  reorderShortcuts(fromRef, toRef) {
+    const shown = state.get("userShortcuts") || [];
+    const from = itemByRef(shown, fromRef);
+    const to = itemByRef(shown, toRef);
+    if (!from || !to) return false;
+    if (from.id === to.id) return true;
+    const saved = state.update(
+      "userShortcuts",
+      (list = []) => moveItem(list, from.id, to.id),
+    );
+    if (!saved) return false;
     this.renderShortcutEditor();
     return true;
   }
@@ -4649,6 +4795,7 @@ export class SettingsManager {
       );
       replacing = true;
       replaceYddStorage(entries);
+      state.startNewEpoch();
     } catch (error) {
       console.error("Restore failed:", error);
       if (replacing) {

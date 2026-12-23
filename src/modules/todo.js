@@ -1,8 +1,23 @@
 import { state } from "../state.js";
 import {
+  indexOfItem,
+  itemByRef,
+  moveItem,
+  newItemId,
+} from "../items.js";
+import {
   markDefaultTaskComplete,
   markDefaultTaskIncomplete,
 } from "../utils.js";
+
+const MAX_TASKS = 20;
+const MAX_PINNED_TASKS = 3;
+
+function showTaskMessage(message) {
+  import("../utils.js").then(({ showCustomModal }) => {
+    showCustomModal(message);
+  });
+}
 
 // To-do widget
 export class TodoManager {
@@ -16,8 +31,8 @@ export class TodoManager {
       pinnedWidget: document.getElementById("pinned-tasks-widget"),
       pinnedList: document.getElementById("pinned-tasks-list"),
     };
-    this.draggedIndex = null;
     this.draggedItemId = null;
+    this.isEditing = false;
 
     if (!this.els.btn) return;
 
@@ -52,9 +67,11 @@ export class TodoManager {
 
     state.subscribe((key) => {
       if (key === "todos") {
-        this.draggedIndex = null;
         this.draggedItemId = null;
-        this.render();
+        // Redrawing would throw away what is being typed; it happens when the
+        // edit ends. The pinned list is separate and follows at once.
+        if (this.isEditing) this.renderPinned();
+        else this.render();
       }
       if (key === "showTodo") this.updateVisibility();
     });
@@ -80,42 +97,60 @@ export class TodoManager {
   add(text) {
     if (!text.trim()) return;
     if (text.trim().length > 50) {
-      import("../utils.js").then(({ showCustomModal }) => {
-        showCustomModal("Tasks cannot exceed 50 characters.");
-      });
+      showTaskMessage("Tasks cannot exceed 50 characters.");
       return;
     }
 
-    const todos = this.getNormalizedTodos();
-    if (todos.length >= 20) {
-      import("../utils.js").then(({ showCustomModal }) => {
-        showCustomModal(
-          "You can only have a maximum of 20 tasks. Please delete some before adding more.",
-        );
-      });
-      return;
-    }
-
-    todos.push({
-      id: Date.now(),
-      text: text.trim(),
-      completed: false,
-      pinned: false,
+    let full = false;
+    state.update("todos", (todos = []) => {
+      full = todos.length >= MAX_TASKS;
+      if (full) return undefined;
+      return [...todos, {
+        id: newItemId(),
+        text: text.trim(),
+        completed: false,
+        pinned: false,
+      }];
     });
-    state.set("todos", todos);
+    if (full) {
+      showTaskMessage(
+        "You can only have a maximum of 20 tasks. Please delete some before adding more.",
+      );
+    }
   }
 
-  remove(index) {
-    const todos = this.getNormalizedTodos();
-    if (!Number.isInteger(index) || index < 0 || index >= todos.length) return;
-    todos.splice(index, 1);
-    state.set("todos", todos);
+  // Every method below takes a task's id, or its place in this tab's list, and
+  // changes that task in the list as stored now.
+  findTask(ref) {
+    return itemByRef(this.getNormalizedTodos(), ref);
+  }
+
+  // `change` edits the task in place. Returns false if the task has been
+  // deleted: it is not brought back.
+  changeTask(id, change) {
+    return state.update("todos", (todos = []) => {
+      const task = todos[indexOfItem(todos, id)];
+      if (!task || change(task, todos) === false) return undefined;
+      return todos;
+    });
+  }
+
+  remove(ref) {
+    const task = this.findTask(ref);
+    if (!task) return;
+    state.update(
+      "todos",
+      (todos = []) =>
+        todos.filter((item) => String(item.id) !== String(task.id)),
+    );
   }
 
   // Task editing
-  startNativeEdit(index, textElement, itemElement) {
-    const todos = this.getNormalizedTodos();
-    const currentText = todos[index].text;
+  startNativeEdit(ref, textElement, itemElement) {
+    const task = this.findTask(ref);
+    if (!task) return;
+    const { id, text: currentText } = task;
+    this.isEditing = true;
 
     const input = document.createElement("input");
     input.type = "text";
@@ -129,21 +164,19 @@ export class TodoManager {
     const saveEdit = () => {
       if (finished || cancelled) return;
       finished = true;
+      this.isEditing = false;
       const newText = input.value.trim();
       if (newText !== "" && newText !== currentText) {
         if (newText.length > 50) {
-          import("../utils.js").then(({ showCustomModal }) => {
-            showCustomModal("Tasks cannot exceed 50 characters.");
-          });
+          showTaskMessage("Tasks cannot exceed 50 characters.");
           input.onblur = null;
-          this.render();
-          return;
+        } else {
+          this.changeTask(id, (stored) => {
+            stored.text = newText;
+          });
         }
-        todos[index].text = newText;
-        state.set("todos", todos);
-      } else {
-        this.render();
       }
+      this.render();
     };
 
     input.onblur = saveEdit;
@@ -153,6 +186,7 @@ export class TodoManager {
         e.preventDefault();
         cancelled = true;
         finished = true;
+        this.isEditing = false;
         input.onblur = null;
         this.render();
       }
@@ -162,61 +196,58 @@ export class TodoManager {
   }
 
   // Task state
-  toggleStatus(index) {
-    const todos = this.getNormalizedTodos();
-    if (!Number.isInteger(index) || !todos[index]) return;
-    const todo = todos[index];
+  // A toggle sets the opposite of what this tab showed, so that two tabs doing
+  // the same thing do not undo each other.
+  toggleStatus(ref) {
+    const todo = this.findTask(ref);
+    if (!todo) return;
     const completed = !todo.completed;
     if (completed && String(todo.id).startsWith("dt-")) {
       markDefaultTaskComplete(String(todo.id));
       return;
     }
-    todo.completed = completed;
-    state.set("todos", todos);
+    this.changeTask(todo.id, (stored) => {
+      stored.completed = completed;
+    });
     if (!completed && String(todo.id).startsWith("dt-")) {
       markDefaultTaskIncomplete(String(todo.id));
     }
   }
 
-  togglePin(index) {
-    const todos = this.getNormalizedTodos();
-    if (!Number.isInteger(index) || !todos[index]) return;
-
-    if (!todos[index].pinned) {
-      const pinnedCount = todos.filter((t) => t.pinned && !t.completed).length;
-      if (pinnedCount >= 3) {
-        import("../utils.js").then(({ showCustomModal }) => {
-          showCustomModal(
-            "You can only pin a maximum of 3 tasks to the dashboard.",
-          );
-        });
-        return;
-      }
+  togglePin(ref) {
+    const todo = this.findTask(ref);
+    if (!todo) return;
+    const pinned = !todo.pinned;
+    let full = false;
+    this.changeTask(todo.id, (stored, todos) => {
+      full = pinned && !stored.pinned &&
+        todos.filter((t) => t.pinned && !t.completed).length >=
+          MAX_PINNED_TASKS;
+      if (full) return false;
+      stored.pinned = pinned;
+    });
+    if (full) {
+      showTaskMessage("You can only pin a maximum of 3 tasks to the dashboard.");
     }
-
-    todos[index].pinned = !todos[index].pinned;
-    state.set("todos", todos);
   }
 
-  move(index, delta) {
-    const todos = this.getNormalizedTodos();
-    const target = index + delta;
-    if (
-      !Number.isInteger(index) ||
-      !Number.isInteger(target) ||
-      index < 0 ||
-      target < 0 ||
-      index >= todos.length ||
-      target >= todos.length
-    ) return;
-    [todos[index], todos[target]] = [todos[target], todos[index]];
-    state.set("todos", todos);
+  // Moves a task to where the neighbour this tab shows now is.
+  move(ref, delta) {
+    const shown = this.getNormalizedTodos();
+    const task = itemByRef(shown, ref);
+    if (!task) return;
+    const neighbour = shown[indexOfItem(shown, task.id) + delta];
+    if (neighbour) this.moveTo(task.id, neighbour.id);
+  }
+
+  moveTo(id, targetId) {
+    state.update("todos", (todos = []) => moveItem(todos, id, targetId));
   }
 
   getNormalizedTodos() {
     const rawTodos = state.get("todos") || [];
     return rawTodos.map((todo) => ({
-      id: todo.id || Date.now() + Math.random(),
+      id: todo.id,
       text: todo.text || "",
       completed: !!todo.completed,
       pinned: !!todo.pinned,
@@ -229,7 +260,9 @@ export class TodoManager {
       this.els.list.innerHTML = "";
       const todos = this.getNormalizedTodos();
 
-      todos.forEach((todo, index) => {
+      todos.forEach((todo) => {
+        // A string: a number would be taken for a place in the list.
+        const id = String(todo.id);
         const item = document.createElement("div");
         item.className = `todo-item ${todo.completed ? "completed" : ""}`;
         item.tabIndex = 0;
@@ -237,7 +270,7 @@ export class TodoManager {
         item.addEventListener("keydown", (event) => {
           if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
-            this.move(index, event.key === "ArrowUp" ? -1 : 1);
+            this.move(id, event.key === "ArrowUp" ? -1 : 1);
           }
         });
 
@@ -253,9 +286,9 @@ export class TodoManager {
           e.preventDefault();
           e.stopPropagation();
           if (!todo.completed) {
-            this.startNativeEdit(index, text, item);
+            this.startNativeEdit(id, text, item);
           } else {
-            this.toggleStatus(index);
+            this.toggleStatus(id);
           }
         };
 
@@ -264,7 +297,7 @@ export class TodoManager {
         text.textContent = todo.text;
         text.onclick = (e) => {
           e.stopPropagation();
-          this.toggleStatus(index);
+          this.toggleStatus(id);
         };
 
         const pinBtn = document.createElement("button");
@@ -280,7 +313,7 @@ export class TodoManager {
         pinBtn.title = "Pin to Dashboard";
         pinBtn.onclick = (e) => {
           e.stopPropagation();
-          this.togglePin(index);
+          this.togglePin(id);
         };
 
         const delBtn = document.createElement("button");
@@ -295,24 +328,22 @@ export class TodoManager {
         delBtn.title = "Delete Task";
         delBtn.onclick = (e) => {
           e.stopPropagation();
-          this.remove(index);
+          this.remove(id);
         };
 
         item.draggable = true;
         item.ondragstart = (e) => {
-          this.draggedIndex = index;
-          this.draggedItemId = todo.id;
+          this.draggedItemId = id;
           item.classList.add("dragging");
           e.dataTransfer.effectAllowed = "move";
         };
         item.ondragend = () => {
           item.classList.remove("dragging");
-          this.draggedIndex = null;
           this.draggedItemId = null;
         };
         item.ondragover = (e) => {
           e.preventDefault();
-          if (this.draggedIndex === index) return;
+          if (this.draggedItemId === id) return;
           item.classList.add("drag-over");
         };
         item.ondragleave = () => {
@@ -321,23 +352,9 @@ export class TodoManager {
         item.ondrop = (e) => {
           e.preventDefault();
           item.classList.remove("drag-over");
-          const sourceIndex = this.draggedIndex;
           const sourceId = this.draggedItemId;
-          this.draggedIndex = null;
           this.draggedItemId = null;
-          const currentTodos = this.getNormalizedTodos();
-          if (
-            !Number.isInteger(sourceIndex) ||
-            sourceIndex < 0 ||
-            sourceIndex >= currentTodos.length ||
-            sourceIndex === index ||
-            currentTodos[sourceIndex]?.id !== sourceId
-          ) return;
-
-          const todos = currentTodos;
-          const draggedItem = todos.splice(sourceIndex, 1)[0];
-          todos.splice(index, 0, draggedItem);
-          state.set("todos", todos);
+          if (sourceId !== null) this.moveTo(sourceId, id);
         };
 
         item.appendChild(checkbox);

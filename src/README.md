@@ -5,6 +5,9 @@ This folder contains the application's core JavaScript and shared runtime servic
 - `main.js` bootstraps the new-tab dashboard and initializes feature modules.
 - `config.js` stores defaults, providers, shortcuts, and fixed application data.
 - `state.js`, `storageKeys.js`, and `validators.js` manage validated local state and persisted data.
+- `items.js` gives list items (shortcuts, tasks) stable ids and holds the small list operations.
+- `appearance.js` names the stored keys that make up the theme and background.
+- `fields.js` keeps an editor from redrawing, or saving a field, that the user has not finished with or never typed in.
 - `recovery.js` keeps the originals of stored data that could not be used as it was, and offers them for download.
 - `themeRecovery.js` ignores colour-picker values the user did not choose, and offers a way out of an all-black theme.
 - `secondStorage.js` handles larger IndexedDB-backed data such as backgrounds.
@@ -12,3 +15,5 @@ This folder contains the application's core JavaScript and shared runtime servic
 - `modules/` contains the individual dashboard features.
 
 Keep persisted values behind the state and storage helpers so validation and migrations remain consistent.
+
+Several new tab pages can be open at once. Change a list or map with `state.update(key, mutator)`, never by editing a copy read earlier and writing it back. Name items by id, not by position. Code that reacts to another tab's change (`meta.remote` in a subscriber) must not write.

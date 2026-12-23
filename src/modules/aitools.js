@@ -53,19 +53,20 @@ export class AiTools {
     this.activeTab = localStorage.getItem("activeToolTab") || "ai";
     this.isEditMode = false;
     this.addToolModal = null;
-    const savedHiddenTools = { ...(state.get("hiddenTools") || {}) };
-    if (state.get("hiddenToolsDefaultsMigrated") !== true) {
-      LEGACY_DEFAULT_HIDDEN_TOOLS.forEach((toolId) => {
-        delete savedHiddenTools[toolId];
-      });
-      state.set("hiddenTools", savedHiddenTools);
-      state.set("hiddenToolsDefaultsMigrated", true);
-    }
-    this.hiddenTools = {
+    const migrate = state.get("hiddenToolsDefaultsMigrated") !== true;
+    const withDefaults = (saved) => ({
       ...(CONFIG.defaults.hiddenTools || {}),
-      ...savedHiddenTools,
-    };
-    state.set("hiddenTools", this.hiddenTools);
+      ...saved,
+    });
+    this.hiddenTools = withDefaults(state.get("hiddenTools") || {});
+    const saved = state.update("hiddenTools", (stored = {}) => {
+      if (migrate) {
+        LEGACY_DEFAULT_HIDDEN_TOOLS.forEach((toolId) => delete stored[toolId]);
+      }
+      this.hiddenTools = withDefaults(stored);
+      return this.hiddenTools;
+    });
+    if (migrate && saved) state.set("hiddenToolsDefaultsMigrated", true);
 
     this.init();
   }
@@ -140,15 +141,13 @@ export class AiTools {
 
   initializeOrderState() {
     const syncOrder = (key, ids) => {
-      const stored = state.get(key);
-      const existing = Array.isArray(stored) ? stored : [];
-      const next = [
-        ...existing.filter((id) => ids.includes(id)),
-        ...ids.filter((id) => !existing.includes(id)),
-      ];
-      if (!stored || JSON.stringify(stored) !== JSON.stringify(next)) {
-        state.set(key, next);
-      }
+      state.update(key, (stored) => {
+        const existing = Array.isArray(stored) ? stored : [];
+        return [
+          ...existing.filter((id) => ids.includes(id)),
+          ...ids.filter((id) => !existing.includes(id)),
+        ];
+      });
     };
 
     syncOrder("aiToolsOrder", this.getAllToolIds("ai"));
@@ -188,34 +187,36 @@ export class AiTools {
 
   enforceMinimumVisibleTools(type = null) {
     const types = type ? [type] : ["ai", "social"];
-    const nextHiddenTools = { ...(state.get("hiddenTools") || {}) };
     let changed = false;
 
-    types.forEach((toolType) => {
-      const orderedIds = this.getOrderedToolIds(toolType);
-      orderedIds.slice(0, MIN_VISIBLE_TOOLS).forEach((id) => {
-        if (nextHiddenTools[id] === true) {
-          delete nextHiddenTools[id];
-          changed = true;
-        }
-      });
-      let visibleCount = orderedIds.filter(
-        (id) => nextHiddenTools[id] !== true,
-      ).length;
-      if (visibleCount >= MIN_VISIBLE_TOOLS) return;
-
-      orderedIds.forEach((id) => {
+    const saved = state.update("hiddenTools", (nextHiddenTools = {}) => {
+      types.forEach((toolType) => {
+        const orderedIds = this.getOrderedToolIds(toolType);
+        orderedIds.slice(0, MIN_VISIBLE_TOOLS).forEach((id) => {
+          if (nextHiddenTools[id] === true) {
+            delete nextHiddenTools[id];
+            changed = true;
+          }
+        });
+        let visibleCount = orderedIds.filter(
+          (id) => nextHiddenTools[id] !== true,
+        ).length;
         if (visibleCount >= MIN_VISIBLE_TOOLS) return;
-        if (nextHiddenTools[id] === true) {
-          delete nextHiddenTools[id];
-          visibleCount += 1;
-          changed = true;
-        }
+
+        orderedIds.forEach((id) => {
+          if (visibleCount >= MIN_VISIBLE_TOOLS) return;
+          if (nextHiddenTools[id] === true) {
+            delete nextHiddenTools[id];
+            visibleCount += 1;
+            changed = true;
+          }
+        });
       });
+      return changed ? nextHiddenTools : undefined;
     });
 
-    if (changed && state.set("hiddenTools", nextHiddenTools)) {
-      this.hiddenTools = { ...nextHiddenTools };
+    if (changed && saved) {
+      this.hiddenTools = { ...(state.get("hiddenTools") || {}) };
     }
     return !changed || this.hiddenTools;
   }
@@ -459,11 +460,11 @@ export class AiTools {
   }
 
   toggleToolVisibility(id, type = this.activeTab) {
-    const nextHiddenTools = { ...this.hiddenTools };
     const normalizedType = type === "social" ? "social" : "ai";
     const orderedIds = this.getOrderedToolIds(normalizedType);
     const protectedIds = new Set(orderedIds.slice(0, MIN_VISIBLE_TOOLS));
-    const isCurrentlyVisible = nextHiddenTools[id] !== true;
+    // Hide or show follows what the user sees; it is applied to what is stored.
+    const isCurrentlyVisible = this.hiddenTools[id] !== true;
 
     if (isCurrentlyVisible && protectedIds.has(id)) {
       void showCustomModal(
@@ -474,27 +475,26 @@ export class AiTools {
       return false;
     }
 
-    if (isCurrentlyVisible) {
-      const visibleCount = orderedIds.filter(
-        (toolId) => nextHiddenTools[toolId] !== true,
-      ).length;
-      if (visibleCount <= MIN_VISIBLE_TOOLS) {
-        void showCustomModal(
-          `At least ${MIN_VISIBLE_TOOLS} ${
-            normalizedType === "social" ? "social links" : "AI tools"
-          } must remain visible.`,
-        );
-        return false;
-      }
-    }
+    let tooFew = false;
+    const saved = state.update("hiddenTools", (stored = {}) => {
+      const next = { ...this.hiddenTools, ...stored };
+      tooFew = isCurrentlyVisible &&
+        orderedIds.filter((toolId) => next[toolId] !== true).length <=
+          MIN_VISIBLE_TOOLS;
+      if (tooFew) return undefined;
+      next[id] = isCurrentlyVisible;
+      return next;
+    });
 
-    if (nextHiddenTools[id]) {
-      nextHiddenTools[id] = false;
-    } else {
-      nextHiddenTools[id] = true;
+    if (tooFew) {
+      void showCustomModal(
+        `At least ${MIN_VISIBLE_TOOLS} ${
+          normalizedType === "social" ? "social links" : "AI tools"
+        } must remain visible.`,
+      );
+      return false;
     }
-
-    if (!state.set("hiddenTools", nextHiddenTools)) return;
+    if (!saved) return;
     this.hiddenTools = { ...(state.get("hiddenTools") || {}) };
     this.renderAll();
   }
@@ -542,20 +542,22 @@ export class AiTools {
   deleteCustomTool(id, type) {
     const toolsKey = type === "social" ? "customSocialLinks" : "customAiTools";
     const orderKey = type === "social" ? "socialToolsOrder" : "aiToolsOrder";
-    const current = state.get(toolsKey) || [];
-    const next = current.filter((tool) => tool.id !== id);
-    if (next.length === current.length || !state.set(toolsKey, next)) {
-      return false;
-    }
+    let removed = false;
+    const saved = state.update(toolsKey, (current = []) => {
+      const next = current.filter((tool) => tool.id !== id);
+      removed = next.length !== current.length;
+      return removed ? next : undefined;
+    });
+    if (!saved || !removed) return false;
 
-    const nextHidden = { ...(state.get("hiddenTools") || {}) };
-    delete nextHidden[id];
-    state.set("hiddenTools", nextHidden);
-
-    const nextOrder = (state.get(orderKey) || []).filter((toolId) =>
-      toolId !== id
+    state.update("hiddenTools", (hidden = {}) => {
+      delete hidden[id];
+      return hidden;
+    });
+    state.update(
+      orderKey,
+      (order = []) => order.filter((toolId) => toolId !== id),
     );
-    state.set(orderKey, nextOrder);
     return true;
   }
 
@@ -905,10 +907,10 @@ export class AiTools {
       try {
         const toolsKey = isSocial ? "customSocialLinks" : "customAiTools";
         const orderKey = isSocial ? "socialToolsOrder" : "aiToolsOrder";
-        const current = state.get(toolsKey) || [];
-        if (current.length >= MAX_CUSTOM_TOOLS) {
-          formError.textContent =
-            `You can add up to ${MAX_CUSTOM_TOOLS} custom tools in this tab.`;
+        const full =
+          `You can add up to ${MAX_CUSTOM_TOOLS} custom tools in this tab.`;
+        if ((state.get(toolsKey) || []).length >= MAX_CUSTOM_TOOLS) {
+          formError.textContent = full;
           return;
         }
 
@@ -964,17 +966,30 @@ export class AiTools {
           url: cleanUrl,
           icon: iconData || getIconUrl(cleanUrl),
         };
-        if (!state.set(toolsKey, [...current, tool])) {
+        // Added to the list as stored now, which may have changed meanwhile.
+        let atLimit = false;
+        const saved = state.update(toolsKey, (current = []) => {
+          atLimit = current.length >= MAX_CUSTOM_TOOLS;
+          return atLimit ? undefined : [...current, tool];
+        });
+        if (atLimit) {
+          formError.textContent = full;
+          return;
+        }
+        if (!saved) {
           formError.textContent =
             "The tool could not be saved. Check browser storage.";
           return;
         }
-        const nextOrder = [...(state.get(orderKey) || [])].filter((id) =>
-          id !== tool.id
+        const ordered = state.update(
+          orderKey,
+          (order = []) => [...order.filter((id) => id !== tool.id), tool.id],
         );
-        nextOrder.push(tool.id);
-        if (!state.set(orderKey, nextOrder)) {
-          state.set(toolsKey, current);
+        if (!ordered) {
+          state.update(
+            toolsKey,
+            (current = []) => current.filter((item) => item.id !== tool.id),
+          );
           formError.textContent = "The tool order could not be saved.";
           return;
         }
@@ -1052,16 +1067,15 @@ export class AiTools {
     const orderKey = this.activeTab === "ai"
       ? "aiToolsOrder"
       : "socialToolsOrder";
-    const currentOrder = [...(state.get(orderKey) || [])];
+    state.update(orderKey, (order = []) => {
+      const removeIndex = order.indexOf(sourceId);
+      const insertIndex = order.indexOf(targetId);
+      if (removeIndex < 0 || insertIndex < 0) return undefined;
 
-    const removeIndex = currentOrder.indexOf(sourceId);
-    const insertIndex = currentOrder.indexOf(targetId);
-
-    if (removeIndex >= 0 && insertIndex >= 0) {
-      const [item] = currentOrder.splice(removeIndex, 1);
-      currentOrder.splice(insertIndex, 0, item);
-      state.set(orderKey, currentOrder);
-    }
+      const [item] = order.splice(removeIndex, 1);
+      order.splice(insertIndex, 0, item);
+      return order;
+    });
   }
 
   recordFeatureUse(toolId) {
@@ -1079,12 +1093,13 @@ export class AiTools {
     const orderKey = this.activeTab === "ai"
       ? "aiToolsOrder"
       : "socialToolsOrder";
-    const order = [...(state.get(orderKey) || [])];
-    const index = order.indexOf(id);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= order.length) return;
-    [order[index], order[target]] = [order[target], order[index]];
-    state.set(orderKey, order);
+    state.update(orderKey, (order = []) => {
+      const index = order.indexOf(id);
+      const target = index + delta;
+      if (index < 0 || target < 0 || target >= order.length) return undefined;
+      [order[index], order[target]] = [order[target], order[index]];
+      return order;
+    });
   }
 }
 // [src/modules/aitools.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)

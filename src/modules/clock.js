@@ -242,10 +242,9 @@ export class Clock {
       },
     );
     if (newName !== null) {
-      state.set(
-        "userName",
-        String(newName).trim().slice(0, MAX_USER_NAME_LENGTH),
-      );
+      const name = String(newName).trim().slice(0, MAX_USER_NAME_LENGTH);
+      // Confirmed as offered: another tab may have saved a newer name since.
+      if (name !== currentName) state.set("userName", name);
       import("../utils.js").then((utils) => {
         utils.completeDefaultTask("dt-3");
       });

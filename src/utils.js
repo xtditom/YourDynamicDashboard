@@ -531,25 +531,24 @@ import { state } from "./state.js";
 export function completeDefaultTask(taskIdOrText) {
   if (!state.get("defaultTasksPinned")) return;
 
-  const todos = state.get("todos") || [];
-  const index = todos.findIndex(
-    (t) => t.id === taskIdOrText || t.text === taskIdOrText,
+  let idStr = null;
+  state.update("todos", (todos = []) => {
+    const task = todos.find(
+      (t) => t.id === taskIdOrText || t.text === taskIdOrText,
+    );
+    if (!task) return undefined;
+    idStr = String(task.id);
+    if (task.completed) return undefined;
+    task.completed = true;
+    return todos;
+  });
+  if (idStr === null) return;
+
+  state.update(
+    "completedDefaultTaskIds",
+    (ids = []) => ids.includes(idStr) ? undefined : [...ids, idStr],
   );
-  if (index !== -1) {
-    if (!todos[index].completed) {
-      todos[index].completed = true;
-      state.set("todos", todos);
-    }
-
-    const completedIds = state.get("completedDefaultTaskIds") || [];
-    const idStr = String(todos[index].id);
-    if (!completedIds.includes(idStr)) {
-      completedIds.push(idStr);
-      state.set("completedDefaultTaskIds", completedIds);
-    }
-
-    progressDefaultTasks();
-  }
+  progressDefaultTasks();
 }
 
 export function markDefaultTaskComplete(taskIdOrText) {
@@ -559,11 +558,10 @@ export function markDefaultTaskComplete(taskIdOrText) {
 export function markDefaultTaskIncomplete(taskIdOrText) {
   if (!state.get("defaultTasksPinned")) return;
   const idStr = String(taskIdOrText);
-  const completedIds = state.get("completedDefaultTaskIds") || [];
-  const nextIds = completedIds.filter((id) => String(id) !== idStr);
-  if (nextIds.length !== completedIds.length) {
-    state.set("completedDefaultTaskIds", nextIds);
-  }
+  state.update("completedDefaultTaskIds", (ids = []) => {
+    const next = ids.filter((id) => String(id) !== idStr);
+    return next.length === ids.length ? undefined : next;
+  });
   progressDefaultTasks();
 }
 
@@ -571,19 +569,20 @@ export function initializeDefaultTasks() {
   if (state.get("defaultTasksPinned")) return;
   // Unreadable stored tasks are not replaced without a user action.
   if (state.holdsUnusableValue("todos")) return;
-  const todos = state.get("todos") || [];
-  let slots = 2;
-  todos.forEach((task) => {
-    if (
-      slots > 0 &&
-      ["dt-1", "dt-2"].includes(String(task.id)) &&
-      !task.completed
-    ) {
-      task.pinned = true;
-      slots -= 1;
-    }
+  state.update("todos", (todos = []) => {
+    let slots = 2;
+    todos.forEach((task) => {
+      if (
+        slots > 0 &&
+        ["dt-1", "dt-2"].includes(String(task.id)) &&
+        !task.completed
+      ) {
+        task.pinned = true;
+        slots -= 1;
+      }
+    });
+    return todos;
   });
-  state.set("todos", todos);
   state.set("defaultTasksPinned", true);
   progressDefaultTasks();
 }
@@ -591,14 +590,26 @@ export function initializeDefaultTasks() {
 export function progressDefaultTasks() {
   if (!state.get("defaultTasksPinned")) return;
 
-  let todos = state.get("todos") || [];
-
   const defaultTaskSequence = ["dt-1", "dt-2", "dt-3", "dt-4", "dt-5"];
 
-  const remainingDefaults = todos.filter(
-    (t) => defaultTaskSequence.includes(String(t.id)) && !t.completed,
-  );
+  state.update("todos", (todos = []) => {
+    const remaining = todos.filter(
+      (t) => defaultTaskSequence.includes(String(t.id)) && !t.completed,
+    );
+    let tasksToPin = 2 - remaining.filter((t) => t.pinned).length;
+    if (tasksToPin <= 0 || remaining.length === 0) return undefined;
+    for (const id of defaultTaskSequence) {
+      if (tasksToPin <= 0) break;
+      const task = todos.find((t) => String(t.id) === id);
+      if (task && !task.completed && !task.pinned) {
+        task.pinned = true;
+        tasksToPin--;
+      }
+    }
+    return todos;
+  });
 
+  const todos = state.get("todos") || [];
   let completedDefaultsCount = 0;
   defaultTaskSequence.forEach((id) => {
     const task = todos.find((t) => String(t.id) === id);
@@ -606,25 +617,6 @@ export function progressDefaultTasks() {
       completedDefaultsCount++;
     }
   });
-
-  const pinnedDefaultsCount = remainingDefaults.filter((t) => t.pinned).length;
-
-  if (pinnedDefaultsCount < 2 && remainingDefaults.length > 0) {
-    let tasksToPin = 2 - pinnedDefaultsCount;
-    for (const id of defaultTaskSequence) {
-      if (tasksToPin <= 0) break;
-      const taskIndex = todos.findIndex((t) => String(t.id) === id);
-      if (
-        taskIndex !== -1 &&
-        !todos[taskIndex].completed &&
-        !todos[taskIndex].pinned
-      ) {
-        todos[taskIndex].pinned = true;
-        tasksToPin--;
-      }
-    }
-    state.set("todos", todos);
-  }
 
   const completedIds = state.get("completedDefaultTaskIds") || [];
   let validCompletions = completedIds.length;

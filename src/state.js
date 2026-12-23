@@ -20,9 +20,12 @@ import {
 } from "./recovery.js";
 import {
   isRawStorageKey,
+  DATA_EPOCH_KEY,
+  isYddStorageKey,
   STATE_SCHEMA_VERSION,
   STATE_VERSION_PREFIX,
 } from "./storageKeys.js";
+import { assignItemIds } from "./items.js";
 import {
   isContentPreserved,
   normalizeStoredBackgroundUrl,
@@ -43,6 +46,79 @@ class StateManager {
     this.cache = {};
     this.listeners = [];
     this.storageWarningPending = false;
+    this.readOnly = 0;
+    this.stale = false;
+    this.epoch = this.readEpoch();
+    globalThis.window?.addEventListener?.(
+      "storage",
+      (event) => this.handleStorage(event),
+    );
+  }
+
+  // Other tabs
+  //
+  // Another tab's change drops this tab's cached copy and tells subscribers,
+  // with { remote: true }. Nothing they do while being told is saved: the other
+  // tab has already saved what the user chose.
+  handleStorage(event) {
+    if (event.storageArea && event.storageArea !== localStorage) return;
+    if (this.expired()) return;
+    const { key } = event;
+    if (key === null) {
+      this.clearAllCache();
+      return;
+    }
+    if (!isYddStorageKey(key)) return;
+    const cached = this.cache[key];
+    delete this.cache[key];
+    if (!this.listeners.length) return;
+    this.withoutSaving(() => {
+      const value = isRawStorageKey(key) ? event.newValue : this.get(key);
+      if (cached !== undefined && this.areEqual(cached, value)) return;
+      this.notify(key, value, { remote: true });
+    });
+  }
+
+  // Runs `task` with every save turned into nothing. Synchronous tasks only.
+  withoutSaving(task) {
+    this.readOnly += 1;
+    try {
+      return task();
+    } finally {
+      this.readOnly -= 1;
+    }
+  }
+
+  // A restore or reset in another tab replaced all data. What this tab shows and
+  // holds is from before it, so it saves nothing more and reloads.
+  readEpoch() {
+    try {
+      return localStorage.getItem(DATA_EPOCH_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  expired() {
+    if (!this.stale && this.readEpoch() !== this.epoch) {
+      this.stale = true;
+      globalThis.window?.location?.reload?.();
+    }
+    return this.stale;
+  }
+
+  // For the tab that restored or reset, right after it replaced the data.
+  startNewEpoch() {
+    const epoch = `${Date.now().toString(36)}-${
+      Math.random().toString(36).slice(2, 8)
+    }`;
+    try {
+      localStorage.setItem(DATA_EPOCH_KEY, epoch);
+    } catch (error) {
+      console.error("Other tabs could not be told to reload:", error);
+    }
+    this.epoch = this.readEpoch();
+    this.stale = false;
   }
 
   versionKey(key) {
@@ -226,7 +302,17 @@ class StateManager {
     if (key.startsWith("custom---")) {
       return normalizeStoredThemeColor(key, value);
     }
-    if (key === "userShortcuts") return sanitizeShortcuts(value);
+    if (key === "userShortcuts") {
+      return assignItemIds(
+        sanitizeShortcuts(value),
+        "s",
+        (shortcut) => `${shortcut.name}\n${shortcut.url}`,
+      );
+    }
+    if (key === "todos") {
+      if (!Array.isArray(value)) throw new TypeError("Invalid tasks");
+      return assignItemIds(value, "t", (task) => String(task.text || ""));
+    }
     if (key === "customAiTools") return sanitizeCustomTools(value, "ai");
     if (key === "customApps") return sanitizeCustomApps(value);
     if (key === "googleAppOverrides") return sanitizeGoogleAppOverrides(value);
@@ -354,36 +440,47 @@ class StateManager {
     }
   }
 
-  // Loading returns a safe view; the stored original is left as it is.
-  get(key) {
-    if (this.cache[key] !== undefined) {
-      return this.clone(this.cache[key]);
-    }
-
+  // The value as it is stored now, whatever this tab has cached. `stored` is
+  // false if there is nothing to cache: nothing saved, or storage unreadable.
+  // `unusable` is true if something is saved but the default stands in for it.
+  load(key) {
     let fromDisk = null;
     try {
       fromDisk = localStorage.getItem(key);
     } catch (error) {
       console.error(`Could not read ${key} from localStorage:`, error);
       this.showStorageWarning();
-      return this.defaultValue(key);
+      return { value: this.defaultValue(key), stored: false };
     }
-    if (fromDisk === null) return this.defaultValue(key);
+    if (fromDisk === null) {
+      return { value: this.defaultValue(key), stored: false };
+    }
 
-    const stored = this.readStored(key, fromDisk);
-    if (stored.error) {
+    const result = this.readStored(key, fromDisk);
+    if (result.error) {
       console.warn(
         `Stored ${key} cannot be used. It was left unchanged.`,
-        stored.error,
+        result.error,
       );
       showUnusableNotice(
         key,
         fromDisk,
         localStorage.getItem(this.versionKey(key)),
       );
+      return { value: this.defaultValue(key), stored: true, unusable: true };
     }
-    this.cache[key] = stored.error ? this.defaultValue(key) : stored.value;
-    return this.clone(this.cache[key]);
+    return { value: result.value, stored: true };
+  }
+
+  // Loading returns a safe view; the stored original is left as it is.
+  get(key) {
+    if (this.cache[key] !== undefined) {
+      return this.clone(this.cache[key]);
+    }
+    const { value, stored } = this.load(key);
+    if (!stored) return value;
+    this.cache[key] = value;
+    return this.clone(value);
   }
 
   // Changes what this tab shows without saving it.
@@ -412,6 +509,8 @@ class StateManager {
   }
 
   set(key, value) {
+    if (this.readOnly) return true;
+    if (this.expired()) return false;
     if (value !== undefined) {
       try {
         value = this.normalizeValue(key, value);
@@ -420,9 +519,54 @@ class StateManager {
         return false;
       }
     }
-    const previous = this.get(key);
-    if (this.areEqual(previous, value)) return true;
+    // Compared with storage: another tab may have changed what this one cached.
+    const { value: previous, unusable } = this.load(key);
+    if (!this.areEqual(previous, value)) return this.commit(key, value);
+    if (!unusable) this.catchUp(key, previous);
+    return true;
+  }
 
+  // Changes a stored value in one step: reads it as stored now, applies
+  // `mutator` and writes, with no await, so no other YDD page (they all share
+  // this thread) can write in between. Every change to a list goes through here.
+  // `mutator` gets its own copy and returns the new value, or undefined to
+  // change nothing. It must be synchronous and have no side effects on storage.
+  // Returns false only if the change could not be saved.
+  update(key, mutator) {
+    if (this.readOnly) return true;
+    if (this.expired()) return false;
+    const { value: stored, unusable } = this.load(key);
+    // An unusable value is left alone until the user changes something; the
+    // change then applies to what this tab has been showing in its place.
+    const current = unusable && this.cache[key] !== undefined
+      ? this.clone(this.cache[key])
+      : stored;
+    let next = mutator(this.clone(current));
+    if (typeof next?.then === "function") {
+      throw new TypeError(`The update of ${key} must be synchronous.`);
+    }
+    if (next !== undefined) {
+      try {
+        next = this.normalizeValue(key, next);
+      } catch (error) {
+        console.warn(`Rejected invalid state for ${key}.`, error);
+        return false;
+      }
+      if (!this.areEqual(current, next)) return this.commit(key, next);
+    }
+    if (!unusable) this.catchUp(key, current);
+    return true;
+  }
+
+  // Nothing needed saving, but this tab may have been showing something older.
+  catchUp(key, current) {
+    const cached = this.cache[key];
+    if (cached === undefined || this.areEqual(cached, current)) return;
+    this.cache[key] = this.clone(current);
+    this.notify(key, this.cache[key]);
+  }
+
+  commit(key, value) {
     try {
       if (!this.keepOriginal(key)) return false;
       if (value === undefined) {
@@ -445,6 +589,8 @@ class StateManager {
   // Saves several values as one: if a write fails, every one is put back as it
   // was and false is returned.
   setAll(values) {
+    if (this.readOnly) return true;
+    if (this.expired()) return false;
     const entries = Object.entries(values);
     let previous = [];
     try {
@@ -496,10 +642,10 @@ class StateManager {
     this.cache = {};
   }
 
-  notify(key, value) {
+  notify(key, value, meta) {
     this.listeners.forEach((callback) => {
       try {
-        callback(key, this.clone(value));
+        callback(key, this.clone(value), meta);
       } catch (error) {
         console.error(`State subscriber failed while handling ${key}:`, error);
       }

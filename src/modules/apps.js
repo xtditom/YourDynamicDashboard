@@ -175,7 +175,8 @@ export class AppGrid {
       : `${CONFIG.paths.apps}${app.icon}`;
   }
 
-  initializeOrderState() {
+  // The saved order with unknown ids dropped and missing apps put back.
+  normalizeOrder(rawOrder) {
     const apps = this.getAllApps();
     const validIds = new Set(apps.map((app) => app.id));
     const oldNames = new Map(
@@ -183,7 +184,6 @@ export class AppGrid {
     );
     oldNames.set("divider", APP_DIVIDER_ID);
 
-    const rawOrder = state.get("googleAppsOrder");
     const normalized = [];
     const seen = new Set();
     (Array.isArray(rawOrder) ? rawOrder : []).forEach((entry) => {
@@ -215,14 +215,16 @@ export class AppGrid {
       normalized.splice(normalized.indexOf(chatId), 0, APP_DIVIDER_ID);
     }
 
-    if (
-      !Array.isArray(rawOrder) ||
-      rawOrder.length !== normalized.length ||
-      rawOrder.some((entry, index) => entry !== normalized[index])
-    ) {
-      state.set("googleAppsOrder", normalized);
-    }
     return normalized;
+  }
+
+  initializeOrderState() {
+    let normalized;
+    state.update("googleAppsOrder", (order) => {
+      normalized = this.normalizeOrder(order);
+      return normalized;
+    });
+    return normalized ?? this.normalizeOrder(state.get("googleAppsOrder"));
   }
 
   enforceMinimumVisibleApps() {
@@ -230,21 +232,22 @@ export class AppGrid {
     const orderedApps = this.initializeOrderState()
       .map((id) => appMap.get(id))
       .filter((app) => app && !app.isDivider);
-    const hiddenApps = { ...(state.get("hiddenApps") || {}) };
-    const visibleCount = orderedApps.filter(
-      (app) => hiddenApps[app.id] !== true,
-    ).length;
-    if (visibleCount >= MIN_VISIBLE_APPS) return;
+    state.update("hiddenApps", (hiddenApps = {}) => {
+      const visibleCount = orderedApps.filter(
+        (app) => hiddenApps[app.id] !== true,
+      ).length;
+      if (visibleCount >= MIN_VISIBLE_APPS) return undefined;
 
-    let restoredCount = visibleCount;
-    orderedApps.forEach((app) => {
-      if (restoredCount >= MIN_VISIBLE_APPS) return;
-      if (hiddenApps[app.id] === true) {
-        delete hiddenApps[app.id];
-        restoredCount += 1;
-      }
+      let restoredCount = visibleCount;
+      orderedApps.forEach((app) => {
+        if (restoredCount >= MIN_VISIBLE_APPS) return;
+        if (hiddenApps[app.id] === true) {
+          delete hiddenApps[app.id];
+          restoredCount += 1;
+        }
+      });
+      return hiddenApps;
     });
-    state.set("hiddenApps", hiddenApps);
   }
 
   toggle() {
@@ -531,14 +534,20 @@ export class AppGrid {
 
   toggleSelectedVisibility(selected = this.getSelectedApps()) {
     if (!selected.length) return;
-    const next = { ...(state.get("hiddenApps") || {}) };
-    const shouldShow = selected.every((app) => next[app.id] === true);
+    // Show or hide follows what the user sees; it is applied to what is stored.
+    const shown = state.get("hiddenApps") || {};
+    const shouldShow = selected.every((app) => shown[app.id] === true);
+    const appMap = new Map(this.getAllApps().map((app) => [app.id, app]));
+    const orderedIds = this.initializeOrderState();
+    let blocked = false;
 
-    if (shouldShow) {
-      selected.forEach((app) => delete next[app.id]);
-    } else {
-      const appMap = new Map(this.getAllApps().map((app) => [app.id, app]));
-      const visibleIds = this.initializeOrderState()
+    state.update("hiddenApps", (next = {}) => {
+      if (shouldShow) {
+        selected.forEach((app) => delete next[app.id]);
+        this.selectedIds.clear();
+        return next;
+      }
+      const visibleIds = orderedIds
         .map((id) => appMap.get(id))
         .filter((app) => app && !app.isDivider && next[app.id] !== true)
         .map((app) => app.id);
@@ -564,33 +573,39 @@ export class AppGrid {
       );
 
       if (!hideableSelected.length) {
-        showCustomModal(
-          `At least ${MIN_VISIBLE_APPS} apps must remain visible.`,
-          false,
-          false,
-        );
-        return;
+        blocked = true;
+        return undefined;
       }
       hideableSelected.forEach((app) => {
         next[app.id] = true;
       });
+      this.selectedIds.clear();
+      return next;
+    });
+
+    if (blocked) {
+      showCustomModal(
+        `At least ${MIN_VISIBLE_APPS} apps must remain visible.`,
+        false,
+        false,
+      );
     }
-    this.selectedIds.clear();
-    state.set("hiddenApps", next);
   }
 
   async resetModifiedDefaultApp(app) {
     if (!app || app.isCustom || !app.id) return;
-    const overrides = { ...(state.get("googleAppOverrides") || {}) };
-    if (!overrides[app.id]) return;
+    if (!state.get("googleAppOverrides")?.[app.id]) return;
     const confirmed = await showCustomModal(
       `Reset "${app.name}" to its original icon and name?`,
       true,
       false,
     );
     if (!confirmed) return;
-    delete overrides[app.id];
-    if (!state.set("googleAppOverrides", overrides)) {
+    const saved = state.update("googleAppOverrides", (overrides = {}) => {
+      delete overrides[app.id];
+      return overrides;
+    });
+    if (!saved) {
       await showCustomModal(
         "The app could not be reset. Check browser storage.",
       );
@@ -613,19 +628,23 @@ export class AppGrid {
     if (!confirmed) return;
 
     const ids = new Set(selected.map((app) => app.id));
-    const current = state.get("customApps") || [];
-    if (!state.set("customApps", current.filter((app) => !ids.has(app.id)))) {
+    const saved = state.update(
+      "customApps",
+      (current = []) => current.filter((app) => !ids.has(app.id)),
+    );
+    if (!saved) {
       await showCustomModal(
         "The selected apps could not be deleted. Check browser storage.",
       );
       return;
     }
-    const nextHidden = { ...(state.get("hiddenApps") || {}) };
-    ids.forEach((id) => delete nextHidden[id]);
-    state.set("hiddenApps", nextHidden);
-    state.set(
+    state.update("hiddenApps", (hidden = {}) => {
+      ids.forEach((id) => delete hidden[id]);
+      return hidden;
+    });
+    state.update(
       "googleAppsOrder",
-      (state.get("googleAppsOrder") || []).filter((id) => !ids.has(id)),
+      (order = []) => order.filter((id) => !ids.has(id)),
     );
     this.selectedIds.clear();
     this.render();
@@ -1005,12 +1024,6 @@ export class AppGrid {
       try {
         const name = nameField.input.value.trim();
         if (!isEditing) {
-          const current = state.get("customApps") || [];
-          if (current.length >= MAX_CUSTOM_APPS) {
-            formError.textContent =
-              `You can add up to ${MAX_CUSTOM_APPS} custom apps.`;
-            return;
-          }
           const cleanUrl = this.normalizeAppUrl(urlField.input.value);
           const newApp = {
             id: this.createCustomAppId(),
@@ -1018,42 +1031,54 @@ export class AppGrid {
             url: cleanUrl,
             icon: iconData || getIconUrl(cleanUrl),
           };
-          if (!state.set("customApps", [...current, newApp])) {
+          let full = false;
+          const saved = state.update("customApps", (current = []) => {
+            full = current.length >= MAX_CUSTOM_APPS;
+            return full ? undefined : [...current, newApp];
+          });
+          if (full) {
+            formError.textContent =
+              `You can add up to ${MAX_CUSTOM_APPS} custom apps.`;
+            return;
+          }
+          if (!saved) {
             formError.textContent =
               "The app could not be saved. Check browser storage.";
             return;
           }
         } else if (app.isCustom) {
-          const current = state.get("customApps") || [];
           const cleanUrl = this.normalizeAppUrl(urlField.input.value);
-          const updated = current.map((item) =>
-            item.id === app.id
-              ? {
-                ...item,
-                name,
-                url: cleanUrl,
-                icon: iconChanged
-                  ? iconData
-                  : item.icon?.startsWith("data:image/")
-                  ? item.icon
-                  : getIconUrl(cleanUrl),
-              }
-              : item
-          );
-          if (!state.set("customApps", updated)) {
+          // An app deleted while the dialog was open stays deleted.
+          const saved = state.update("customApps", (current = []) =>
+            current.map((item) =>
+              item.id === app.id
+                ? {
+                  ...item,
+                  name,
+                  url: cleanUrl,
+                  icon: iconChanged
+                    ? iconData
+                    : item.icon?.startsWith("data:image/")
+                    ? item.icon
+                    : getIconUrl(cleanUrl),
+                }
+                : item
+            ));
+          if (!saved) {
             formError.textContent =
               "The app could not be updated. Check browser storage.";
             return;
           }
         } else {
-          const overrides = { ...(state.get("googleAppOverrides") || {}) };
-          const existing = overrides[app.id] || {};
-          const next = { ...existing, name };
-          if (iconChanged) next.icon = iconData;
-          if (name === app.originalName) delete next.name;
-          if (Object.keys(next).length) overrides[app.id] = next;
-          else delete overrides[app.id];
-          if (!state.set("googleAppOverrides", overrides)) {
+          const saved = state.update("googleAppOverrides", (overrides = {}) => {
+            const next = { ...overrides[app.id], name };
+            if (iconChanged) next.icon = iconData;
+            if (name === app.originalName) delete next.name;
+            if (Object.keys(next).length) overrides[app.id] = next;
+            else delete overrides[app.id];
+            return overrides;
+          });
+          if (!saved) {
             formError.textContent =
               "The app could not be updated. Check browser storage.";
             return;
@@ -1125,26 +1150,27 @@ export class AppGrid {
   }
 
   reorderItems(sourceId, targetId) {
-    const order = [...(state.get("googleAppsOrder") || [])];
-    const sourceIndex = order.indexOf(sourceId);
-    const targetIndex = order.indexOf(targetId);
-    if (sourceIndex < 0 || targetIndex < 0 || sourceId === targetId) return;
+    state.update("googleAppsOrder", (order = []) => {
+      const sourceIndex = order.indexOf(sourceId);
+      const targetIndex = order.indexOf(targetId);
+      if (sourceIndex < 0 || targetIndex < 0 || sourceId === targetId) {
+        return undefined;
+      }
 
-    const [movedApp] = order.splice(sourceIndex, 1);
-    const targetPosition = order.indexOf(targetId);
-    if (targetPosition < 0) return;
-
-    order.splice(targetPosition + 1, 0, movedApp);
-    state.set("googleAppsOrder", order);
+      const [movedApp] = order.splice(sourceIndex, 1);
+      order.splice(order.indexOf(targetId) + 1, 0, movedApp);
+      return order;
+    });
   }
 
   moveItem(id, delta) {
-    const order = [...(state.get("googleAppsOrder") || [])];
-    const index = order.indexOf(id);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= order.length) return;
-    [order[index], order[target]] = [order[target], order[index]];
-    state.set("googleAppsOrder", order);
+    state.update("googleAppsOrder", (order = []) => {
+      const index = order.indexOf(id);
+      const target = index + delta;
+      if (index < 0 || target < 0 || target >= order.length) return undefined;
+      [order[index], order[target]] = [order[target], order[index]];
+      return order;
+    });
   }
 
   updateVisibility() {

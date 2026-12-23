@@ -13,11 +13,26 @@ import {
   v300Values,
 } from "./fixtures/v3.0.0.js";
 
+// Shortcuts and tasks are given an id when read, if they have none.
+const withoutAddedIds = (items, original) =>
+  items.map((item, index) => {
+    if ("id" in original[index]) return item;
+    const { id, ...rest } = item;
+    return rest;
+  });
+
 test("reading valid v3.0.0 data returns it and writes nothing", async () => {
   const { storage } = setupBrowser(v300Storage());
   const state = await openTab().state();
   for (const [key, value] of Object.entries(v300Values())) {
-    assert.deepEqual(state.get(key), value, key);
+    const read = state.get(key);
+    assert.deepEqual(
+      ["userShortcuts", "todos"].includes(key)
+        ? withoutAddedIds(read, value)
+        : read,
+      value,
+      key,
+    );
   }
   assert.deepEqual(storage.writes, []);
 });
