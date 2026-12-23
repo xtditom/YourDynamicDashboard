@@ -6,6 +6,7 @@ import {
   isNavigableUrl,
   MIN_SHORTCUTS,
 } from "../validators.js";
+import { ShortcutLayout } from "./shortcutLayout.js";
 
 export const UNSUPPORTED_LINK_NOTE = "Not supported: YDD cannot open this link.";
 
@@ -26,6 +27,7 @@ function isMicrosoftEdgeBrowser() {
 export class Shortcuts {
   constructor() {
     this.container = document.getElementById("shortcuts-container");
+    this.layout = this.container && new ShortcutLayout(this.container);
     this._renderId = 0;
     this._topSitesCache = null;
     this._topSitesCacheAt = 0;
@@ -270,6 +272,7 @@ export class Shortcuts {
       link.appendChild(label);
       this.container.appendChild(link);
     });
+    this.layout?.update();
   }
 
   // Shortcut rendering
@@ -333,6 +336,7 @@ export class Shortcuts {
         document.body.classList.add("shortcuts-at-bottom");
       }
     }
+    this.layout?.update();
   }
 }
 // [src/modules/shortcuts.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)

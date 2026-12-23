@@ -662,7 +662,9 @@ export class Search {
 
     const inputRect = this.els.input.getBoundingClientRect();
     const dropdownWidth = Math.min(360, window.innerWidth - 32);
-    ul.style.top = inputRect.bottom + window.scrollY + "px";
+    const gap = 24; // the list's own top margin
+    ul.style.top = this._fitList(ul, inputRect, gap) - gap + window.scrollY +
+      "px";
     ul.style.left = Math.max(16, inputRect.left + window.scrollX) + "px";
     ul.style.width = dropdownWidth + "px";
   }
@@ -2754,8 +2756,25 @@ export class Search {
     if (!dropdown?.classList.contains("search-dropdown-overlay")) return;
 
     const formRect = this.els.form.getBoundingClientRect();
-    dropdown.style.top = `${Math.round(formRect.bottom + 3)}px`;
+    dropdown.style.top = `${Math.round(this._fitList(dropdown, formRect, 3))}px`;
     dropdown.style.left = `${Math.round(formRect.left + 15)}px`;
+  }
+
+  // Keeps a floating list inside the window: below its anchor, or above it where
+  // there is more room, scrolling if it fits neither way. Returns its top.
+  _fitList(list, anchor, gap) {
+    list.style.maxHeight = "";
+    list.style.overflowY = "";
+    const height = list.offsetHeight;
+    const below = window.innerHeight - anchor.bottom - gap - 8;
+    const above = anchor.top - gap - 8;
+    const flip = height > below && above > below;
+    const room = Math.max(0, flip ? above : below);
+    if (height > room) {
+      list.style.maxHeight = `${room}px`;
+      list.style.overflowY = "auto";
+    }
+    return flip ? anchor.top - gap - Math.min(height, room) : anchor.bottom + gap;
   }
 
   _unmountProviderDropdownOverlay() {
@@ -2765,6 +2784,8 @@ export class Search {
     dropdown.classList.remove("search-dropdown-overlay");
     dropdown.style.removeProperty("top");
     dropdown.style.removeProperty("left");
+    dropdown.style.removeProperty("max-height");
+    dropdown.style.removeProperty("overflow-y");
 
     const parent = this._dropdownHomeParent;
     const nextSibling = this._dropdownHomeNextSibling;
@@ -2783,6 +2804,8 @@ export class Search {
     this._mountProviderDropdownOverlay();
     this.els.dropdown.classList.remove("closing");
     this.els.dropdown.classList.remove("hidden");
+    // Its height is known only now that it is shown.
+    this._positionProviderDropdownOverlay();
     this.els.dropdown.setAttribute("aria-hidden", "false");
     this.els.providerBtn.classList.add("is-open");
     this.els.providerBtn.setAttribute("aria-expanded", "true");

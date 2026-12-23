@@ -11,6 +11,7 @@
     "check": "node tests/check.js",
     "stress": "node tests/run-stress.js",
     "restore": "node tests/run-restore.js",
-    "startup": "node tests/run-startup.js"
+    "startup": "node tests/run-startup.js",
+    "layout": "node tests/run-layout.js"
   }
 }

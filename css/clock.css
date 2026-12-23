@@ -1,7 +1,9 @@
 /* Clock widget */
 .master-clock-container {
   position: relative;
-  width: 440px;
+  /* A wide clock font may need more than 440px. */
+  width: max-content;
+  min-width: 440px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -241,8 +243,10 @@ body.loaded .clock-separator {
 
 /* Greeting and credit text */
 .text-container {
+  max-width: 100%;
   margin-top: 0.85rem;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 #greeting-text {
   font-family: inherit;

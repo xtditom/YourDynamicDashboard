@@ -372,7 +372,7 @@ export class Weather {
       if (this._showsFigures || !isSamePlace(this._shownPlace, place)) {
         this.showPlaceholders();
       }
-      if (this.els.location) this.els.location.textContent = place.city;
+      this.showCity(place.city);
       this.showNote("");
     }
     this._shownPlace = place;
@@ -468,7 +468,14 @@ export class Weather {
       this.els.icon.appendChild(span);
     }
 
-    if (this.els.location) this.els.location.textContent = coords.city;
+    this.showCity(coords.city);
+  }
+
+  // The card may shorten a long name.
+  showCity(city) {
+    if (!this.els.location) return;
+    this.els.location.textContent = city;
+    this.els.location.title = city;
   }
 
   getWmo(code) {
