@@ -119,10 +119,14 @@ async function edge(executable, work, flags) {
   const pending = new Map();
   const errors = [];
   let lastId = 0;
+  let dragged = null;
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(data);
     if (message.method === "Runtime.exceptionThrown") {
       errors.push(message.params.exceptionDetails.exception?.description);
+    }
+    if (message.method === "Input.dragIntercepted") {
+      dragged?.(message.params.data);
     }
     if (message.method) return;
     const request = pending.get(message.id);
@@ -197,6 +201,31 @@ async function edge(executable, work, flags) {
           clickCount: 1,
         });
       }
+    },
+    // Drags with the mouse from one point to another, as a person would. Edge
+    // only: Marionette's drag starts in Firefox and never drops.
+    async drag([x, y], [toX, toY]) {
+      await own("Input.setInterceptDrags", { enabled: true });
+      const mouse = (type, atX, atY) =>
+        own("Input.dispatchMouseEvent", {
+          type,
+          x: atX,
+          y: atY,
+          button: "left",
+          buttons: 1,
+          clickCount: 1,
+        });
+      const started = new Promise((resolve) => (dragged = resolve));
+      await mouse("mousePressed", x, y);
+      await mouse("mouseMoved", x, y + Math.sign(toY - y) * 12);
+      const data = await Promise.race([started, sleep(3000)]);
+      if (data) {
+        for (const type of ["dragEnter", "dragOver", "drop"]) {
+          await own("Input.dispatchDragEvent", { type, x: toX, y: toY, data });
+        }
+      }
+      await mouse("mouseReleased", toX, toY);
+      await own("Input.setInterceptDrags", { enabled: false });
     },
     async key(name, { shift = false } = {}) {
       const [key, code, keyCode, typed] = KEYS[name] ||

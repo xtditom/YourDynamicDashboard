@@ -138,13 +138,17 @@ test("an unsupported link can be renamed, fixed or deleted", async () => {
   await closed();
 });
 
-test("the limit of 20 still applies to adding", async () => {
-  const context = await load();
+test("the limit of 60 applies to adding, not to what is stored", async () => {
+  const long = Array.from({ length: 65 }, (_, index) => ({
+    name: `Site ${index + 1}`,
+    url: `https://site${index + 1}.example.com/`,
+  }));
+  const context = await load(v220Storage(long));
   const settings = await manager(context);
   const added = settings.addShortcut("One more", "example.org");
-  (await waitForModal(context.document, /up to 20/)).click("OK");
+  (await waitForModal(context.document, /up to 60/)).click("OK");
   assert.equal(await added, false);
-  assert.equal(context.state.get("userShortcuts").length, 27);
+  assert.equal(context.state.get("userShortcuts").length, 65);
 });
 
 test("recovered data is offered only when some exists", async () => {

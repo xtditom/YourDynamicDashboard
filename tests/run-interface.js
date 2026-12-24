@@ -1,5 +1,6 @@
 // Behaviour that needs a real browser: To-Do by mouse and keyboard, the pinned
-// card, hiding the clock's seconds, focus and
+// card, hiding the clock's seconds, the shortcut limit, editor and icon
+// uploads, focus and
 // Escape in the settings popup, the tab lists, the color painted before the
 // modules load, fallback letters and a theme preset with full storage. Runs in
 // headless Edge or Firefox with a throwaway profile.
@@ -919,11 +920,306 @@ async function fullStorage(browser) {
   await browser.run(`window.localStorage.clear();`);
 }
 
+// The full settings on their Shortcuts tab.
+async function shortcutEditor(browser) {
+  await click(browser, BUTTON);
+  if (!(await popupState(browser)).dialog) {
+    await click(browser, "#open-full-settings-btn");
+  }
+  await click(browser, "#fs-tab-shortcuts-button");
+}
+
+const ROWS = "#fs-shortcuts-editor-list .shortcut-editor-item";
+const row = (n) => `${ROWS}:nth-child(${n})`;
+
+// The centre of an element, without scrolling to it.
+const centre = async (browser, selector) =>
+  JSON.parse(
+    await browser.run(
+      `const r = ${q(selector)}.getBoundingClientRect();
+       return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]);`,
+    ),
+  );
+
+const scrollTop = (browser) =>
+  browser.run(`return ${q(".fs-content")}.scrollTop;`);
+
+const raw = (browser) =>
+  browser.run(`return window.localStorage.getItem("userShortcuts");`);
+
+async function add(browser, name, url) {
+  await browser.run(
+    `${q("#fs-add-shortcut-form")}.scrollIntoView({ block: "end" });
+     const [name, url] = ${q("#fs-add-shortcut-form")}
+       .querySelectorAll("input");
+     name.value = ${JSON.stringify(name)};
+     url.value = ${JSON.stringify(url)};`,
+  );
+  await click(browser, "#fs-add-shortcut-form button");
+}
+
+const message = (browser) =>
+  browser.run(
+    `return [...document.querySelectorAll(".ydd-custom-modal-overlay")]
+       .map((el) => el.textContent.trim()).join(" | ");`,
+  );
+
+async function dismiss(browser) {
+  await browser.run(
+    `[...document.querySelectorAll(".ydd-custom-modal-overlay button")]
+       .find((button) => button.textContent === "OK")?.click();`,
+  );
+  await sleep(400);
+}
+
+// Puts a file of the given kind on a row's icon input, as choosing it would.
+// The logo has a clear surround and a half clear disc; the photo is the middle
+// of a wallpaper screenshot; noise is the hardest there is to compress.
+async function upload(browser, n, kind) {
+  await browser.run(
+    `const input = ${q(`${row(n)} input[type=file]`)};
+     const canvas = document.createElement("canvas");
+     const size = ${kind === "noise" ? 512 : 1024};
+     canvas.width = canvas.height = size;
+     const context = canvas.getContext("2d");
+     const send = (type) => canvas.toBlob((blob) => {
+       const files = new DataTransfer();
+       files.items.add(new File([blob], "icon", { type: blob.type }));
+       input.files = files.files;
+       document.documentElement.dataset.uploaded = blob.type;
+       input.dispatchEvent(new Event("change", { bubbles: true }));
+     }, type, 0.92);
+     delete document.documentElement.dataset.uploaded;
+     if (${JSON.stringify(kind)} === "logo") {
+       context.fillStyle = "rgba(37, 99, 235, 0.5)";
+       context.beginPath();
+       context.arc(512, 512, 440, 0, 7);
+       context.fill();
+       context.fillStyle = "#f59e0b";
+       context.fillRect(312, 312, 400, 400);
+       send("image/png");
+     } else if (${JSON.stringify(kind)} === "noise") {
+       const pixels = context.createImageData(size, size);
+       for (let i = 0; i < pixels.data.length; i++) {
+         pixels.data[i] = Math.random() * 256;
+       }
+       context.putImageData(pixels, 0, 0);
+       send("image/png");
+     } else {
+       const photo = new Image();
+       photo.onload = () => {
+         const side = Math.min(photo.width, photo.height);
+         context.drawImage(photo, (photo.width - side) / 2,
+           (photo.height - side) / 2, side, side, 0, 0, size, size);
+         send("image/jpeg");
+       };
+       photo.src = "assets/the-showcase/YDD-Field.png";
+     }`,
+  );
+  await waitFor("the file", () =>
+    browser.run(`return !!document.documentElement.dataset.uploaded;`), 20);
+  await sleep(900);
+}
+
+// What a stored icon decodes to.
+async function decoded(browser, src) {
+  await browser.run(
+    `delete document.documentElement.dataset.icon;
+     const image = new Image();
+     image.onload = () => {
+       const canvas = document.createElement("canvas");
+       canvas.width = image.width;
+       canvas.height = image.height;
+       const context = canvas.getContext("2d");
+       context.drawImage(image, 0, 0);
+       const alpha = (x, y) => context.getImageData(x, y, 1, 1).data[3];
+       document.documentElement.dataset.icon = JSON.stringify({
+         width: image.width, height: image.height,
+         corner: alpha(1, 1), disc: alpha(64, 20), middle: alpha(64, 64),
+       });
+     };
+     image.src = ${JSON.stringify(src)};`,
+  );
+  await waitFor("the icon", () =>
+    browser.run(`return !!document.documentElement.dataset.icon;`), 20);
+  return JSON.parse(
+    await browser.run(`return document.documentElement.dataset.icon;`),
+  );
+}
+
+async function shortcuts(browser) {
+  // Icons as earlier versions stored them, on every fifth shortcut.
+  const old = `data:image/png;base64,${
+    (await readFile("assets/icons/icon128.png")).toString("base64")
+  }`;
+  const list = (count) =>
+    Array.from({ length: count }, (_, n) => ({
+      id: `s${n + 1}`,
+      name: `Site ${n + 1}`,
+      url: `https://site${n + 1}.example.com/`,
+      ...(n % 5 === 0 && { customIcon: old }),
+    }));
+  const kept = async () =>
+    (await stored(browser, "userShortcuts"))
+      .filter((item) => /^s\d+$/.test(item.id) && Number(item.id.slice(1)) % 5 === 1)
+      .every((item) => item.customIcon === old);
+  const bar = () =>
+    browser.run(
+      `const items = [...document.querySelectorAll(".shortcut-item")];
+       return JSON.stringify({ count: items.length, delay: Math.max(...items
+         .map((el) => parseFloat(el.style.transitionDelay))) });`,
+    ).then(JSON.parse);
+  const rows = () =>
+    browser.run(`return document.querySelectorAll("${ROWS}").length;`);
+
+  await open(browser, base({ userShortcuts: list(20) }));
+  const twenty = await bar();
+  const before = list(59);
+  await open(browser, base({ userShortcuts: before }), { size: [1366, 650] });
+  check("shortcuts: opening changes nothing stored",
+    (await raw(browser)) === JSON.stringify(before));
+
+  await shortcutEditor(browser);
+  await add(browser, "Sixty", "sixty.example.com");
+  let items = await stored(browser, "userShortcuts");
+  check("shortcuts: the 60th is added",
+    items.length === 60 && items[59].name === "Sixty" &&
+      (await rows()) === 60 && await kept());
+  const sixty = await raw(browser);
+  await add(browser, "Extra", "extra.example.com");
+  const said = await message(browser);
+  if (flags.shots) await shot(browser, "limit-message");
+  check("shortcuts: the 61st is refused with a message",
+    said.includes("You can add up to 60 shortcuts.") &&
+      (await raw(browser)) === sixty, said);
+  await dismiss(browser);
+
+  const all = await bar();
+  check("shortcuts: the bar shows 60, coming in no later than 20",
+    all.count === 60 && all.delay === twenty.delay,
+    `${JSON.stringify(all)} against ${JSON.stringify(twenty)}`);
+  check("shortcuts: the editor has no sideways overflow",
+    await browser.run(
+      `const c = ${q(".fs-content")};
+       return c.scrollWidth <= c.clientWidth;`,
+    ));
+
+  // Editing and reordering at the far end of the list.
+  await browser.run(`${q(row(60))}.scrollIntoView({ block: "end" });`);
+  await sleep(200);
+  await click(browser, `${row(60)} .name-input`);
+  await press(browser, "End");
+  await press(browser, "X");
+  await browser.run(`document.activeElement.blur();`);
+  await sleep(300);
+  items = await stored(browser, "userShortcuts");
+  check("shortcuts: the 60th can be renamed", items[59].name === "SixtyX",
+    items[59].name);
+
+  await browser.run(`${q(row(60))}.scrollIntoView({ block: "end" });`);
+  await sleep(200);
+  if (flags.shots) await shot(browser, "editor-60");
+  let at = await scrollTop(browser);
+  // A mouse drag where the browser's automation can make one, otherwise the
+  // same events made by script.
+  if (browser.drag) {
+    await browser.drag(
+      await centre(browser, `${row(60)} .drag-handle`),
+      await centre(browser, `${row(58)} .drag-handle`),
+    );
+  } else {
+    await browser.run(
+      `const from = ${q(row(60))}, to = ${q(row(58))};
+       const data = new DataTransfer();
+       const fire = (el, type) => el.dispatchEvent(new DragEvent(type,
+         { bubbles: true, cancelable: true, dataTransfer: data }));
+       fire(from, "dragstart");
+       fire(to, "dragover");
+       fire(to, "drop");
+       fire(from, "dragend");`,
+    );
+  }
+  await sleep(500);
+  items = await stored(browser, "userShortcuts");
+  check("shortcuts: dragging the last one up reorders",
+    items.length === 60 && items[57].name === "SixtyX" && await kept(),
+    items.slice(56).map((item) => item.name).join(", "));
+  check("shortcuts: the list stays where it was scrolled after a drag",
+    Math.abs((await scrollTop(browser)) - at) <= 2,
+    `${at} then ${await scrollTop(browser)}`);
+
+  at = await scrollTop(browser);
+  await click(browser, `${row(59)} .action-btn.delete`);
+  check("shortcuts: deleting near the end works and keeps the place",
+    (await rows()) === 59 && Math.abs((await scrollTop(browser)) - at) <= 80,
+    `${await rows()} rows, ${at} then ${await scrollTop(browser)}`);
+
+  // Uploads.
+  await upload(browser, 2, "logo");
+  await upload(browser, 3, "photo");
+  await upload(browser, 4, "noise");
+  items = await stored(browser, "userShortcuts");
+  for (const [n, kind] of [[1, "logo"], [2, "photo"], [3, "noise"]]) {
+    const icon = items[n].customIcon || "";
+    const facts = icon ? await decoded(browser, icon) : {};
+    console.log(`  note: ${kind} stored as ${icon.slice(11, icon.indexOf(";"))
+      }, ${icon.length} characters`);
+    check(`shortcuts: the ${kind} is stored at 128px within 40 KB`,
+      facts.width === 128 && facts.height === 128 && icon.length <= 40960,
+      `${JSON.stringify(facts)}, ${icon.length}`);
+    if (kind === "logo") {
+      check("shortcuts: the logo keeps its transparency",
+        facts.corner === 0 && Math.abs(facts.disc - 128) <= 4 &&
+          facts.middle === 255, JSON.stringify(facts));
+    }
+  }
+  check("shortcuts: existing icons are byte for byte as before", await kept());
+  await browser.run(`${q(row(1))}.scrollIntoView({ block: "start" });`);
+  await sleep(200);
+  if (flags.shots) await shot(browser, "uploaded-editor");
+  await press(browser, "Escape");
+  await sleep(1500);
+  if (flags.shots) await shot(browser, "uploaded-bar-1366x650");
+
+  // Full storage.
+  await shortcutEditor(browser);
+  await browser.run(FILL(0));
+  const full = await raw(browser);
+  await add(browser, "Refused", "refused.example.com");
+  await sleep(400);
+  let warned = await message(browser);
+  check("shortcuts: with storage full an add is refused and said so",
+    warned.includes("could not be saved") && (await raw(browser)) === full &&
+      (await rows()) === 59, warned);
+  await dismiss(browser);
+  await upload(browser, 6, "noise");
+  warned = await message(browser);
+  check("shortcuts: with storage full an icon is refused and nothing is lost",
+    warned.includes("could not be saved") && (await raw(browser)) === full,
+    warned);
+  await dismiss(browser);
+  await browser.run(`window.localStorage.clear();`);
+
+  // More than the limit already stored.
+  const over = list(65);
+  await open(browser, base({ userShortcuts: over }), { size: [1920, 1080] });
+  check("shortcuts: 65 stored all show", (await bar()).count === 65);
+  if (flags.shots) await shot(browser, "stored-65-1920x1080");
+  await shortcutEditor(browser);
+  await add(browser, "Extra", "extra.example.com");
+  warned = await message(browser);
+  check("shortcuts: with 65 an add is refused and all stay",
+    warned.includes("up to 60") && (await rows()) === 65 &&
+      (await raw(browser)) === JSON.stringify(over), warned);
+  await dismiss(browser);
+}
+
 const themes = await themeStorages();
 const GROUPS = {
   todo,
   pinned,
   clock,
+  shortcuts,
   popup,
   tabs,
   prepaint: (browser) => prepaint(browser, themes),

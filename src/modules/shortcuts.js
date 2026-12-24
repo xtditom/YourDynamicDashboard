@@ -10,6 +10,35 @@ import { ShortcutLayout } from "./shortcutLayout.js";
 
 export const UNSUPPORTED_LINK_NOTE = "Not supported: YDD cannot open this link.";
 
+// Items come in one after another; from the 20th on they come together, so a
+// long list takes no longer than 20.
+const ENTRY_STEP_MS = 50;
+const MAX_ENTRY_STEPS = 19;
+
+const ICON_SIZE = 128;
+const ICON_TARGET_LENGTH = 40 * 1024; // of the stored data URL
+const WEBP_QUALITIES = [0.9, 0.8, 0.65, 0.5, 0.3];
+
+// An uploaded icon as it is stored: 128px, the shorter of PNG and WebP, at a
+// lower WebP quality if that is still large. A browser that cannot encode WebP
+// answers with a PNG.
+export function encodeShortcutIcon(image) {
+  const canvas = document.createElement("canvas");
+  canvas.width = ICON_SIZE;
+  canvas.height = ICON_SIZE;
+  const context = canvas.getContext("2d");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, 0, 0, ICON_SIZE, ICON_SIZE);
+  let shortest = canvas.toDataURL("image/png");
+  for (const quality of WEBP_QUALITIES) {
+    const webp = canvas.toDataURL("image/webp", quality);
+    if (!webp.startsWith("data:image/webp")) break;
+    if (webp.length < shortest.length) shortest = webp;
+    if (shortest.length <= ICON_TARGET_LENGTH) break;
+  }
+  return shortest;
+}
+
 // No favicon is requested for an address YDD will not open.
 export function getShortcutIcon(shortcut) {
   if (shortcut.customIcon) return shortcut.customIcon;
@@ -246,7 +275,8 @@ export class Shortcuts {
       link.dataset.source = shortcut.source || "shortcut";
       const targets = state.get("linkTargets") || CONFIG.defaults.linkTargets;
       link.target = targets.shortcuts || "_blank";
-      link.style.transitionDelay = `${index * 50}ms`;
+      link.style.transitionDelay =
+        `${Math.min(index, MAX_ENTRY_STEPS) * ENTRY_STEP_MS}ms`;
 
       const iconDiv = document.createElement("div");
       iconDiv.className = "shortcut-icon";

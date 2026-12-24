@@ -36,7 +36,11 @@ import {
   deleteRecoveryData,
   downloadRecovery,
 } from "../recovery.js";
-import { getShortcutIcon, UNSUPPORTED_LINK_NOTE } from "./shortcuts.js";
+import {
+  encodeShortcutIcon,
+  getShortcutIcon,
+  UNSUPPORTED_LINK_NOTE,
+} from "./shortcuts.js";
 import {
   getBindableKey,
   isNavigableUrl,
@@ -3407,11 +3411,7 @@ export class FullSettingsModal {
         reader.onload = (ev) => {
           const tempImg = new Image();
           tempImg.onload = () => {
-            const canvas = document.createElement("canvas");
-            canvas.width = 256;
-            canvas.height = 256;
-            canvas.getContext("2d").drawImage(tempImg, 0, 0, 256, 256);
-            const dataUrl = canvas.toDataURL("image/png");
+            const dataUrl = encodeShortcutIcon(tempImg);
             const sm = this._sm();
             if (sm?.updateShortcut(id, ...typed(), dataUrl)) {
               img.src = dataUrl;

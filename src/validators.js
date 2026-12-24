@@ -1,5 +1,5 @@
 // Validation limits
-export const MAX_SHORTCUTS = 20;
+export const MAX_SHORTCUTS = 60;
 export const MIN_SHORTCUTS = 5;
 export const MAX_SHORTCUT_NAME_LENGTH = 35;
 export const MAX_SHORTCUT_URL_LENGTH = 2048;
