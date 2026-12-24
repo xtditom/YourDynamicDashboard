@@ -104,6 +104,10 @@ export class FakeElement {
     this.children.push(...children);
   }
 
+  prepend(...children) {
+    this.children.unshift(...children);
+  }
+
   removeChild(child) {
     this.children = this.children.filter((item) => item !== child);
     return child;

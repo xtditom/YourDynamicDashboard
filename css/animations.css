@@ -141,6 +141,7 @@ html.disable-animations #pinned-tasks-widget:not(.hidden) {
 /* Reordering targets */
 #apps-grid.is-reordering .app-icon,
 #ai-tools-popup.edit-mode .ai-tool-item .ai-tool-icon img,
+#ai-tools-popup.edit-mode .ai-tool-item .ai-tool-icon .ydd-letter-icon,
 #search-dropdown.edit-mode .custom-search-provider-item,
 #search-dropdown .custom-search-provider-item.is-reordering,
 #shortcuts-editor-list.is-reordering .icon,

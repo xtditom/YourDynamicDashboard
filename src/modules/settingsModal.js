@@ -15,6 +15,7 @@ import {
   fetchJson,
   GEOCODING_TIMEOUT_MS,
   getGeocodingResults,
+  createLetterIcon,
   getIconUrl,
   makeKeyboardInteractive,
   playNotificationSound,
@@ -38,7 +39,7 @@ import {
 } from "../recovery.js";
 import {
   encodeShortcutIcon,
-  getShortcutIcon,
+  loadShortcutIcon,
   UNSUPPORTED_LINK_NOTE,
 } from "./shortcuts.js";
 import {
@@ -3295,7 +3296,6 @@ export class FullSettingsModal {
         title: "Click to upload custom icon",
       });
       const img = this._el("img", {
-        src: getShortcutIcon(s),
         className: "icon",
         alt: `${s.name} icon`,
       });
@@ -3305,6 +3305,12 @@ export class FullSettingsModal {
         style: { display: "none" },
       });
       iconContainer.append(img, fileInput);
+      let letter = null;
+      loadShortcutIcon(img, s, () => {
+        img.style.display = "none";
+        letter = createLetterIcon(s.name, "icon ydd-letter-icon");
+        iconContainer.appendChild(letter);
+      });
       const chooseIcon = () => fileInput.click();
       iconContainer.addEventListener("click", chooseIcon);
       makeKeyboardInteractive(
@@ -3414,6 +3420,9 @@ export class FullSettingsModal {
             const dataUrl = encodeShortcutIcon(tempImg);
             const sm = this._sm();
             if (sm?.updateShortcut(id, ...typed(), dataUrl)) {
+              img.onload = img.onerror = null;
+              letter?.remove();
+              img.style.display = img.style.visibility = "";
               img.src = dataUrl;
               resetIconBtn.hidden = false;
             }

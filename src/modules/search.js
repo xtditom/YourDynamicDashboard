@@ -8,7 +8,9 @@ import {
 } from "../config.js";
 import {
   createHoverPauseTimer,
+  createLetterIcon,
   getIconUrl,
+  getItemIcon,
   makeKeyboardInteractive,
   playNotificationSound,
   showCustomModal,
@@ -1294,8 +1296,8 @@ export class Search {
   }
 
   _createHistoryIcon(engineId, className = "", size = 16) {
-    const engineIcon = this._resolveEngineIcon(engineId);
-    if (!engineIcon) {
+    const engine = this._findHistoryEngine(engineId);
+    if (!engine?.icon) {
       const globe = document.createElement("span");
       globe.className = `${className} sh-history-globe-icon`.trim();
       globe.setAttribute("role", "img");
@@ -1307,9 +1309,24 @@ export class Search {
       return globe;
     }
 
+    const src = this._getProviderImage(engine);
+    if (!src) {
+      const letter = createLetterIcon(
+        engine.name,
+        `${className} ydd-letter-icon`.trim(),
+      );
+      letter.removeAttribute("aria-hidden");
+      letter.setAttribute("role", "img");
+      letter.setAttribute("aria-label", engine.name);
+      letter.style.width = `${size}px`;
+      letter.style.height = `${size}px`;
+      letter.style.fontSize = `${Math.round(size * 0.75)}px`;
+      return letter;
+    }
+
     const icon = document.createElement("img");
     icon.className = [className, "ydd-asset-image"].filter(Boolean).join(" ");
-    icon.src = this._getProviderIconUrl(engineIcon);
+    icon.src = src;
     icon.alt = engineId || "";
     icon.width = size;
     icon.height = size;
@@ -1321,12 +1338,12 @@ export class Search {
     return icon;
   }
 
-  _resolveEngineIcon(engineId) {
+  _findHistoryEngine(engineId) {
     if (!engineId) return null;
     if (engineId === "brave") engineId = "perplexity";
     for (const type of ["engines", "platforms"]) {
       const found = this.getProviders(type).find((p) => p.id === engineId);
-      if (found) return found.icon;
+      if (found) return found;
     }
     return null;
   }
@@ -1334,6 +1351,30 @@ export class Search {
   _getProviderIconUrl(icon) {
     if (!icon) return `${CONFIG.paths.search}google.png`;
     return icon.includes("/") ? icon : `${CONFIG.paths.search}${icon}`;
+  }
+
+  // Null for a custom engine with no icon it may load.
+  _getProviderImage(provider, asset = provider.icon) {
+    return provider.isCustom
+      ? getItemIcon(provider)
+      : this._getProviderIconUrl(asset);
+  }
+
+  // The icon in the search box, or a letter in its place.
+  _showCurrentProviderIcon(src, name) {
+    this._providerLetter?.remove();
+    this._providerLetter = null;
+    this.els.providerIcon.classList.toggle("hidden", !src);
+    if (src) {
+      this.els.providerIcon.src = src;
+      return;
+    }
+    this.els.providerIcon.removeAttribute("src");
+    this._providerLetter = createLetterIcon(
+      name,
+      "ydd-letter-icon provider-letter",
+    );
+    this.els.providerBtn.prepend(this._providerLetter);
   }
 
   _isGoogleAiActive() {
@@ -1797,10 +1838,16 @@ export class Search {
       div.setAttribute("role", "option");
       div.setAttribute("aria-selected", String(p.id === this.current.id));
 
-      const img = document.createElement("img");
-      img.className = "ydd-asset-image";
-      img.src = this._getProviderIconUrl(p.icon);
-      img.alt = p.name;
+      const src = this._getProviderImage(p);
+      let img;
+      if (src) {
+        img = document.createElement("img");
+        img.className = "ydd-asset-image";
+        img.src = src;
+        img.alt = p.name;
+      } else {
+        img = createLetterIcon(p.name, "ydd-letter-icon dropdown-letter");
+      }
 
       const span = document.createElement("span");
       span.className = "custom-search-provider-name";
@@ -2491,10 +2538,15 @@ export class Search {
       close: (immediate = false) => closeModal(immediate),
     };
     if (iconData) {
-      const preview = document.createElement("img");
-      preview.src = iconData;
-      preview.alt = "Current icon preview";
-      iconPreview.replaceChildren(preview);
+      const currentIcon = getItemIcon(editProvider);
+      if (currentIcon) {
+        const preview = document.createElement("img");
+        preview.src = currentIcon;
+        preview.alt = "Current icon preview";
+        iconPreview.replaceChildren(preview);
+      } else {
+        iconPreview.replaceChildren(createLetterIcon(editProvider.name));
+      }
       iconHint.textContent = "Change icon";
     }
     renderQueryOptions();
@@ -2688,8 +2740,12 @@ export class Search {
       const googleAiActive = provider.id === GOOGLE_PROVIDER_ID &&
         this.current.type === "engines" &&
         this._isGoogleAiActive();
-      this.els.providerIcon.src = this._getProviderIconUrl(
-        this._getProviderIconAsset(provider, this.current.type),
+      this._showCurrentProviderIcon(
+        this._getProviderImage(
+          provider,
+          this._getProviderIconAsset(provider, this.current.type),
+        ),
+        provider.name,
       );
       this.els.providerIcon.alt = googleAiActive
         ? `${provider.name} AI Search`

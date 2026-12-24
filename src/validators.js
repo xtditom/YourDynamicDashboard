@@ -101,6 +101,41 @@ export function isNavigableUrl(value) {
   }
 }
 
+// Names that only mean something on the user's own machine or network. An IP
+// address or a name without a dot counts as local too.
+const LOCAL_DOMAINS = [
+  "local",
+  "localhost",
+  "lan",
+  "home",
+  "home.arpa",
+  "internal",
+  "intranet",
+  "corp",
+];
+
+// Judged by the name alone, so nothing is looked up to decide: a server inside a
+// network with a public-looking name counts as public.
+export function isLocalAddress(value) {
+  let host;
+  try {
+    host = new URL(value).hostname.replace(/\.+$/, "");
+  } catch {
+    return true;
+  }
+  // The URL parser writes every form of an IPv4 address as four numbers, and an
+  // IPv6 address in brackets.
+  if (!host.includes(".") || /^\[|^(\d+\.){3}\d+$/.test(host)) return true;
+  return LOCAL_DOMAINS.some((domain) =>
+    host === domain || host.endsWith(`.${domain}`)
+  );
+}
+
+// Whether an icon may be asked for over the network for this address.
+export function canRequestIcon(value) {
+  return isNavigableUrl(value) && !isLocalAddress(value);
+}
+
 function canonicalHttpUrl(value) {
   try {
     return normalizeHttpUrl(value);

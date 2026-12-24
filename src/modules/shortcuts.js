@@ -1,8 +1,9 @@
 import { state } from "../state.js";
-import { getIconUrl, showCustomModal } from "../utils.js";
+import { createLetterIcon, getIconUrl, showCustomModal } from "../utils.js";
 import { CONFIG } from "../config.js";
 import {
   FALLBACK_ICON_PATH,
+  isLocalAddress,
   isNavigableUrl,
   MIN_SHORTCUTS,
 } from "../validators.js";
@@ -39,11 +40,49 @@ export function encodeShortcutIcon(image) {
   return shortest;
 }
 
-// No favicon is requested for an address YDD will not open.
+// Google answers a host it has no icon for with a 16px globe, which loads like
+// any other image. A real 16px icon is passed over too.
+const PLACEHOLDER_SIZE = 16;
+
+// Where a shortcut's icon may come from, best first; none means a letter. The
+// stored `icon` address is never requested: it can name a local host.
+export function getShortcutIconSources({ url, customIcon }) {
+  const own = customIcon ? [customIcon] : [];
+  // Nothing is requested for an address YDD will not open.
+  if (!isNavigableUrl(url)) return customIcon ? own : [FALLBACK_ICON_PATH];
+  if (isLocalAddress(url)) return own;
+  return [...own, getIconUrl(url), new URL("/favicon.ico", url).href];
+}
+
 export function getShortcutIcon(shortcut) {
-  if (shortcut.customIcon) return shortcut.customIcon;
-  if (!isNavigableUrl(shortcut.url)) return FALLBACK_ICON_PATH;
-  return shortcut.icon || getIconUrl(shortcut.url);
+  return getShortcutIconSources(shortcut)[0] ?? FALLBACK_ICON_PATH;
+}
+
+// Puts the first source that works into `img`, or calls `showLetter`. A remote
+// image stays out of sight until it has been accepted.
+export function loadShortcutIcon(img, shortcut, showLetter) {
+  const sources = getShortcutIconSources(shortcut);
+  const google = getIconUrl(shortcut.url);
+  let source;
+  const next = () => {
+    source = sources.shift();
+    if (!source) {
+      showLetter();
+      return;
+    }
+    img.style.visibility = /^https?:/.test(source) ? "hidden" : "";
+    img.src = source;
+  };
+  img.onload = () => {
+    const placeholder = source === google &&
+      img.naturalWidth <= PLACEHOLDER_SIZE &&
+      img.naturalHeight <= PLACEHOLDER_SIZE;
+    if (placeholder) next();
+    else img.style.visibility = "";
+  };
+  img.onerror = next;
+  img.referrerPolicy = "no-referrer";
+  next();
 }
 
 // Browser capability detection
@@ -283,16 +322,13 @@ export class Shortcuts {
 
       const img = document.createElement("img");
       img.className = "ydd-asset-image";
-      img.src = getShortcutIcon(shortcut);
       img.alt = shortcut.name;
-      img.onerror = () => {
+      loadShortcutIcon(img, shortcut, () => {
         img.style.display = "none";
-        const span = document.createElement("span");
-        span.className = "shortcut-fallback-text";
-        span.setAttribute("aria-hidden", "true");
-        span.textContent = shortcut.name.charAt(0).toUpperCase();
-        iconDiv.appendChild(span);
-      };
+        iconDiv.appendChild(
+          createLetterIcon(shortcut.name, "shortcut-fallback-text"),
+        );
+      });
 
       const label = document.createElement("span");
       label.className = "shortcut-label";

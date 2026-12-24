@@ -1,7 +1,9 @@
 import { AI_TOOLS, CONFIG, SOCIAL_LINKS } from "../config.js";
 import { state } from "../state.js";
 import {
+  createLetterIcon,
   getIconUrl,
+  getItemIcon,
   makeKeyboardInteractive,
   showCustomModal,
 } from "../utils.js";
@@ -379,10 +381,16 @@ export class AiTools {
 
       const iconDiv = document.createElement("div");
       iconDiv.className = "ai-tool-icon";
-      const img = document.createElement("img");
-      img.className = "ydd-asset-image";
-      img.src = tool.isCustom ? tool.icon : pathPrefix + tool.icon;
-      img.alt = tool.name;
+      const src = tool.isCustom ? getItemIcon(tool) : pathPrefix + tool.icon;
+      let img;
+      if (src) {
+        img = document.createElement("img");
+        img.className = "ydd-asset-image";
+        img.src = src;
+        img.alt = tool.name;
+      } else {
+        img = createLetterIcon(tool.name, "ydd-letter-icon");
+      }
 
       if (this.isEditMode) {
         const overlay = document.createElement("div");

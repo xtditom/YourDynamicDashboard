@@ -1,3 +1,5 @@
+import { canRequestIcon } from "./validators.js";
+
 // Notifications
 const NOTIFICATION_SOUND_URL =
   new URL("../assets/sounds/ding.mp3", import.meta.url).href;
@@ -126,6 +128,21 @@ export function getIconUrl(url) {
   } catch (e) {
     return "assets/icons/icon32.png";
   }
+}
+
+// The image of a custom app, tool or search engine: its uploaded icon, else
+// Google's for a public address. Null: show a letter and request nothing. A
+// stored Google address is not used, as it can name a local host.
+export function getItemIcon({ icon, url }) {
+  if (icon?.startsWith("data:image/")) return icon;
+  return canRequestIcon(url) ? getIconUrl(url) : null;
+}
+
+export function createLetterIcon(name, className) {
+  const first = Array.from(String(name || "").trim())[0] || "";
+  const letter = createEl("span", className, first.toUpperCase());
+  letter.setAttribute("aria-hidden", "true");
+  return letter;
 }
 
 export function makeKeyboardInteractive(element, handler, label) {

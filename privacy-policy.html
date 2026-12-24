@@ -161,6 +161,10 @@
       flex-grow: 1;
     }
 
+    .info-card p + p {
+      margin-top: 0.75rem;
+    }
+
     .full-width {
       grid-column: 1 / -1;
     }
@@ -200,7 +204,7 @@
       <header>
         <h1>Privacy Policy</h1>
         <p class="subtitle">YourDynamicDashboard Extension</p>
-        <span class="last-updated">Last Updated: September 1, 2026</span>
+        <span class="last-updated">Last Updated: December 24, 2026</span>
       </header>
 
       <!-- Policy content -->
@@ -595,14 +599,56 @@
                 applies.
               </p>
             </div>
-            <div class="info-card">
-              <h3>Google Favicons</h3>
+            <div class="info-card full-width">
+              <h3>Website Icons (Favicons)</h3>
               <p>
-                Used to fetch shortcut icons, including the built-in shortcuts
-                and custom websites added to your Shortcuts bar.
+                <strong>Shortcuts.</strong> A shortcut without an uploaded icon,
+                including the built-in and Most Visited ones, asks Google's
+                favicon service for one. Google receives the website's host name
+                (not the rest of the address) with ordinary network metadata.
+              </p>
+              <p>
+                Your browser requests <code>/favicon.ico</code> directly from a
+                website only when the Google step fails: the request does not
+                load, or Google answers with an image no larger than 16&times;16
+                pixels. The size test is a heuristic. Google's placeholder for a
+                site it has no icon for is that small, but YDD cannot tell it
+                apart from a genuine small favicon, so some real icons are
+                skipped too.
+              </p>
+              <p>
+                The direct request happens when a new tab loads, even if you have
+                not visited the site. The website receives it with ordinary
+                network metadata, and your browser may send some of its cookies,
+                according to your browser settings. If neither step gives an
+                icon, a letter is shown.
+              </p>
+              <p>
+                <strong>Custom apps, AI tools, social links and search
+                  engines.</strong> Without an uploaded icon, these ask Google's
+                favicon service only, sending the host name. YDD does not request
+                their <code>/favicon.ico</code>.
+              </p>
+              <p>
+                <strong>Local addresses.</strong> No icon is requested for an IP
+                address, a name without a dot (such as <code>localhost</code>),
+                or a name ending in <code>.local</code>, <code>.localhost</code>,
+                <code>.lan</code>, <code>.home</code>, <code>.home.arpa</code>,
+                <code>.internal</code>, <code>.intranet</code> or
+                <code>.corp</code>. Your uploaded icon or a letter is shown, also
+                if a Google icon address was saved earlier.
+              </p>
+              <p>
+                <strong>Limitations.</strong> Local addresses are recognised by
+                name only. A private or company server with any other name is
+                treated as public, so its host name is sent to Google and, for a
+                shortcut, its <code>/favicon.ico</code> is requested. A public
+                website or Google may redirect an icon request, and your browser
+                follows it. Your browser may keep downloaded icons in its cache.
+                Uploading your own icon stops these requests for that item.
               </p>
             </div>
-            <div class="info-card">
+            <div class="info-card full-width">
               <h3>Google Fonts</h3>
               <p>
                 The selected dashboard font is loaded on demand from Google's

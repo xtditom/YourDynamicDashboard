@@ -1,6 +1,8 @@
 // Headless Edge and Firefox with the extension loaded in a throwaway profile,
 // for the browser checks. `flags` are the runner's options: ref (an older
-// build), zoom and scrollbars.
+// build), zoom, scrollbars, proxy (the port of a local proxy that gets every
+// request, loopback ones too, with any certificate) and prepare (a function
+// that may change the copy of the extension before it is loaded).
 
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
@@ -80,6 +82,7 @@ async function buildExtension(directory, manifestName, flags) {
   ];
   delete manifest.optional_host_permissions;
   await writeFile(path, JSON.stringify(manifest));
+  await flags.prepare?.(directory);
   return manifest;
 }
 
@@ -104,6 +107,13 @@ async function edge(executable, work, flags) {
     "--window-size=1600,1000",
     "--no-first-run",
     "--no-default-browser-check",
+    ...(flags.proxy
+      ? [
+        `--proxy-server=127.0.0.1:${flags.proxy}`,
+        "--proxy-bypass-list=<-loopback>",
+        "--ignore-certificate-errors",
+      ]
+      : []),
     "about:blank",
   ], { stdio: "ignore" });
   const portFile = join(profile, "DevToolsActivePort");
@@ -304,6 +314,20 @@ async function firefox(executable, work, flags) {
     preferences["ui.useOverlayScrollbars"] =
       flags.scrollbars === "overlay" ? 1 : 0;
   }
+  if (flags.proxy) {
+    Object.assign(preferences, {
+      "network.proxy.type": 1,
+      "network.proxy.http": "127.0.0.1",
+      "network.proxy.http_port": flags.proxy,
+      "network.proxy.ssl": "127.0.0.1",
+      "network.proxy.ssl_port": flags.proxy,
+      "network.proxy.no_proxies_on": "",
+      "network.proxy.allow_hijacking_localhost": true,
+      "network.proxy.failover_direct": false,
+      "network.captive-portal-service.enabled": false,
+      "security.cert_pinning.enforcement_level": 0,
+    });
+  }
   await mkdir(profile);
   await writeFile(
     join(profile, "user.js"),
@@ -360,7 +384,10 @@ async function firefox(executable, work, flags) {
       const text = JSON.stringify([0, id, name, params]);
       socket.write(`${Buffer.byteLength(text)}:${text}`);
     });
-  const session = await send("WebDriver:NewSession");
+  const session = await send(
+    "WebDriver:NewSession",
+    flags.proxy ? { acceptInsecureCerts: true } : {},
+  );
   await send("Addon:Install", { path: extension, temporary: true });
 
   const run = async (body) =>

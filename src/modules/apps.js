@@ -2,7 +2,9 @@ import { CONFIG, GOOGLE_APPS } from "../config.js";
 import { state } from "../state.js";
 import {
   createHoverPauseTimer,
+  createLetterIcon,
   getIconUrl,
+  getItemIcon,
   makeKeyboardInteractive,
   playNotificationSound,
   showCustomModal,
@@ -168,7 +170,9 @@ export class AppGrid {
     return this.getAllApps().find((app) => app.id === id) || null;
   }
 
+  // Null for a custom app with no icon it may load.
   getAppIconUrl(app) {
+    if (app?.isCustom) return getItemIcon(app);
     if (!app?.icon) return `${CONFIG.paths.icons}icon32.png`;
     return app.icon.startsWith("data:image/") || app.icon.includes("/")
       ? app.icon
@@ -409,13 +413,19 @@ export class AppGrid {
         }
         item.style.cursor = "pointer";
 
-        const img = document.createElement("img");
-        img.className = "app-icon ydd-asset-image";
-        img.src = this.getAppIconUrl(app);
-        img.alt = app.name;
-        if (!app.icon?.startsWith("data:image/")) {
-          if (app.width) img.style.width = app.width;
-          if (app.height) img.style.height = app.height;
+        const src = this.getAppIconUrl(app);
+        let img;
+        if (src) {
+          img = document.createElement("img");
+          img.className = "app-icon ydd-asset-image";
+          img.src = src;
+          img.alt = app.name;
+          if (!app.icon?.startsWith("data:image/")) {
+            if (app.width) img.style.width = app.width;
+            if (app.height) img.style.height = app.height;
+          }
+        } else {
+          img = createLetterIcon(app.name, "app-icon ydd-letter-icon");
         }
 
         const name = document.createElement("span");
@@ -782,12 +792,15 @@ export class AppGrid {
     );
     iconLabel.append(iconPreview, iconHint, iconInput);
 
-    if (isEditing) {
+    const currentIcon = isEditing ? this.getAppIconUrl(app) : null;
+    if (currentIcon) {
       const preview = document.createElement("img");
       preview.className = "ydd-asset-image";
-      preview.src = this.getAppIconUrl(app);
+      preview.src = currentIcon;
       preview.alt = `${app.name} icon`;
       iconPreview.appendChild(preview);
+    } else if (isEditing) {
+      iconPreview.appendChild(createLetterIcon(app.name));
     } else {
       iconPreview.textContent = "+";
     }

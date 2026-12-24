@@ -13,6 +13,7 @@
     "restore": "node tests/run-restore.js",
     "startup": "node tests/run-startup.js",
     "layout": "node tests/run-layout.js",
-    "interface": "node tests/run-interface.js"
+    "interface": "node tests/run-interface.js",
+    "favicons": "node tests/run-favicons.js"
   }
 }
