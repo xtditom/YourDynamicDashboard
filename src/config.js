@@ -3,6 +3,7 @@ export const CONFIG = {
   defaults: {
     clockFormat: "12",
     clockType: "digital",
+    hideSeconds: false,
     tempUnit: "metric",
     widgetControl: "all",
     showTodo: true,

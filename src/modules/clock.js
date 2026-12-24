@@ -165,7 +165,9 @@ export class Clock {
     }
 
     state.subscribe((key, value) => {
-      if (key === "clockType" || key === "clockFormat") {
+      if (
+        key === "clockType" || key === "clockFormat" || key === "hideSeconds"
+      ) {
         this.update();
         this.syncAnalogLoop();
         if (key === "clockType" && this.els.master) {
@@ -270,6 +272,12 @@ export class Clock {
     const now = new Date();
     const type = state.get("clockType");
     const format = state.get("clockFormat");
+
+    this.els.master.classList.toggle(
+      "seconds-hidden",
+      state.get("hideSeconds") === true,
+    );
+    this.els.master.classList.toggle("clock-24h", format !== "12");
 
     if (type === "analog") {
       this.els.master.classList.add("analog-active");

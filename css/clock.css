@@ -189,6 +189,29 @@ body.loaded .clock-separator {
   animation: digitalFadeIn 1.8s cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
+/* Hidden seconds. Taken out of the row without display: none, so that both
+   colons still blink together when the seconds come back. */
+.seconds-hidden #clock-seconds-separator,
+.seconds-hidden #clock-seconds {
+  position: absolute;
+  visibility: hidden;
+}
+.seconds-hidden #second-dot {
+  visibility: hidden;
+}
+/* The empty AM/PM of the 24 hour clock would push the digits off centre. Not
+   :empty, which Firefox does not apply again when the format changes. */
+.seconds-hidden.clock-24h #clock-ampm {
+  margin-left: 0;
+}
+/* The date row keeps to the width of the shorter clock. */
+.digital-active.seconds-hidden #clock-date-row {
+  max-width: 315px;
+}
+.digital-active.seconds-hidden.clock-24h #clock-date-row {
+  max-width: 250px;
+}
+
 /* Analog clock */
 #analog-clock-container {
   width: 250px;

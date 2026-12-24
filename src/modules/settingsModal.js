@@ -719,6 +719,7 @@ export class FullSettingsModal {
 
     const clockToggle = this._toggle("fs-clock-type-toggle");
     const formatToggle = this._toggle("fs-clock-format-toggle");
+    const secondsToggle = this._toggle("fs-hide-seconds-toggle");
     const dateToggle = this._toggle("fs-date-toggle");
     const greetToggle = this._toggle("fs-hide-greetings-toggle");
     const editableToggle = this._toggle("fs-editable-text-toggle");
@@ -728,6 +729,7 @@ export class FullSettingsModal {
 
     this.els.fsClockType = clockToggle.input;
     this.els.fsClockFormat = formatToggle.input;
+    this.els.fsHideSeconds = secondsToggle.input;
     this.els.fsDateToggle = dateToggle.input;
     this.els.fsHideGreetings = greetToggle.input;
     this.els.fsEditableText = editableToggle.input;
@@ -775,6 +777,11 @@ export class FullSettingsModal {
       this._section("Clock & Display", [
         this._row("Analog Clock", "Use the analog clock.", clockToggle.wrapper),
         formatRow,
+        this._row(
+          "Hide Seconds",
+          "Hide the seconds on the clock.",
+          secondsToggle.wrapper,
+        ),
         this._row(
           "Day & Date",
           "Display the day and date.",
@@ -1508,6 +1515,7 @@ export class FullSettingsModal {
 
     this._bindToggle(this.els.fsClockType, "clockType", "analog");
     this._bindToggle(this.els.fsClockFormat, "clockFormat", "24");
+    this._bindToggle(this.els.fsHideSeconds, "hideSeconds", true);
     this._bindToggle(this.els.fsDateToggle, "showDate", true);
     this._bindToggle(this.els.fsHideGreetings, "hideGreetings", true);
     this._bindHideToggle(this.els.fsEditableText, "showEditableText");
@@ -2089,6 +2097,7 @@ export class FullSettingsModal {
     const map = {
       clockType: { el: this.els.fsClockType, check: value === "analog" },
       clockFormat: { el: this.els.fsClockFormat, check: value === "24" },
+      hideSeconds: { el: this.els.fsHideSeconds, check: value === true },
       showDate: { el: this.els.fsDateToggle, check: value === true },
       hideGreetings: { el: this.els.fsHideGreetings, check: value === true },
       showEditableText: { el: this.els.fsEditableText, check: value === false },
@@ -2141,6 +2150,7 @@ export class FullSettingsModal {
   populateAll() {
     this.els.fsClockType.checked = state.get("clockType") === "analog";
     this.els.fsClockFormat.checked = state.get("clockFormat") === "24";
+    this.els.fsHideSeconds.checked = state.get("hideSeconds") === true;
     this.els.fsDateToggle.checked = state.get("showDate") === true;
     this.els.fsHideGreetings.checked = state.get("hideGreetings") === true;
     this.els.fsEditableText.checked = state.get("showEditableText") === false;

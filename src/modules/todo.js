@@ -12,10 +12,10 @@ import {
 } from "../utils.js";
 
 const MAX_TASKS = 20;
-const MAX_PINNED_TASKS = 3;
+const MAX_PINNED_TASKS = 5;
 const ROW_CONTROLS = ["item", "checkbox", "text", "pin", "del"];
 const PIN_LIMIT_MESSAGE =
-  "You can only pin a maximum of 3 tasks to the dashboard.";
+  `You can only pin a maximum of ${MAX_PINNED_TASKS} tasks to the dashboard.`;
 
 function showTaskMessage(message) {
   import("../utils.js").then(({ showCustomModal }) => {
@@ -456,6 +456,8 @@ export class TodoManager {
     } else {
       this.els.pinnedWidget.classList.remove("hidden");
       this.els.pinnedList.innerHTML = "";
+      // Tighter rows, so that a long card takes less height.
+      this.els.pinnedWidget.classList.toggle("compact", pinnedTasks.length >= 4);
 
       pinnedTasks.forEach((todo) => {
         const li = document.createElement("li");

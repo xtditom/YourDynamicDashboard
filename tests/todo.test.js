@@ -14,7 +14,11 @@ const task = (id, extra = {}) => ({
   pinned: false,
   ...extra,
 });
-const THREE_PINNED = ["a", "b", "c"].map((id) => task(id, { pinned: true }));
+const pins = (...ids) => ids.map((id) => task(id, { pinned: true }));
+const THREE_PINNED = pins("a", "b", "c");
+const FIVE_PINNED = pins("a", "b", "c", "d", "e");
+// More than the limit, as stored by hand or by another build.
+const SEVEN_PINNED = pins("a", "b", "c", "d", "e", "f", "g");
 const EVENT = { preventDefault() {}, stopPropagation() {} };
 
 async function todo(todos, showTodo = true) {
@@ -112,24 +116,70 @@ test("the controls say which task they act on", async () => {
   assert.equal(del.getAttribute("aria-label"), "Delete task: Task a");
 });
 
-test("a fourth task cannot be pinned", async () => {
-  const app = await todo([...THREE_PINNED, task("d")]);
+test("a fourth and a fifth task can be pinned", async () => {
+  const app = await todo([...THREE_PINNED, task("d"), task("e")]);
   app.row("d").pin.onclick(EVENT);
-  await waitForModal(app.document, /maximum of 3/);
-  assert.equal(app.stored()[3].pinned, false);
-  assert.equal(app.cardTasks(), 3);
+  app.row("e").pin.onclick(EVENT);
+  await settle();
+  assert.equal(app.stored().filter((item) => item.pinned).length, 5);
+  assert.equal(app.cardTasks(), 5);
+  assert.equal(modals(app.document).length, 0);
+});
+
+test("a sixth task cannot be pinned", async () => {
+  const app = await todo([...FIVE_PINNED, task("f")]);
+  app.row("f").pin.onclick(EVENT);
+  await waitForModal(app.document, /maximum of 5/);
+  assert.equal(app.stored()[5].pinned, false);
+  assert.equal(app.cardTasks(), 5);
 });
 
 test("bringing back a completed pinned task keeps the limit", async () => {
   const app = await todo([
-    ...THREE_PINNED,
-    task("d", { pinned: true, completed: true }),
+    ...FIVE_PINNED,
+    task("f", { pinned: true, completed: true }),
   ]);
-  app.row("d").checkbox.onclick(EVENT);
-  await waitForModal(app.document, /maximum of 3/);
-  assert.equal(app.stored()[3].completed, false);
-  assert.equal(app.stored()[3].pinned, false);
-  assert.equal(app.stored().filter((item) => item.pinned).length, 3);
+  app.row("f").checkbox.onclick(EVENT);
+  await waitForModal(app.document, /maximum of 5/);
+  assert.equal(app.stored()[5].completed, false);
+  assert.equal(app.stored()[5].pinned, false);
+  assert.equal(app.stored().filter((item) => item.pinned).length, 5);
+});
+
+test("more than five stored pins all show and stay", async () => {
+  const app = await todo([...SEVEN_PINNED, task("h")]);
+  const before = app.storage.getItem("todos");
+  assert.equal(app.cardTasks(), 7);
+  assert.equal(app.storage.getItem("todos"), before);
+
+  app.row("h").pin.onclick(EVENT);
+  await waitForModal(app.document, /maximum of 5/);
+  assert.equal(app.stored()[7].pinned, false);
+
+  // Editing one and adding a task take no pin away.
+  app.row("g").text.onclick(EVENT);
+  const field = app.row("g").item.children.find((child) =>
+    child.type === "text"
+  );
+  field.value = "Changed";
+  field.onkeydown({ ...EVENT, key: "Enter" });
+  app.manager.add("Another");
+  assert.equal(app.stored().filter((item) => item.pinned).length, 7);
+  assert.equal(app.cardTasks(), 7);
+
+  // Unpinning still works above the limit.
+  app.row("a").pin.onclick(EVENT);
+  assert.equal(app.stored().filter((item) => item.pinned).length, 6);
+  assert.equal(app.cardTasks(), 6);
+});
+
+test("the pinned card is compact from four tasks", async () => {
+  const app = await todo([...THREE_PINNED, task("d")]);
+  assert.equal(app.card.classList.contains("compact"), false);
+  app.row("d").pin.onclick(EVENT);
+  assert.equal(app.card.classList.contains("compact"), true);
+  app.row("d").pin.onclick(EVENT);
+  assert.equal(app.card.classList.contains("compact"), false);
 });
 
 test("bringing back a pinned task within the limit keeps its pin", async () => {

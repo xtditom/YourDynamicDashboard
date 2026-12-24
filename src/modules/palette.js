@@ -234,6 +234,13 @@ export class CommandPalette {
         },
       },
       {
+        id: "hide-seconds",
+        name: "Toggle Clock Seconds",
+        icon: "⏱️",
+        shortcut: "",
+        action: () => this.toggleBooleanState("hideSeconds", false),
+      },
+      {
         id: "mode-dark",
         name: "Toggle Dark / Light Theme Mode",
         icon: "🌗",

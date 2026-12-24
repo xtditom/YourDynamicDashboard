@@ -1,4 +1,5 @@
-// Behaviour that needs a real browser: To-Do by mouse and keyboard, focus and
+// Behaviour that needs a real browser: To-Do by mouse and keyboard, the pinned
+// card, hiding the clock's seconds, focus and
 // Escape in the settings popup, the tab lists, the color painted before the
 // modules load, fallback letters and a theme preset with full storage. Runs in
 // headless Edge or Firefox with a throwaway profile.
@@ -195,6 +196,8 @@ async function todo(browser) {
       task("c", { pinned: true }),
       task("d", { pinned: true }),
       task("e"),
+      task("f"),
+      task("g"),
     ],
   }));
   const card = () =>
@@ -281,13 +284,254 @@ async function todo(browser) {
   // Bring it back, so that three are pinned again.
   await click(browser, `${row(1)} .todo-checkbox`);
   await click(browser, `${row(5)} .pin-btn`);
+  await click(browser, `${row(6)} .pin-btn`);
   check(
-    "To-Do: a fourth pin is refused",
-    (await stored(browser, "todos"))[4].pinned === false &&
+    "To-Do: a fourth and a fifth task can be pinned",
+    (await stored(browser, "todos")).filter((item) => item.pinned).length ===
+        5 && (await pinnedShown(browser)) === 5,
+    `${await pinnedShown(browser)} shown`,
+  );
+  await click(browser, `${row(7)} .pin-btn`);
+  check(
+    "To-Do: a sixth pin is refused",
+    (await stored(browser, "todos"))[6].pinned === false &&
       await browser.run(
-        `return document.body.textContent.includes("maximum of 3");`,
+        `return document.body.textContent.includes("maximum of 5");`,
       ),
   );
+}
+
+const pinnedShown = (browser) =>
+  browser.run(
+    `return document.querySelectorAll("#pinned-tasks-list li").length;`,
+  );
+
+// The pinned card with the longest tasks there can be, and with more stored
+// pins than the limit.
+async function pinned(browser) {
+  const long = (n) => ({
+    id: `p${n}`,
+    text: `Task ${n}: write the quarterly report and send it on`
+      .padEnd(50, "!").slice(0, 50),
+    completed: false,
+    pinned: true,
+  });
+  // Every task can be scrolled to, with nothing lying over it.
+  const reachable = () =>
+    browser.run(
+      `const items = [...document.querySelectorAll("#pinned-tasks-list li")];
+       return items.filter((li) => {
+         li.scrollIntoView({ block: "center" });
+         const r = li.getBoundingClientRect();
+         return [r.top + 2, r.bottom - 2].every((y) =>
+           li.contains(document.elementFromPoint(r.x + r.width / 2, y)));
+       }).length;`,
+    );
+  const sideways = () =>
+    browser.run(
+      `const page = document.documentElement;
+       return page.scrollWidth - page.clientWidth;`,
+    );
+  for (const [count, size] of [[5, [1366, 650]], [5, [1093, 520]],
+    [7, [1366, 650]]]) {
+    const todos = Array.from({ length: count }, (_, n) => long(n + 1));
+    await open(browser, base({ todos }), { size });
+    const at = `${count} stored pins at ${size.join("x")}`;
+    check(`pinned card: ${at} all show`,
+      (await pinnedShown(browser)) === count);
+    if (flags.shots) {
+      await shot(browser, `pinned-${count}-${size.join("x")}`);
+    }
+    const seen = await reachable();
+    check(`pinned card: ${at} can all be reached`, seen === count, `${seen}`);
+    check(`pinned card: ${at}, no sideways overflow`, (await sideways()) <= 0);
+    check(
+      `pinned card: ${at} stay stored as they were`,
+      JSON.stringify(await stored(browser, "todos")) === JSON.stringify(todos),
+    );
+  }
+}
+
+async function shot(browser, name) {
+  await mkdir(flags.shots, { recursive: true });
+  await browser.shot(join(flags.shots, `${browser.name}-${name}.png`));
+}
+
+// The clock as `doc` draws it: which parts show, and how far the shown digits
+// are from the middle.
+const clockState = async (browser, doc = "document") =>
+  JSON.parse(
+    await browser.run(
+      `const doc = ${doc};
+       const view = doc.defaultView;
+       const shows = (el) =>
+         view.getComputedStyle(el).visibility === "visible" &&
+         el.getClientRects().length > 0;
+       const by = (id) => doc.getElementById(id);
+       const digital = by("digital-clock-container");
+       const parts = [...digital.children].filter((el) =>
+         shows(el) && el.textContent.trim());
+       const box = digital.getBoundingClientRect();
+       const left = parts[0]?.getBoundingClientRect().left;
+       const right = parts.at(-1)?.getBoundingClientRect().right;
+       return JSON.stringify({
+         text: parts.map((el) => el.textContent.trim()).join(""),
+         offset: parts.length
+           ? (left + right) / 2 - (box.left + box.right) / 2 : 0,
+         digital: digital.getClientRects().length > 0,
+         seconds: shows(by("clock-seconds")),
+         colon: shows(by("clock-seconds-separator")),
+         dot: by("analog-clock-container").getClientRects().length > 0 &&
+           view.getComputedStyle(by("second-dot")).visibility === "visible",
+         height: by("digital-clock-container").parentElement
+           .getBoundingClientRect().height,
+       });`,
+    ),
+  );
+
+async function clock(browser) {
+  const SECOND = `document.getElementById("second-tab").contentDocument`;
+  await open(browser, base({ showDate: true }));
+  // A second dashboard on the same storage, to be told of each change.
+  await browser.run(
+    `const frame = document.createElement("iframe");
+     frame.id = "second-tab";
+     frame.style.cssText =
+       "position:fixed;left:-3000px;top:0;width:1366px;height:768px";
+     frame.src = "index.html";
+     document.body.append(frame);
+     document.documentElement.dataset.sameDocument = "yes";`,
+  );
+  await waitFor("the second dashboard", () =>
+    browser.run(
+      `return ${SECOND}.body.classList.contains("loaded");`,
+    ), 20);
+
+  let now = await clockState(browser);
+  check(
+    "clock: seconds show by default, and nothing is stored",
+    now.seconds && now.colon && /^\d\d:\d\d:\d\d(AM|PM)$/.test(now.text) &&
+      (await stored(browser, "hideSeconds")) === null,
+    JSON.stringify(now),
+  );
+  const tall = now.height;
+
+  // The settings button reopens whichever settings were used last.
+  const fullSettings = async () => {
+    await click(browser, BUTTON);
+    if (!(await popupState(browser)).dialog) {
+      await click(browser, "#open-full-settings-btn");
+    }
+  };
+  await fullSettings();
+  if (flags.shots) {
+    await browser.run(
+      `${q("#fs-hide-seconds-toggle")}.closest(".fs-section")
+         .scrollIntoView({ block: "start" });`,
+    );
+    await shot(browser, "settings-row");
+  }
+  await click(browser, "#fs-hide-seconds-toggle + .slider");
+  now = await clockState(browser);
+  check(
+    "clock: the switch hides seconds and their colon at once",
+    !now.seconds && !now.colon && /^\d\d:\d\d(AM|PM)$/.test(now.text) &&
+      (await stored(browser, "hideSeconds")) === true &&
+      await browser.run(
+        `return document.documentElement.dataset.sameDocument === "yes";`,
+      ),
+    JSON.stringify(now),
+  );
+  check("clock: without seconds the digits are centred, at the same height",
+    Math.abs(now.offset) <= 1.5 && now.height === tall,
+    `off by ${now.offset}, height ${tall} then ${now.height}`);
+  await sleep(200);
+  const second = await clockState(browser, SECOND);
+  check("clock: the second dashboard follows",
+    !second.seconds && !second.colon, JSON.stringify(second));
+
+  await click(browser, "#fs-clock-format-toggle + .slider");
+  now = await clockState(browser);
+  check("clock: 24 hour, seconds hidden, digits centred",
+    /^\d\d:\d\d$/.test(now.text) && Math.abs(now.offset) <= 1.5,
+    JSON.stringify(now));
+  await press(browser, "Escape");
+  if (flags.shots) await shot(browser, "clock-hidden-24h");
+  await fullSettings();
+  await click(browser, "#fs-clock-format-toggle + .slider");
+  now = await clockState(browser);
+  check("clock: back to 12 hour, AM or PM keeps its space",
+    /(AM|PM)$/.test(now.text) && Math.abs(now.offset) <= 1.5,
+    JSON.stringify(now));
+
+  await click(browser, "#fs-clock-type-toggle + .slider");
+  now = await clockState(browser);
+  check("clock: analog, the second dot is hidden",
+    !now.digital && !now.dot, JSON.stringify(now));
+  await press(browser, "Escape");
+  await sleep(1600);
+  if (flags.shots) await shot(browser, "analog-hidden");
+
+  const palette = async () => {
+    await browser.run(
+      `document.dispatchEvent(new KeyboardEvent("keydown",
+         { key: "k", ctrlKey: true, bubbles: true }));`,
+    );
+    await sleep(400);
+    for (const letter of "seconds") await press(browser, letter);
+    await sleep(200);
+  };
+  await palette();
+  if (flags.shots) await shot(browser, "palette");
+  await press(browser, "Enter");
+  await sleep(500);
+  now = await clockState(browser);
+  check("clock: the palette command shows the second dot again",
+    now.dot && (await stored(browser, "hideSeconds")) === false,
+    JSON.stringify(now));
+  await sleep(200);
+  check("clock: the second dashboard shows seconds again",
+    (await clockState(browser, SECOND)).dot);
+
+  await palette();
+  await press(browser, "Enter");
+  await sleep(500);
+  check("clock: the palette command hides it again",
+    !(await clockState(browser)).dot &&
+      (await stored(browser, "hideSeconds")) === true);
+
+  // Read at the moment the page is first shown: until then the clock is
+  // transparent.
+  const page = await readFile(join(browser.extension, "index.html"), "utf8");
+  await writeFile(
+    join(browser.extension, "first-paint.js"),
+    `new MutationObserver((changes, observer) => {
+       if (!document.body?.classList.contains("loaded")) return;
+       observer.disconnect();
+       document.documentElement.dataset.hiddenWhenShown = String(document
+         .querySelector(".master-clock-container")
+         .classList.contains("seconds-hidden"));
+     }).observe(document.documentElement,
+       { subtree: true, attributes: true, attributeFilter: ["class"] });`,
+  );
+  await writeFile(
+    join(browser.extension, "first-paint.html"),
+    page.replace("<head>", `<head><script src="first-paint.js"></script>`),
+  );
+  await browser.go("first-paint.html");
+  await waitFor("the page to show", () =>
+    browser.run(
+      `return !!document.documentElement.dataset.hiddenWhenShown;`,
+    ), 20);
+  check("clock: a new tab is first shown with seconds already hidden",
+    await browser.run(
+      `return document.documentElement.dataset.hiddenWhenShown === "true";`,
+    ));
+
+  await open(browser, base({ showDate: true }));
+  now = await clockState(browser);
+  check("clock: with the setting removed seconds are back",
+    now.seconds && now.colon, JSON.stringify(now));
 }
 
 async function popup(browser) {
@@ -678,6 +922,8 @@ async function fullStorage(browser) {
 const themes = await themeStorages();
 const GROUPS = {
   todo,
+  pinned,
+  clock,
   popup,
   tabs,
   prepaint: (browser) => prepaint(browser, themes),

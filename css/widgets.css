@@ -644,6 +644,14 @@ html.disable-animations #search-dropdown.closing {
   text-align: left;
 }
 
+/* Four tasks or more. */
+#pinned-tasks-widget.compact {
+  padding-block: 1rem;
+}
+#pinned-tasks-widget.compact li {
+  padding: 1px 0;
+}
+
 .pinned-task-dot {
   display: none;
 }
