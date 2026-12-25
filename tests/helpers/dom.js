@@ -74,6 +74,7 @@ export class FakeElement {
       currentTarget: this,
       preventDefault() {},
       stopPropagation() {},
+      stopImmediatePropagation() {},
       ...rest,
     };
     (this.#listeners.get(type) || []).forEach((listener) => listener(event));

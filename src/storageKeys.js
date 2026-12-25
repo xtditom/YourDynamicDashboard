@@ -13,6 +13,7 @@ import {
   normalizeStoredImageDataUrl,
   normalizeStoredThemeColor,
   sanitizeCustomApps,
+  sanitizeCustomQuotes,
   sanitizeCustomSearchEngines,
   sanitizeCustomTools,
   sanitizeGoogleAppOverrides,
@@ -121,6 +122,7 @@ const IMPORT_VALUE_NORMALIZERS = new Map([
     "userShortcuts",
     (value) => requireArray(value, "shortcuts") && sanitizeShortcuts(value),
   ],
+  ["customQuotes", sanitizeCustomQuotes],
   [
     "customAiTools",
     (value) =>

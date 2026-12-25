@@ -1,6 +1,6 @@
 // Behaviour that needs a real browser: To-Do by mouse and keyboard, the pinned
 // card, hiding the clock's seconds, the shortcut limit, editor and icon
-// uploads, focus and
+// uploads, custom quotes in their dialog and on the card, focus and
 // Escape in the settings popup, the tab lists, the color painted before the
 // modules load, fallback letters and a theme preset with full storage. Runs in
 // headless Edge or Firefox with a throwaway profile.
@@ -1214,12 +1214,478 @@ async function shortcuts(browser) {
   await dismiss(browser);
 }
 
+const DIALOG = ".ydd-list-modal";
+const ITEMS = `${DIALOG} .ydd-list-item`;
+const ADD_QUOTE = `${DIALOG} .ydd-list-view .ydd-add-tool-actions :last-child`;
+const CLOSE_LIST = `${DIALOG} .ydd-list-view .ydd-add-tool-cancel`;
+const MANAGE = "#full-settings-modal .fs-manage-button";
+const TEXT = `${DIALOG} textarea`;
+const AUTHOR = `${DIALOG} input`;
+const SAVE = `${DIALOG} [type="submit"]`;
+const rowAction = (n, label) =>
+  `${ITEMS}:nth-child(${n}) [aria-label^="${label}"]`;
+
+async function quoteSettings(browser, block = "start") {
+  await click(browser, BUTTON);
+  if (!(await popupState(browser)).dialog) {
+    await click(browser, "#open-full-settings-btn");
+  }
+  await click(browser, "#fs-tab-general-button");
+  await browser.run(
+    `${q("#fs-quote-source")}.closest(".fs-section")
+       .scrollIntoView({ block: ${JSON.stringify(block)} });`,
+  );
+  await sleep(200);
+}
+
+async function manage(browser) {
+  await click(browser, MANAGE);
+  await sleep(200);
+}
+
+const chooseSource = (browser, value) =>
+  browser.run(
+    `const select = ${q("#fs-quote-source")};
+     select.value = ${JSON.stringify(value)};
+     select.dispatchEvent(new Event("change", { bubbles: true }));`,
+  );
+
+async function typeText(browser, text) {
+  for (const character of text) await browser.key(character);
+  await sleep(150);
+}
+
+const fill = (browser, selector, value) =>
+  browser.run(
+    `const field = ${q(selector)};
+     field.value = ${JSON.stringify(value)};
+     field.dispatchEvent(new Event("input", { bubbles: true }));`,
+  );
+
+// What General settings shows and what the dialog shows.
+const quoteState = async (browser) =>
+  JSON.parse(
+    await browser.run(
+      `const shown = (el) => Boolean(el) && el.getClientRects().length > 0;
+       const section = ${q("#fs-quote-source")}?.closest(".fs-section");
+       const dialog = document.querySelector(".ydd-list-modal");
+       const list = dialog?.querySelector(".ydd-list");
+       const active = document.activeElement;
+       return JSON.stringify({
+         count: section?.querySelector(".fs-manage-button")
+           .closest(".setting-row").querySelector("small").textContent,
+         note: shown(section?.querySelector(".settings-note")),
+         fields: section?.querySelectorAll("input, textarea").length,
+         settings: shown(document.querySelector("#full-settings-modal")),
+         behind: document.querySelector("#full-settings-overlay")?.inert,
+         open: Boolean(dialog?.closest(".is-open")),
+         form: shown(dialog?.querySelector("form")),
+         listed: shown(dialog?.querySelector(".ydd-list-view")),
+         empty: shown(list),
+         title: dialog?.querySelector("h2").textContent,
+         rows: list?.children.length,
+         inside: Boolean(dialog?.contains(active)),
+         focus: active?.getAttribute("aria-label") ||
+           active?.textContent || active?.tagName,
+         scroll: document.querySelector(".fs-content")?.scrollTop,
+       });`,
+    ),
+  );
+
+// Whether the dialog fits the window and nothing in it is cut off.
+const geometry = async (browser) =>
+  JSON.parse(
+    await browser.run(
+      `const dialog = document.querySelector(".ydd-list-modal");
+       const list = dialog.querySelector(".ydd-list");
+       const form = dialog.querySelector("form");
+       const view = form.hidden
+         ? dialog.querySelector(".ydd-list-view")
+         : form;
+       const box = dialog.getBoundingClientRect();
+       const buttons = view.querySelector(".ydd-add-tool-actions");
+       const before = dialog.scrollTop;
+       buttons.scrollIntoView({ block: "nearest" });
+       const b = buttons.getBoundingClientRect();
+       const reachable = b.top >= box.top - 1 && b.bottom <= box.bottom + 1 &&
+         b.bottom <= innerHeight;
+       dialog.scrollTop = before;
+       return JSON.stringify({
+         window: [innerWidth, innerHeight],
+         box: [box.left, box.top, box.right, box.bottom].map(Math.round),
+         fits: box.left >= 0 && box.top >= 0 && box.right <= innerWidth &&
+           box.bottom <= innerHeight && box.height <= 600,
+         sideways: [dialog, list].some((el) =>
+           el.scrollWidth > el.clientWidth),
+         dialogScrolls: dialog.scrollHeight > dialog.clientHeight + 1,
+         listScrolls: list.scrollHeight > list.clientHeight + 1,
+         listHeight: list.clientHeight,
+         reachable,
+       });`,
+    ),
+  );
+
+// The quote card: what it says and whether it stays inside itself.
+const card = async (browser) =>
+  JSON.parse(
+    await browser.run(
+      `const widget = document.getElementById("quote-widget");
+       const box = widget.getBoundingClientRect();
+       // Where the letters are drawn, not only the elements holding them.
+       const inside = [...widget.querySelectorAll("p, span")].every((el) => {
+         const range = document.createRange();
+         range.selectNodeContents(el);
+         return [...range.getClientRects()].every((r) =>
+           r.left >= box.left - 0.5 && r.right <= box.right + 0.5 &&
+           r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5);
+       });
+       return JSON.stringify({
+         text: document.getElementById("quote-text").textContent,
+         author: document.getElementById("quote-author").textContent,
+         elements: widget.querySelectorAll("*").length,
+         shown: widget.getClientRects().length > 0,
+         inside,
+         sideways: document.documentElement.scrollWidth -
+           document.documentElement.clientWidth,
+       });`,
+    ),
+  );
+
+async function quotes(browser, themes) {
+  const saved = async () =>
+    (await stored(browser, "customQuotes")) || [];
+  const rawList = () =>
+    browser.run(`return window.localStorage.getItem("customQuotes");`);
+  const state = () => quoteState(browser);
+  const says = (seen) => JSON.stringify(seen);
+  const many = (count) =>
+    Array.from({ length: count }, (_, n) => ({
+      id: `q${n + 1}`,
+      text: `Saved quote number ${n + 1}`,
+      author: n % 3 ? `Author ${n + 1}` : "",
+    }));
+
+  await open(browser, base({ showDate: true }), { size: [1920, 1080] });
+  const builtIn = await card(browser);
+  check("quotes: built-in by default, nothing stored",
+    /^".+"$/.test(builtIn.text) && builtIn.author.startsWith("- ") &&
+      (await stored(browser, "quoteSource")) === null, JSON.stringify(builtIn));
+
+  await quoteSettings(browser);
+  let seen = await state();
+  check("quotes: General shows the source, the count and the button only",
+    seen.count === "0 of 100 saved" && !seen.note && seen.fields === 0 &&
+      seen.rows === undefined, says(seen));
+  await chooseSource(browser, "mine");
+  await sleep(300);
+  check("quotes: Mine with none says so and keeps the built-in quotes",
+    (await state()).note && (await card(browser)).text === builtIn.text &&
+      (await stored(browser, "quoteSource")) === "mine");
+
+  // By keyboard: "t" and Space must not reach the dashboard's own keys.
+  await focusOn(browser, MANAGE);
+  const before = (await state()).scroll;
+  await press(browser, "Enter");
+  await sleep(500);
+  seen = await state();
+  check("quotes: the dialog opens over the settings, focus on Add",
+    seen.open && seen.behind && !seen.form && seen.listed && !seen.empty &&
+      seen.focus === "Add Quote" && seen.title === "Manage Quotes", says(seen));
+  await press(browser, "t");
+  check("quotes: keys do not reach the dashboard behind",
+    await browser.run(
+      `return !document.querySelector("#todo-popup.visible");`,
+    ));
+  await press(browser, "Enter");
+  seen = await state();
+  check("quotes: Add shows empty fields with focus on the quote",
+    seen.form && !seen.listed && seen.title === "Add Quote" &&
+      seen.focus === "Quote",
+    says(seen));
+  await typeText(browser, "Take the small step today");
+  await press(browser, "Tab");
+  await typeText(browser, "Alex");
+  await press(browser, "Enter");
+  await sleep(300);
+  let list = await saved();
+  seen = await state();
+  check("quotes: a quote typed and entered is added",
+    list.length === 1 && list[0].text === "Take the small step today" &&
+      list[0].author === "Alex", JSON.stringify(list));
+  check("quotes: back on the list, count and note updated, card follows",
+    !seen.form && seen.rows === 1 && seen.focus === "Add Quote" &&
+      seen.count === "1 of 100 saved" && !seen.note &&
+      (await card(browser)).text === '"Take the small step today"',
+    says(seen));
+
+  const kept = [];
+  for (let n = 0; n < 9; n++) {
+    await press(browser, "Tab", { shift: n > 5 });
+    kept.push((await state()).inside);
+  }
+  check("quotes: Tab and Shift+Tab stay in the dialog", kept.every(Boolean),
+    String(kept));
+
+  // Escape leaves the form, then the dialog; the settings stay.
+  await click(browser, rowAction(1, "Edit"));
+  await press(browser, "End");
+  await typeText(browser, " too");
+  await press(browser, "Escape");
+  seen = await state();
+  check("quotes: Escape in the form cancels it and keeps the dialog",
+    seen.open && !seen.form && seen.focus === "Edit quote 1" &&
+      (await saved())[0].text === "Take the small step today", says(seen));
+  await press(browser, "Escape");
+  await sleep(500);
+  seen = await state();
+  check("quotes: a second Escape closes the dialog only",
+    seen.rows === undefined && seen.settings && !seen.behind &&
+      seen.focus === "Manage Quotes" && seen.scroll === before, says(seen));
+
+  await manage(browser);
+  await click(browser, rowAction(1, "Edit"));
+  await press(browser, "End");
+  await typeText(browser, " too");
+  await click(browser, SAVE);
+  seen = await state();
+  check("quotes: Save keeps an edit and the card follows",
+    !seen.form && seen.focus === "Edit quote 1" &&
+      (await saved())[0].text === "Take the small step today too" &&
+      (await card(browser)).text === '"Take the small step today too"',
+    says(seen));
+
+  // Beside the dialog: the form stays, the list closes.
+  await click(browser, rowAction(1, "Edit"));
+  await browser.click(8, 8);
+  await sleep(450);
+  const held = await state();
+  await click(browser, `${DIALOG} form .ydd-add-tool-cancel`);
+  await browser.click(8, 8);
+  await sleep(450);
+  seen = await state();
+  check("quotes: a click beside closes the list, not the form",
+    held.open && held.form && seen.rows === undefined && seen.settings,
+    `${says(held)} ${says(seen)}`);
+
+  await manage(browser);
+  const markup = '<img src=x onerror="document.title=1">';
+  await click(browser, ADD_QUOTE);
+  await fill(browser, TEXT, markup);
+  await fill(browser, AUTHOR, "<b>bold</b>");
+  await click(browser, SAVE);
+  await click(browser, rowAction(1, "Delete"));
+  list = await saved();
+  seen = await state();
+  const safe = await card(browser);
+  check("quotes: delete works and focus stays in the dialog",
+    list.length === 1 && seen.rows === 1 && seen.focus === "Edit quote 1",
+    says(seen));
+  check("quotes: markup is shown as text",
+    safe.text === `"${markup}"` && safe.author === "- <b>bold</b>" &&
+      safe.elements === builtIn.elements, JSON.stringify(safe));
+  await click(browser, CLOSE_LIST);
+  await press(browser, "Escape");
+
+  // Where the settings were scrolled, with the list scrolled meanwhile.
+  await open(browser, base({ quoteSource: "mine", customQuotes: many(100) }),
+    { size: [1366, 650] });
+  await quoteSettings(browser);
+  const place = (await state()).scroll;
+  await manage(browser);
+  await browser.run(`${q(`${DIALOG} .ydd-list`)}.scrollTop = 900;`);
+  await click(browser, rowAction(20, "Edit"));
+  await press(browser, "Escape");
+  const listPlace = await browser.run(
+    `return ${q(`${DIALOG} .ydd-list`)}.scrollTop;`,
+  );
+  await press(browser, "Escape");
+  await sleep(500);
+  seen = await state();
+  check("quotes: the list and the settings keep their places",
+    place > 0 && seen.scroll === place && listPlace > 0,
+    `settings ${place} then ${seen.scroll}, list ${listPlace}`);
+
+  // Smaller and zoomed windows (1366x768 at 150% and 200% are the middle two).
+  for (const size of [[1920, 1080], [911, 512], [683, 384], [500, 844]]) {
+    await open(browser, base({ quoteSource: "mine", customQuotes: many(100) }),
+      { size });
+    await quoteSettings(browser);
+    await manage(browser);
+    const listed = await geometry(browser);
+    if (flags.shots) await shot(browser, `modal-list-${size.join("x")}`);
+    check(`quotes: the list fits and scrolls at ${size.join("x")}`,
+      listed.fits && !listed.sideways && listed.listScrolls &&
+        listed.listHeight >= 70 && listed.reachable, JSON.stringify(listed));
+    await click(browser, rowAction(2, "Edit"));
+    const form = await geometry(browser);
+    if (flags.shots) await shot(browser, `modal-edit-${size.join("x")}`);
+    check(`quotes: the form fits and Save is reachable at ${size.join("x")}`,
+      form.fits && !form.sideways && form.reachable, JSON.stringify(form));
+  }
+
+  // The card with long and unbroken quotes.
+  const words = (
+    "The work you keep putting off is often smaller than the worry about it. " +
+    "Open the file, write one honest line, and let that line ask for the next."
+  ).padEnd(150, " and on").slice(0, 150).trim();
+  const cases = {
+    "150-words": [words, "A Person With A Rather Long Name Who Signs Everything"],
+    "150-unbroken": ["W".repeat(150), "M".repeat(60)],
+    "no-author": ["Quiet mornings make good work", ""],
+    "stored-600": ["overlimit ".repeat(30) + "x".repeat(300), "y".repeat(90)],
+  };
+  for (const size of [[1920, 1080], [1366, 650], [1093, 700], [500, 844]]) {
+    for (const [name, [text, author]] of Object.entries(cases)) {
+      await open(browser, base({
+        showDate: true,
+        quoteSource: "mine",
+        customQuotes: [{ id: "q1", text, author }],
+      }), { size });
+      await browser.run(
+        `${q("#quote-widget")}.scrollIntoView({ block: "nearest" });`,
+      );
+      await sleep(200);
+      const shown = await card(browser);
+      check(`quotes: ${name} stays inside the card at ${size.join("x")}`,
+        shown.shown && shown.inside && shown.sideways <= 0 &&
+          shown.text === `"${text.trim()}"` &&
+          shown.author === (author ? `- ${author}` : ""),
+        JSON.stringify(shown));
+      if (flags.shots && size[0] === 1920) await shot(browser, `card-${name}`);
+    }
+  }
+
+  // Long and damaged entries in the list.
+  const stored600 = cases["stored-600"];
+  await open(browser, base({
+    quoteSource: "mine",
+    customQuotes: [
+      { author: "No text" },
+      "a string",
+      { id: "a", text: stored600[0], author: stored600[1] },
+      { id: "b", text: "W".repeat(150), author: "M".repeat(60) },
+    ],
+  }));
+  await quoteSettings(browser);
+  const untouched = await rawList();
+  await manage(browser);
+  const long = await geometry(browser);
+  seen = await state();
+  check("quotes: long rows stay inside, damaged entries left, nothing written",
+    seen.rows === 2 && !long.sideways && long.fits &&
+      untouched === await rawList(), JSON.stringify(long));
+  await click(browser, rowAction(1, "Edit"));
+  await click(browser, SAVE);
+  check("quotes: an over-limit quote saved unchanged stays as stored",
+    !(await state()).form && untouched === await rawList());
+
+  // The limit.
+  await open(browser, base({ quoteSource: "both", customQuotes: many(99) }),
+    { size: [1366, 768] });
+  await quoteSettings(browser);
+  await manage(browser);
+  await click(browser, ADD_QUOTE);
+  await fill(browser, TEXT, "Number one hundred");
+  await click(browser, SAVE);
+  seen = await state();
+  check("quotes: the 100th is added and in view, focus stays",
+    (await saved()).length === 100 && seen.focus === "Close" &&
+      await browser.run(
+        `const list = ${q(`${DIALOG} .ydd-list`)};
+         const last = list.lastElementChild.getBoundingClientRect();
+         const box = list.getBoundingClientRect();
+         return last.bottom <= box.bottom + 1 && last.top >= box.top - 1;`,
+      ), says(seen));
+  const hundred = await rawList();
+  check("quotes: at 100 Add is off, with a note saying why",
+    await browser.run(
+      `const note = [...document.querySelectorAll(".ydd-list-note")]
+         .find((el) => el.textContent.includes("up to 100 quotes"));
+       return ${q(ADD_QUOTE)}.disabled && note.getClientRects().length > 0;`,
+    ));
+  await click(browser, ADD_QUOTE);
+  check("quotes: the 101st cannot be added",
+    !(await state()).form && hundred === await rawList());
+  if (flags.shots) await shot(browser, "modal-limit");
+
+  // Full storage: the notice comes above the dialog and takes Escape first.
+  await open(browser, base({ quoteSource: "mine", customQuotes: many(3) }));
+  await quoteSettings(browser);
+  await manage(browser);
+  await click(browser, ADD_QUOTE);
+  await browser.run(FILL(0));
+  const full = await rawList();
+  await fill(browser, TEXT, "No room for this one");
+  await click(browser, SAVE);
+  await sleep(400);
+  const warned = await message(browser);
+  await press(browser, "Escape");
+  await sleep(500);
+  seen = await state();
+  check("quotes: with storage full an add is refused and said so",
+    warned.includes("could not be saved") && full === await rawList(), warned);
+  check("quotes: Escape closes the notice and keeps the form",
+    seen.open && seen.form && (await message(browser)) === "", says(seen));
+  await browser.run(`window.localStorage.clear();`);
+
+  if (!flags.shots) return;
+  // For looking at.
+  const filled = base({
+    quoteSource: "mine",
+    customQuotes: [
+      { id: "a", text: "Take the small step today", author: "Alex" },
+      { id: "b", text: words, author: "" },
+      { id: "c", text: "Quiet mornings make good work", author: "Sam" },
+      { id: "d", text: "Finish the draft, then judge it", author: "Priya" },
+    ],
+  });
+  for (const size of [[1920, 1080], [1366, 768], [500, 844]]) {
+    await open(browser, filled, { size });
+    await quoteSettings(browser, "end");
+    await shot(browser, `general-${size.join("x")}`);
+  }
+  await open(browser, base({ quoteSource: "mine" }), { size: [1920, 1080] });
+  await quoteSettings(browser, "end");
+  await shot(browser, "general-empty");
+  await manage(browser);
+  await shot(browser, "modal-empty");
+
+  const variants = [["dark", {}]];
+  for (const name of ["default-light", "glacier"]) {
+    variants.push([name, themes.find((each) => each.name === name).entries]);
+  }
+  for (const [name, entries] of variants) {
+    const values = Object.entries(filled).map(([key, value]) => [
+      key,
+      key.startsWith("welcomeShown") ? value : JSON.stringify(value),
+    ]);
+    await open(browser, { ...Object.fromEntries(values), ...entries }, {
+      raw: true,
+      size: [1920, 1080],
+    });
+    await quoteSettings(browser, "end");
+    if (name !== "dark") await shot(browser, `general-${name}`);
+    await manage(browser);
+    await shot(browser, `modal-list-${name}`);
+    await click(browser, ADD_QUOTE);
+    await shot(browser, `modal-add-${name}`);
+    await press(browser, "Escape");
+    await click(browser, rowAction(2, "Edit"));
+    await fill(browser, TEXT, `${words} and then one more sentence`);
+    await browser.run(`${q(TEXT)}.removeAttribute("maxlength");`);
+    await fill(browser, TEXT, `${words} and then one more sentence`);
+    await click(browser, SAVE);
+    await shot(browser, `modal-edit-${name}`);
+  }
+}
+
 const themes = await themeStorages();
 const GROUPS = {
   todo,
   pinned,
   clock,
   shortcuts,
+  quotes: (browser) => quotes(browser, themes),
   popup,
   tabs,
   prepaint: (browser) => prepaint(browser, themes),

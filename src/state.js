@@ -31,7 +31,9 @@ import {
   normalizeStoredBackgroundUrl,
   normalizeStoredImageDataUrl,
   normalizeStoredThemeColor,
+  QUOTE_SOURCES,
   sanitizeCustomApps,
+  sanitizeCustomQuotes,
   sanitizeCustomSearchEngines,
   sanitizeCustomTools,
   sanitizeGoogleAppOverrides,
@@ -312,6 +314,16 @@ class StateManager {
     if (key === "todos") {
       if (!Array.isArray(value)) throw new TypeError("Invalid tasks");
       return assignItemIds(value, "t", (task) => String(task.text || ""));
+    }
+    if (key === "customQuotes") {
+      return assignItemIds(
+        sanitizeCustomQuotes(value),
+        "q",
+        (quote) => `${quote.text}\n${quote.author}`,
+      );
+    }
+    if (key === "quoteSource" && !QUOTE_SOURCES.includes(value)) {
+      throw new TypeError("Invalid quote source");
     }
     if (key === "customAiTools") return sanitizeCustomTools(value, "ai");
     if (key === "customApps") return sanitizeCustomApps(value);

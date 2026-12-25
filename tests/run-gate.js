@@ -6,6 +6,7 @@
 //   node tests/run-gate.js [edge] [brave] [firefox]
 //   options: --times (how long each run took)  --headed  --ops=500  --runs=5  --only="two tabs,discarded tab"
 //            --features  instead of the gate, check live sync in two tabs
+//            --check=<text>  only the --features checks whose name has the text
 //
 // Set EDGE_PATH, BRAVE_PATH or FIREFOX_PATH if a browser is installed elsewhere.
 // Chrome is not covered.
@@ -786,7 +787,7 @@ for (const name of wanted.length ? wanted : Object.keys(BROWSERS)) {
       browser = await config.start(config.path, work, config.settleSeconds);
       if (features) {
         console.log(`  ${browser.version}`);
-        for (const { name, ok, detail } of await checkTabs(browser)) {
+        for (const { name, ok, detail } of await checkTabs(browser, flags.check)) {
           if (!ok) failed = true;
           console.log(
             `  ${ok ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`,

@@ -6,6 +6,8 @@ export const CONFIG = {
     hideSeconds: false,
     tempUnit: "metric",
     widgetControl: "all",
+    quoteSource: "builtin",
+    customQuotes: [],
     showTodo: true,
     showApps: true,
     shortcutsPosition: "bottom",

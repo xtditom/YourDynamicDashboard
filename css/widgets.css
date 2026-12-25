@@ -196,12 +196,16 @@ html[data-font-family="lexend"] #current-temp {
   margin-bottom: 0.5rem;
   color: var(--text-primary);
   line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   transition: opacity 0.5s ease-in-out;
 }
 #quote-author {
   font-size: 0.9rem;
   color: var(--text-secondary);
   font-weight: 400;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   transition: opacity 0.5s ease-in-out;
 }
 .quote-fading {

@@ -4,7 +4,7 @@
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function checkTabs(browser) {
+export async function checkTabs(browser, only = "") {
   const first = await browser.open("tab");
   const second = await browser.open("tab");
 
@@ -28,6 +28,7 @@ export async function checkTabs(browser) {
   const results = [];
   // A task returns true, or false or a string saying what was wrong.
   const check = async (name, task) => {
+    if (!name.includes(only)) return;
     try {
       const outcome = await task();
       results.push({
@@ -215,6 +216,68 @@ export async function checkTabs(browser) {
   });
   await closeSettings(first);
   await closeSettings(second);
+
+  await check("custom quotes follow from one tab to the other", async () => {
+    const dialog = `document.querySelector(".ydd-list-modal")`;
+    const press = (tab, selector) =>
+      run(tab, `${dialog}.querySelector(${JSON.stringify(selector)}).click();`);
+    const add = async (tab, text) => {
+      await press(tab, ".ydd-list-view .ydd-add-tool-actions :last-child");
+      await run(
+        tab,
+        `${dialog}.querySelector("textarea").value = ${JSON.stringify(text)};`,
+      );
+      await press(tab, '[type="submit"]');
+    };
+    const listed = (tab, ...texts) =>
+      until(
+        tab,
+        `return [...document.querySelectorAll(".ydd-list-primary")]
+           .map((row) => row.textContent).join("|") ===
+           ${JSON.stringify(texts.join("|"))};`,
+      );
+    const cardIs = (tab, text) =>
+      until(
+        tab,
+        `return byId("quote-text").textContent === ${JSON.stringify(text)};`,
+      );
+    const counted = (tab, text) =>
+      until(
+        tab,
+        `return document.querySelector(".fs-manage-button")
+           .closest(".setting-row").querySelector("small").textContent ===
+           ${JSON.stringify(text)};`,
+      );
+    const source = (tab) => run(tab, `return byId("fs-quote-source").value;`);
+    for (const tab of [first, second]) {
+      await openSettings(tab);
+      await run(tab, `byId("open-full-settings-btn")?.click();`);
+    }
+    await run(
+      first,
+      `byId("fs-quote-source").value = "mine";
+       byId("fs-quote-source").dispatchEvent(new Event("change"));`,
+    );
+    for (const tab of [first, second]) {
+      await run(tab, `document.querySelector(".fs-manage-button").click();`);
+    }
+    await add(first, "One from A");
+    const followed = await listed(second, "One from A") &&
+      await cardIs(second, '"One from A"') && await source(second) === "mine";
+    await add(second, "One from B");
+    const both = await listed(first, "One from A", "One from B") &&
+      await counted(first, "2 of 100 saved");
+    await press(second, '[aria-label="Delete quote 1"]');
+    const deleted = await listed(first, "One from B") &&
+      await cardIs(first, '"One from B"') &&
+      await counted(first, "1 of 100 saved");
+    for (const tab of [first, second]) {
+      await press(tab, ".ydd-list-view .ydd-add-tool-cancel");
+      await closeSettings(tab);
+    }
+    return followed && both && deleted ||
+      `followed ${followed}, both ${both}, deleted ${deleted}`;
+  });
 
   await check("searches from both tabs stay in history", async () => {
     await run(first, `page.YD_Search.saveSearch("alpha", "google");`);

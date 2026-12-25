@@ -19,6 +19,7 @@ const UNPROTECTED_KEYS = new Set([
 const KEY_LABELS = Object.freeze({
   customAiTools: "custom AI tools",
   customApps: "custom apps",
+  customQuotes: "custom quotes",
   customSearchEngines: "custom search engines",
   customSocialLinks: "custom social links",
   googleAppOverrides: "Google app edits",

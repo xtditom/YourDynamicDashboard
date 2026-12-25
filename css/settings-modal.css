@@ -251,6 +251,11 @@
   gap: 0.5rem;
 }
 
+/* A button in a setting row that opens another dialog */
+.setting-row .fs-manage-button {
+  flex: 0 0 auto;
+}
+
 /* Key editor & link direction in full modal */
 .fs-key-grid {
   display: flex;

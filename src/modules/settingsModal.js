@@ -42,6 +42,8 @@ import {
   loadShortcutIcon,
   UNSUPPORTED_LINK_NOTE,
 } from "./shortcuts.js";
+import { openListModal } from "./listModal.js";
+import { QUOTE_LIST } from "./quotes.js";
 import {
   getBindableKey,
   isNavigableUrl,
@@ -259,6 +261,28 @@ function createResetIcon() {
         d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
       }),
       createSvgNode("path", { d: "M3 3v5h5" }),
+    ],
+  );
+}
+
+function createEditIcon() {
+  return createSvgIcon(
+    {
+      width: "16",
+      height: "16",
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    },
+    [
+      createSvgNode("path", {
+        d: "M4 20h4L19.5 8.5a2.121 2.121 0 0 0-3-3L4 17v3Z",
+      }),
+      createSvgNode("path", { d: "m14.5 5.5 4 4" }),
     ],
   );
 }
@@ -489,6 +513,7 @@ export class FullSettingsModal {
 
     this.els = {};
     this._activeKeyCleanup = null;
+    this._childDialog = null;
     this._locationRequestId = 0;
     this._locationController = null;
     this._generateThemeCooldown = false;
@@ -940,7 +965,69 @@ export class FullSettingsModal {
       proxyRow,
     ]));
 
+    pane.appendChild(this._buildQuotesSection());
+
     return pane;
+  }
+
+  // Quote settings
+  _buildQuotesSection() {
+    const sourceSelect = this._dropdown("fs-quote-source", [
+      ["builtin", "Built-in"],
+      ["mine", "Mine"],
+      ["both", "Both"],
+    ]);
+    this.els.fsQuoteSource = sourceSelect;
+    const manageButton = this._el("button", {
+      type: "button",
+      className: "settings-button fs-manage-button",
+      "aria-haspopup": "dialog",
+      textContent: "Manage Quotes",
+    });
+    this.els.fsManageQuotes = manageButton;
+    const countRow = this._row("My Quotes", " ", manageButton);
+    this.els.fsQuoteCount = countRow.querySelector("small");
+    const fallbackNote = this._el("div", {
+      className: "settings-note",
+      role: "status",
+      textContent: "You have no quotes yet, so the built-in ones are shown.",
+    });
+    this.els.fsQuoteFallback = fallbackNote;
+    return this._section("Quotes", [
+      this._row(
+        "Quote Source",
+        "Choose which quotes the card shows.",
+        sourceSelect,
+      ),
+      countRow,
+      fallbackNote,
+    ]);
+  }
+
+  _syncQuoteSettings() {
+    const source = state.get("quoteSource");
+    const count = state.get("customQuotes").length;
+    this.els.fsQuoteSource.value = source;
+    this.els.fsQuoteCount.textContent = `${count} of ${QUOTE_LIST.max} saved`;
+    this.els.fsQuoteFallback.hidden = source !== "mine" || count > 0;
+  }
+
+  // A dialog over the full settings. These stay as they are behind it, so
+  // closing it returns to the same place in them.
+  _openQuoteManager() {
+    if (this._childDialog) return;
+    this.overlay.inert = true;
+    this._childDialog = openListModal({
+      ...QUOTE_LIST,
+      editIcon: createEditIcon,
+      deleteIcon: createDeleteIcon,
+      onClose: () => {
+        this._childDialog = null;
+        if (!this.isOpen) return;
+        this.overlay.inert = false;
+        this.els.fsManageQuotes.focus({ preventScroll: true });
+      },
+    });
   }
 
   // Appearance settings
@@ -1535,6 +1622,14 @@ export class FullSettingsModal {
       "change",
       (e) => state.set("widgetControl", e.target.value),
     );
+    this.els.fsManageQuotes.addEventListener(
+      "click",
+      () => this._openQuoteManager(),
+    );
+    this.els.fsQuoteSource.addEventListener("change", (event) => {
+      state.set("quoteSource", event.target.value);
+      this._syncQuoteSettings();
+    });
     this.els.fsSearchSuggestionMode.addEventListener(
       "change",
       async (event) => {
@@ -2004,6 +2099,9 @@ export class FullSettingsModal {
       if (key === "keyMap") {
         this._renderKeyEditor();
       }
+      if (key === "quoteSource" || key === "customQuotes") {
+        this._syncQuoteSettings();
+      }
       if (
         key === "settingsShortcutUseCount" ||
         key === "miniSettingsShortcutUseCount"
@@ -2074,6 +2172,7 @@ export class FullSettingsModal {
         () => this._renderShortcutEditor(),
       );
     }
+    if (key === "customQuotes") this._childDialog?.refresh();
     if (key === "linkTargets") this._renderLinkDirectionEditor();
     if (key === "bgBlurIntensity" && this.els.fsBlurSelect) {
       this.els.fsBlurSelect.value = value || "0";
@@ -2199,6 +2298,7 @@ export class FullSettingsModal {
     this._renderThemes();
     this._renderSavedThemes();
     this._renderShortcutEditor();
+    this._syncQuoteSettings();
     this._renderKeyEditor();
     this._renderLinkDirectionEditor();
     this._populateNewsSettings();
@@ -2252,6 +2352,7 @@ export class FullSettingsModal {
 
   close() {
     if (!this.isOpen) return;
+    this._childDialog?.close();
     this._saveSearchSuggestionProxy();
     const validationId = ++this._searchSuggestionValidationId;
     const shouldValidateRelay =
@@ -2756,7 +2857,8 @@ export class FullSettingsModal {
   }
 
   _handleDialogKeyDown(event) {
-    if (!this.isOpen) return;
+    // A dialog opened from here handles its own keys.
+    if (!this.isOpen || this._childDialog) return;
     if (event.key === "Escape" || event.key === "Esc") {
       if (event.target?.closest?.(".ydd-custom-modal-overlay")) return;
       event.preventDefault();

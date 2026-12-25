@@ -17,6 +17,10 @@ export const MAX_CUSTOM_APP_NAME_LENGTH = 35;
 export const MAX_CUSTOM_APP_URL_LENGTH = 2048;
 // What getIconUrl() returns when an address has no favicon.
 export const FALLBACK_ICON_PATH = "assets/icons/icon32.png";
+export const MAX_CUSTOM_QUOTES = 100;
+export const MAX_QUOTE_LENGTH = 150;
+export const MAX_QUOTE_AUTHOR_LENGTH = 60;
+export const QUOTE_SOURCES = Object.freeze(["builtin", "mine", "both"]);
 
 // Theme value validation
 export const THEME_COLOR_KEYS = Object.freeze([
@@ -505,6 +509,25 @@ export function sanitizeShortcuts(value) {
       shortcut.customIcon = item.customIcon;
     }
     sanitized.push(shortcut);
+  }
+  return sanitized;
+}
+
+// Every quote with a text stays, however many there are and however long: the
+// limits apply only to adding and changing. An entry without one is left out,
+// and state keeps a copy of the original before anything is written over it.
+export function sanitizeCustomQuotes(value) {
+  if (!Array.isArray(value)) throw new TypeError("Invalid quotes.");
+  const sanitized = [];
+  for (const item of value) {
+    const text = typeof item?.text === "string" ? item.text.trim() : "";
+    if (!text) continue;
+    const author = typeof item.author === "string" ? item.author.trim() : "";
+    const quote = { text, author };
+    if (typeof item.id === "string" && /^[\w-]{1,64}$/.test(item.id)) {
+      quote.id = item.id;
+    }
+    sanitized.push(quote);
   }
   return sanitized;
 }

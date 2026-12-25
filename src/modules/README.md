@@ -4,4 +4,6 @@ This folder contains the feature-level ES modules used by the dashboard. Each mo
 
 Modules are initialized by `src/main.js` and share application data through `src/state.js`. Keep DOM event handling near the feature it controls, reuse shared utilities, and avoid writing directly to persisted storage outside the state and storage helpers.
 
+`listModal.js` is the dialog that manages a stored list of the user's own items; the full settings open it for custom quotes.
+
 `shortcutLayout.js` sizes the shortcut bar and reports the room it takes; `css/layout.css` keeps the dashboard out of it.
