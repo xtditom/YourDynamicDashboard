@@ -12,8 +12,10 @@
 //            --zoom=1.25         with the browser's own zoom set to this
 //
 // Each case is measured with a plain dashboard and with a crowded one: a long
-// city name in Roboto Mono, three-digit temperatures, an old forecast and three
-// pinned tasks. Forecast requests are blocked; fonts and favicons are loaded.
+// city name in Roboto Mono, three-digit temperatures, an old forecast, five
+// pinned tasks, four world clocks with long names, a 150-character quote of the
+// user's own and hidden seconds, on a 12 hour, 24 hour or analog clock in turn.
+// Forecast requests are blocked; fonts and favicons are loaded.
 // Then come the other display settings, the labels of a scrolling bar, resizing
 // an open page, the search list, scrolling with the wheel, clicking the icons
 // of a scrolling bar up to their edges, the panels behind the corner buttons and
@@ -64,6 +66,34 @@ const SITES = [
   "github.com", "wikipedia.org", "spotify.com", "netflix.com", "pinterest.com",
 ];
 
+// Five tasks of the 50 characters a task may have.
+const PINNED = [
+  "Renew the passport before the trip in March, soon",
+  "Buy milk, bread, eggs, rice, lentils and some tea",
+  "Supercalifragilisticexpialidocious-and-then-more-x",
+  "Call the bank about the card that expires in April",
+  "Send the signed tenancy agreement back to the agent",
+].map((text) => text.slice(0, 50));
+
+// Two of them are 25 hours apart, so a day label always shows.
+const CLOCKS = [
+  ["Kiritimati Island of the Line Islands Ab", "Pacific/Kiritimati"],
+  ["Pago Pago in American Samoa, South Pacif", "Pacific/Pago_Pago"],
+  ["Kathmandu Metropolitan City of Nepal Abc", "Asia/Kathmandu"],
+  ["Llanfairpwllgwyngyllgogerychwyrndrobwlll", "Europe/London"],
+].map(([label, timeZone], index) => ({ id: `c${index}`, label, timeZone }));
+
+const QUOTE = ("Pneumonoultramicroscopicsilicovolcanoconiosis is a long word, " +
+  "and a quote of the full length should still stay inside its card " +
+  "however narrow it gets, always.").padEnd(150, "!").slice(0, 150);
+
+// Which clock a crowded case shows.
+const CLOCK_KINDS = [
+  { clockType: "digital", clockFormat: "12" },
+  { clockType: "digital", clockFormat: "24" },
+  { clockType: "analog", clockFormat: "12" },
+];
+
 function storage({ count, position, crowded, extra = {} }) {
   const place = {
     city: crowded ? "Llanfairpwllgwyngyllgogerychwyrndrobwll" : "Dhaka",
@@ -106,16 +136,21 @@ function storage({ count, position, crowded, extra = {} }) {
       fontFamily: "roboto-mono",
       tempUnit: "imperial",
       tempDisplayMode: true,
-      todos: [
-        "Renew the passport before the trip in March",
-        "Buy milk",
-        "Supercalifragilisticexpialidocious-and-then-some-more",
-      ].map((text, index) => ({
+      todos: PINNED.map((text, index) => ({
         id: `t${index}`,
         text,
         completed: false,
         pinned: true,
       })),
+      worldClocks: CLOCKS,
+      quoteSource: "mine",
+      customQuotes: [
+        { id: "q0", text: QUOTE, author: "A".repeat(60) },
+      ],
+      hideSeconds: true,
+      ...CLOCK_KINDS[
+        (POSITIONS.indexOf(position) + COUNTS.indexOf(count) + 6) % 3
+      ],
     }),
   };
   if (extra.newsEnabled) Object.assign(entries, newsEntries());
@@ -181,7 +216,8 @@ const MEASURE = `
     "#clock-hours, #clock-seconds, #clock-ampm, #clock-date-row, " +
     "#analog-clock-container, " +
     "#greeting-text, #welcome-text, #pinned-tasks-widget, #weather-widget, " +
-    "#search-form, #quote-widget, .news-feed-header span, .news-card",
+    "#search-form, #quote-widget, #world-clocks, .news-feed-header span, " +
+    ".news-card",
   )].filter(shown);
   const news = document.getElementById("news-feed-container");
   const corners = [...document.querySelectorAll(".corner-button")]
@@ -373,6 +409,54 @@ const MEASURE = `
   const quote = document.getElementById("quote-widget");
   if (shown(quote) && quote.scrollHeight - quote.clientHeight > 1) {
     add("unreachable", "quote cut off");
+  }
+
+  // What Stage 2 stored is what shows, and it stays in its place.
+  const kept = (key) => JSON.parse(window.localStorage.getItem(key));
+  const within = (part, box, what) => {
+    const r = rect(part), b = rect(box);
+    if (r.left < b.left - 1 || r.right > b.right + 1) add("stage2", what);
+  };
+  const clocks = [...document.querySelectorAll(".world-clock")];
+  const wantedClocks = kept("worldClocks")?.length || 0;
+  if (clocks.length !== wantedClocks) add("stage2", clocks.length + " clocks");
+  clocks.forEach((clock, i) => {
+    within(clock, document.getElementById("world-clocks"), "a clock leaves");
+    within(clock.querySelector(".world-clock-time"), clock, "a time leaves");
+    if (clocks.slice(i + 1).some((other) => hits(rect(clock), rect(other)))) {
+      add("stage2", "clocks overlap");
+    }
+  });
+  if (wantedClocks && !document.querySelector(".world-clock-day")) {
+    add("stage2", "no day label");
+  }
+  if (kept("hideSeconds")) {
+    const seconds = document.getElementById(
+      kept("clockType") === "analog" ? "second-dot" : "clock-seconds");
+    if (getComputedStyle(seconds).visibility !== "hidden") {
+      add("stage2", "seconds show");
+    }
+  }
+  const pins = [...document.querySelectorAll(".pinned-task-item")];
+  const wantedPins = (kept("todos") || []).filter((t) => t.pinned).length;
+  const pinnedCard = document.getElementById("pinned-tasks-widget");
+  if (shown(pinnedCard)) {
+    if (pins.length !== wantedPins) add("stage2", pins.length + " pins");
+    pins.forEach((pin) => within(pin, pinnedCard, "a pin leaves"));
+  }
+  const quoteText = document.getElementById("quote-text");
+  if (kept("quoteSource") === "mine" && shown(quote)) {
+    if (!quoteText.textContent.includes(kept("customQuotes")[0].text)) {
+      add("stage2", "another quote");
+    }
+    const range = document.createRange();
+    range.selectNodeContents(quoteText);
+    for (const r of range.getClientRects()) {
+      if (r.left < rect(quote).left - 1 || r.right > rect(quote).right + 1) {
+        add("stage2", "quote text leaves");
+        break;
+      }
+    }
   }
 
   // For comparing the normal appearance between builds.
@@ -577,7 +661,7 @@ async function panelChecks(browser, results) {
     id: `t${index}`,
     text: `Task number ${index + 1} with enough words to wrap`,
     completed: false,
-    pinned: index < 3,
+    pinned: index < 5,
   }));
   for (const size of PANEL_SIZES) {
     for (const [name, clicks, selector] of PANELS) {

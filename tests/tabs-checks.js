@@ -326,6 +326,154 @@ export async function checkTabs(browser, only = "") {
       `added ${added}, edited ${edited}, deleted ${deleted}, emptied ${emptied}`;
   });
 
+  await check("hidden seconds and five pins follow", async () => {
+    const hidden = (tab, on) =>
+      until(
+        tab,
+        `return document.querySelector(".master-clock-container").classList
+           .contains("seconds-hidden") === ${on};`,
+      );
+    const toggle = (tab) =>
+      run(tab, `byId("fs-hide-seconds-toggle").click();`);
+    for (const tab of [first, second]) {
+      await openSettings(tab);
+      await run(tab, `byId("open-full-settings-btn")?.click();`);
+    }
+    await toggle(first);
+    const followed = await hidden(second, true) && await until(
+      second,
+      `return byId("fs-hide-seconds-toggle").checked;`,
+    );
+    await toggle(second);
+    const back = await hidden(first, false);
+    for (const tab of [first, second]) await closeSettings(tab);
+
+    const pin = (tab, text) =>
+      run(
+        tab,
+        `byId("todo-list").querySelector(
+           '[aria-label="Pin to Dashboard: ${text}"]').click();`,
+      );
+    const pinned = (tab, count) =>
+      until(
+        tab,
+        // An emptied card is hidden and keeps its last rows.
+        `return (byId("pinned-tasks-widget").classList.contains("hidden")
+           ? 0
+           : document.querySelectorAll(".pinned-task-item").length) ===
+           ${count};`,
+      );
+    // The default tasks of a new profile come pinned and would take places.
+    await run(
+      first,
+      `let button;
+       while ((button = byId("todo-list").querySelector(".delete-btn"))) {
+         button.click();
+         await new Promise((done) => setTimeout(done, 50));
+       }`,
+    );
+    await until(second, `return !byId("todo-list")
+      .querySelector(".todo-item");`);
+    const names = [1, 2, 3, 4, 5, 6].map((n) => `Pin ${n}`);
+    for (const name of names) await addTask(first, name);
+    await until(second, `return ${rows}.length && byId("todo-list")
+      .textContent.includes("Pin 6");`);
+    // Turn about: three from one tab, two from the other.
+    for (const [index, name] of names.slice(0, 5).entries()) {
+      const tab = index % 2 ? second : first;
+      await pin(tab, name);
+      await pinned(index % 2 ? first : second, index + 1);
+    }
+    const five = await pinned(first, 5) && await pinned(second, 5);
+    await pin(second, "Pin 6");
+    await sleep(600);
+    const refused = await run(
+      first,
+      `return json("todos").filter((t) => t.pinned && !t.completed).length
+         === 5;`,
+    ) && await pinned(first, 5) && await pinned(second, 5);
+    await run(
+      second,
+      `document.querySelectorAll(".ydd-custom-modal-overlay button")
+         .forEach((button) => button.click());`,
+    );
+    for (const name of names) await removeTask(first, name);
+    const gone = await pinned(second, 0);
+    return followed && back && five && refused && gone ||
+      `followed ${followed}, back ${back}, five ${five}, ` +
+        `sixth refused ${refused}, removed ${gone}`;
+  });
+
+  await check("sixty shortcuts with uploaded icons follow", async () => {
+    // Noise at 128px: about the largest icons an upload stores.
+    await run(
+      first,
+      `const icons = Array.from({ length: 59 }, (_, n) => {
+         const canvas = document.createElement("canvas");
+         canvas.width = canvas.height = 128;
+         const paint = canvas.getContext("2d");
+         const image = paint.createImageData(128, 128);
+         for (let i = 0; i < image.data.length; i++) {
+           image.data[i] = i % 4 === 3
+             ? 255
+             : Math.imul(i + n * 7919, 2654435761) >>> 24;
+         }
+         paint.putImageData(image, 0, 0);
+         return canvas.toDataURL("image/webp", 0.9);
+       });
+       localStorage.setItem("userShortcuts", JSON.stringify(icons.map(
+         (customIcon, i) => ({ id: "s" + i, name: "Icon " + i,
+           url: "https://s" + i + ".internal/", customIcon }))));`,
+    );
+    const shows = (tab, count) =>
+      until(
+        tab,
+        `return document.querySelectorAll(".shortcut-item").length ===
+           ${count};`,
+      );
+    const icons = `JSON.stringify((json("userShortcuts") || []).slice(0, 59)
+      .map((item) => item.customIcon))`;
+    // The reload makes the first tab load what it wrote past its own back.
+    const followed = await shows(second, 59);
+    const before = await run(second, `return ${icons};`);
+    await run(
+      second,
+      `await page.__settingsManagerInstance.addShortcut(
+         "The sixtieth", "https://sixty.internal/");`,
+    );
+    const added = await shows(first, 60);
+    await run(
+      first,
+      `void page.__settingsManagerInstance.addShortcut(
+         "Too many", "https://more.internal/");`,
+    );
+    await sleep(600);
+    await run(
+      first,
+      `document.querySelectorAll(".ydd-custom-modal-overlay button")
+         .forEach((button) => button.click());`,
+    );
+    const refused = await shows(second, 60);
+    await openSettings(second);
+    await run(second, `byId("open-full-settings-btn")?.click();`);
+    await run(
+      second,
+      `byId("fs-shortcuts-editor-list")
+         .querySelector('[aria-label="Delete The sixtieth shortcut"]')
+         .click();
+       await new Promise((done) => setTimeout(done, 300));
+       [...document.querySelectorAll(".ydd-custom-modal-overlay button")]
+         .find((button) => button.textContent === "Yes")?.click();`,
+    );
+    const deleted = await shows(first, 59);
+    await closeSettings(second);
+    const whole = await run(first, `return ${icons};`) === before &&
+      before.length > 500000;
+    return followed && added && refused && deleted && whole ||
+      `followed ${followed}, added ${added}, refused ${refused}, ` +
+        `deleted ${deleted}, icons whole ${whole} (${before.length})`;
+  });
+
   await check("searches from both tabs stay in history", async () => {
     await run(first, `page.YD_Search.saveSearch("alpha", "google");`);
     await run(second, `page.YD_Search.saveSearch("beta", "google");`);
@@ -360,6 +508,12 @@ export async function checkTabs(browser, only = "") {
       localStorage: {
         todos: JSON.stringify([{ id: 1, text: "From backup" }]),
         welcomeText: JSON.stringify("Restored welcome"),
+        hideSeconds: "true",
+        quoteSource: JSON.stringify("mine"),
+        customQuotes: JSON.stringify([{ id: "q1", text: "Restored quote" }]),
+        worldClocks: JSON.stringify([
+          { id: "c1", label: "Restored city", timeZone: "Asia/Tokyo" },
+        ]),
       },
       backgroundImage: null,
     };
@@ -393,6 +547,11 @@ export async function checkTabs(browser, only = "") {
          stored: (json("todos") || []).map((task) => task.text),
          shown: ${rows},
          welcome: byId("welcome-text").textContent,
+         hidden: document.querySelector(".master-clock-container").classList
+           .contains("seconds-hidden"),
+         quote: byId("quote-text").textContent,
+         clocks: [...document.querySelectorAll(".world-clock-city")]
+           .map((city) => city.textContent),
        });`,
     );
     const expected = JSON.stringify({
@@ -400,6 +559,9 @@ export async function checkTabs(browser, only = "") {
       stored: ["From backup"],
       shown: ["From backup"],
       welcome: "Restored welcome",
+      hidden: true,
+      quote: '"Restored quote"',
+      clocks: ["Restored city"],
     });
     return reloaded && seen === expected || `reloaded ${reloaded}, ${seen}`;
   });
@@ -429,6 +591,13 @@ export async function checkTabs(browser, only = "") {
       second,
       `const tasks = JSON.stringify(json("todos") || []);
        return !/From|Twin/.test(tasks) &&
+         !document.querySelector(".master-clock-container").classList
+           .contains("seconds-hidden") &&
+         byId("world-clocks").hidden &&
+         byId("quote-text").textContent !== '"Restored quote"' &&
+         !(json("customQuotes") || []).length &&
+         !(json("worldClocks") || []).length &&
+         json("hideSeconds") !== true && json("quoteSource") !== "mine" &&
          !(json("searchHistory") || []).length &&
          json("welcomeText") !== "Hello from A";`,
     );
