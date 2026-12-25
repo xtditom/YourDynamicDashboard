@@ -28,6 +28,7 @@ const KEY_LABELS = Object.freeze({
   todos: "tasks",
   userSavedThemes: "saved themes",
   userShortcuts: "shortcuts",
+  worldClocks: "world clocks",
 });
 
 export function isRecoverable(key) {

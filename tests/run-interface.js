@@ -1,6 +1,7 @@
 // Behaviour that needs a real browser: To-Do by mouse and keyboard, the pinned
 // card, hiding the clock's seconds, the shortcut limit, editor and icon
-// uploads, custom quotes in their dialog and on the card, focus and
+// uploads, custom quotes in their dialog and on the card, world clocks in
+// their dialog and under the date, focus and
 // Escape in the settings popup, the tab lists, the color painted before the
 // modules load, fallback letters and a theme preset with full storage. Runs in
 // headless Edge or Firefox with a throwaway profile.
@@ -11,6 +12,8 @@
 //            --axe=<file>     also run axe-core (axe.min.js, not in the
 //                             repository) for the tab list rules
 //            --shots=<directory> screenshots
+//            --live           world clocks: search the real Open-Meteo instead
+//                             of the recorded answers
 
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -1218,7 +1221,7 @@ const DIALOG = ".ydd-list-modal";
 const ITEMS = `${DIALOG} .ydd-list-item`;
 const ADD_QUOTE = `${DIALOG} .ydd-list-view .ydd-add-tool-actions :last-child`;
 const CLOSE_LIST = `${DIALOG} .ydd-list-view .ydd-add-tool-cancel`;
-const MANAGE = "#full-settings-modal .fs-manage-button";
+const MANAGE = "#full-settings-modal .fs-manage-quotes";
 const TEXT = `${DIALOG} textarea`;
 const AUTHOR = `${DIALOG} input`;
 const SAVE = `${DIALOG} [type="submit"]`;
@@ -1272,7 +1275,7 @@ const quoteState = async (browser) =>
        const list = dialog?.querySelector(".ydd-list");
        const active = document.activeElement;
        return JSON.stringify({
-         count: section?.querySelector(".fs-manage-button")
+         count: section?.querySelector(".fs-manage-quotes")
            .closest(".setting-row").querySelector("small").textContent,
          note: shown(section?.querySelector(".settings-note")),
          fields: section?.querySelectorAll("input, textarea").length,
@@ -1679,13 +1682,493 @@ async function quotes(browser, themes) {
   }
 }
 
+// World clocks. The city search is answered by the test copy itself, with
+// replies recorded from Open-Meteo, unless --live.
+const CITIES = Object.fromEntries(
+  Object.entries({
+    London: [
+      ["London", "England", "United Kingdom", "Europe/London"],
+      ["London", "Ontario", "Canada", "America/Toronto"],
+      ["London", "Ohio", "United States", "America/New_York"],
+      ["London", "Kentucky", "United States", "America/New_York"],
+      ["London", "Arkansas", "United States", "America/Chicago"],
+    ],
+    Tokyo: [["Tokyo", "Tokyo", "Japan", "Asia/Tokyo"]],
+    "New York": [["New York", "New York", "United States", "America/New_York"]],
+    Auckland: [["Auckland", "Auckland", "New Zealand", "Pacific/Auckland"]],
+  }).map(([name, places]) => [
+    name,
+    places.map(([name, admin1, country, timezone]) => ({
+      name,
+      admin1,
+      country,
+      timezone,
+      latitude: 1,
+      longitude: 2,
+    })),
+  ]),
+);
+
+async function stubCitySearch(directory) {
+  await writeFile(
+    join(directory, "test-city-search.js"),
+    `const CITIES = ${JSON.stringify(CITIES)};
+     const real = window.fetch.bind(window);
+     window.fetch = (url, options) => {
+       if (!String(url).startsWith("https://geocoding-api.open-meteo.com/")) {
+         return real(url, options);
+       }
+       const log = JSON.parse(localStorage.getItem("__searches") || "[]");
+       localStorage.setItem("__searches", JSON.stringify([...log, String(url)]));
+       const name = new URL(url).searchParams.get("name");
+       return Promise.resolve(
+         new Response(JSON.stringify({ results: CITIES[name] || [] })),
+       );
+     };`,
+  );
+  const page = join(directory, "index.html");
+  const html = await readFile(page, "utf8");
+  await writeFile(
+    page,
+    html.replace("</head>", '<script src="test-city-search.js"></script></head>'),
+  );
+}
+
+const CHOICES = ".ydd-custom-modal-overlay .modal-box";
+const ADD_CLOCK = `${DIALOG} .ydd-list-view .ydd-add-tool-actions :last-child`;
+const MANAGE_CLOCKS = "#full-settings-modal .fs-manage-clocks";
+const CITY = `${DIALOG} form input`;
+
+const zoned = (id, label, timeZone) => ({ id, label, timeZone });
+const SHORT_NAMES = [
+  zoned("a", "London", "Europe/London"),
+  zoned("b", "New York", "America/New_York"),
+  zoned("c", "Tokyo", "Asia/Tokyo"),
+  zoned("d", "Auckland", "Pacific/Auckland"),
+];
+const LONG_NAMES = [
+  zoned("a", "Llanfairpwllgwyngyllgogerychwyrndrobwll", "Europe/London"),
+  zoned("b", "Santa Cruz de la Sierra and Surroundings", "America/La_Paz"),
+  zoned("c", "W".repeat(40), "Asia/Kathmandu"),
+  zoned("d", "Thiruvananthapuram International Airport", "Asia/Kolkata"),
+];
+
+// What the dashboard shows of the clocks, and what lies on what.
+const dashboard = async (browser) =>
+  JSON.parse(
+    await browser.run(
+      `const list = document.getElementById("world-clocks");
+       const box = (el) => el.getBoundingClientRect();
+       const shown = (el) => Boolean(el) && el.getClientRects().length > 0 &&
+         getComputedStyle(el).visibility !== "hidden" &&
+         getComputedStyle(el).opacity !== "0";
+       if (shown(list)) list.scrollIntoView({ block: "center" });
+       const items = [...list.children];
+       const outer = box(list);
+       const column = box(document.querySelector(".column-left"));
+       const over = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 &&
+         a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+       // What is drawn, in the list and around it.
+       const parts = items.flatMap((item) => [...item.children].map((el) => {
+         const range = document.createRange();
+         range.selectNodeContents(el);
+         const drawn = range.getBoundingClientRect();
+         const own = box(el);
+         return {
+           left: Math.max(drawn.left, own.left),
+           right: Math.min(drawn.right, own.right),
+           top: own.top,
+           bottom: own.bottom,
+         };
+       }));
+       const others = [
+         "#clock-date-row", "#digital-clock-container",
+         "#analog-clock-container", "#greeting-text", "#welcome-text",
+         "#search-form", "#weather-widget", "#quote-widget",
+         "#pinned-tasks-container", ".corner-button",
+         "#shortcuts-container .shortcut-item", "#news-feed-container",
+       ].flatMap((selector) => [...document.querySelectorAll(selector)]
+         .filter(shown).map((el) => [selector, box(el)]));
+       const covered = others.filter(([, other]) =>
+         parts.some((part) => over(part, other))).map(([selector]) => selector);
+       const layout = document.querySelector(".layout-container");
+       const search = document.getElementById("search-form");
+       return JSON.stringify({
+         window: [innerWidth, innerHeight],
+         shown: shown(list),
+         count: items.length,
+         rows: new Set(items.map((item) => Math.round(box(item).top))).size,
+         text: items.map((item) =>
+           [...item.children].map((el) => el.textContent).join(" ")),
+         inside: items.every((item) => box(item).left >= outer.left - 0.5 &&
+           box(item).right <= outer.right + 0.5) &&
+           (!items.length || (outer.left >= column.left - 0.5 &&
+             outer.right <= column.right + 0.5 && outer.left >= 0 &&
+             outer.right <= innerWidth)),
+         cut: items.filter((item) =>
+           item.firstElementChild.scrollWidth >
+             item.firstElementChild.clientWidth).length,
+         titled: items.every((item) => item.firstElementChild.title),
+         covered: [...new Set(covered)],
+         sideways: Math.max(
+           document.documentElement.scrollWidth -
+             document.documentElement.clientWidth,
+           layout.scrollWidth - layout.clientWidth,
+         ),
+         width: Math.round(outer.width),
+         height: Math.round(outer.height),
+         column: Math.round(column.width),
+         search: search && shown(search)
+           ? Math.round(box(search).bottom + layout.scrollTop) : null,
+       });`,
+    ),
+  );
+
+async function clockSettings(browser) {
+  await click(browser, BUTTON);
+  if (!(await popupState(browser)).dialog) {
+    await click(browser, "#open-full-settings-btn");
+  }
+  await click(browser, "#fs-tab-general-button");
+  await browser.run(
+    `${q(MANAGE_CLOCKS)}.scrollIntoView({ block: "center" });`,
+  );
+  await sleep(200);
+}
+
+const dialogState = async (browser) =>
+  JSON.parse(
+    await browser.run(
+      `const shown = (el) => Boolean(el) && el.getClientRects().length > 0;
+       const dialog = document.querySelector(".ydd-list-modal");
+       const choices = document.querySelector(${JSON.stringify(CHOICES)});
+       const active = document.activeElement;
+       const first = choices?.querySelector("button");
+       const at = first?.getBoundingClientRect();
+       return JSON.stringify({
+         count: ${q(MANAGE_CLOCKS)}?.closest(".setting-row")
+           .querySelector("small").textContent,
+         open: Boolean(dialog?.closest(".is-open")),
+         title: dialog?.querySelector("h2").textContent,
+         form: shown(dialog?.querySelector("form")),
+         rows: [...(dialog?.querySelectorAll(".ydd-list-item") ?? [])]
+           .map((row) => row.querySelector(".ydd-list-text").innerText
+             .replace(/\\n+/g, " | ")),
+         error: dialog?.querySelector(".ydd-add-tool-form-error").textContent,
+         action: dialog?.querySelector('[type="submit"]').textContent,
+         choices: choices
+           ? [...choices.querySelectorAll("button")].map((b) => b.textContent)
+           : null,
+         // The matches are on top, not behind the dialog.
+         onTop: Boolean(first) && document.elementFromPoint(
+           at.x + at.width / 2, at.y + at.height / 2) === first,
+         focus: active?.getAttribute("aria-label") ||
+           active?.textContent || active?.tagName,
+       });`,
+    ),
+  );
+
+async function worldClocks(browser, themes) {
+  const state = () => dialogState(browser);
+  const see = () => dashboard(browser);
+  const says = (seen) => JSON.stringify(seen);
+  const searches = async () => (await stored(browser, "__searches")) || [];
+  const savedClocks = async () => (await stored(browser, "worldClocks")) || [];
+  const live = flags.live === true;
+  const weather = {
+    yd_city: "London",
+    yd_lat: 51.5,
+    yd_lon: -0.12,
+    ydd_weather_cache: {
+      latitude: 51.5,
+      longitude: -0.12,
+      fetchedAt: Date.now(),
+      current: {
+        temperature_2m: 7,
+        relative_humidity_2m: 71,
+        apparent_temperature: 4,
+        weather_code: 2,
+      },
+      daily: { temperature_2m_min: [3], temperature_2m_max: [9] },
+    },
+  };
+  const values = (extra = {}) => {
+    const all = base({ showDate: true, ...weather, ...extra });
+    delete all.userShortcuts;
+    return all;
+  };
+
+  // None configured.
+  await open(browser, values(), { size: [1920, 1080] });
+  let now = await see();
+  check("clocks: none by default, nothing shown, stored or searched",
+    !now.shown && now.count === 0 &&
+      (await stored(browser, "worldClocks")) === null &&
+      (await searches()).length === 0, says(now));
+
+  // The dialog, by keyboard.
+  await clockSettings(browser);
+  let seen = await state();
+  check("clocks: General has one row with the count",
+    seen.count === "0 of 4 added", says(seen));
+  await focusOn(browser, MANAGE_CLOCKS);
+  await press(browser, "Enter");
+  await sleep(500);
+  seen = await state();
+  check("clocks: the dialog opens with focus on Add",
+    seen.open && !seen.form && seen.title === "Manage World Clocks" &&
+      seen.focus === "Add Clock", says(seen));
+  if (flags.shots) await shot(browser, "modal-empty");
+  await press(browser, "Enter");
+  await typeText(browser, "London");
+  seen = await state();
+  check("clocks: the add form asks for a city; typing searches nothing",
+    seen.form && seen.title === "Add Clock" && seen.action === "Search" &&
+      (await searches()).length === 0, says(seen));
+  if (flags.shots) await shot(browser, "modal-search");
+  await press(browser, "Enter");
+  await waitFor("the matches", async () => (await state()).choices, 15);
+  await sleep(500);
+  seen = await state();
+  check("clocks: matches open above the dialog, focus on the first",
+    seen.onTop && seen.choices.length === 6 && seen.action === "Searching…" &&
+      seen.focus === seen.choices[0], says(seen));
+  if (flags.shots) await shot(browser, "modal-matches");
+  await press(browser, "Escape");
+  await sleep(600);
+  seen = await state();
+  check("clocks: Escape on the matches keeps the form and adds nothing",
+    seen.open && seen.form && !seen.choices && seen.focus === "City" &&
+      (await savedClocks()).length === 0, says(seen));
+  await press(browser, "Enter");
+  await waitFor("the matches", async () => (await state()).choices, 15);
+  await sleep(500);
+  await press(browser, "Enter");
+  await sleep(600);
+  seen = await state();
+  let list = await savedClocks();
+  check("clocks: a chosen match is added, name and zone only",
+    !seen.form && list.length === 1 && list[0].label === "London" &&
+      list[0].timeZone === "Europe/London" &&
+      Object.keys(list[0]).sort().join() === "id,label,timeZone" &&
+      seen.rows[0] === "London | Europe/London" &&
+      seen.count === "1 of 4 added" && seen.focus === "Add Clock",
+    says(seen) + JSON.stringify(list));
+  if (!live) {
+    check("clocks: one request for each Search, nothing else",
+      (await searches()).length === 2, says(await searches()));
+  }
+
+  for (const city of ["Tokyo", "New York", "Auckland"]) {
+    await click(browser, ADD_CLOCK);
+    await fill(browser, CITY, city);
+    await click(browser, SAVE);
+    await waitFor(city, async () => {
+      const at = await state();
+      if (!at.choices) return !at.form;
+      await click(browser, `${CHOICES} button`);
+      return false;
+    }, 15);
+  }
+  seen = await state();
+  check("clocks: four can be added, then Add is off",
+    seen.rows.length === 4 && seen.count === "4 of 4 added" &&
+      await browser.run(`return ${q(ADD_CLOCK)}.disabled;`), says(seen));
+  if (flags.shots) await shot(browser, "modal-list");
+  await click(browser, rowAction(2, "Edit"));
+  await fill(browser, CITY, "Tokyo office");
+  if (flags.shots) await shot(browser, "modal-edit");
+  await click(browser, SAVE);
+  check("clocks: an edited name shows under the date",
+    (await see()).text[1].startsWith("Tokyo office"), says(await see()));
+  await click(browser, rowAction(4, "Delete"));
+  seen = await state();
+  check("clocks: delete removes one, and focus stays in the dialog",
+    seen.rows.length === 3 && (await see()).count === 3 &&
+      seen.focus === "Edit clock 3", says(seen));
+  await press(browser, "Escape");
+  await sleep(500);
+  check("clocks: Escape closes the dialog, focus back on its button",
+    (await state()).focus === "Manage Clocks", says(await state()));
+
+  // A place that does not exist.
+  await manageClocks(browser);
+  await click(browser, ADD_CLOCK);
+  await fill(browser, CITY, "Qqzzxxqq");
+  await click(browser, SAVE);
+  await waitFor("an answer", async () => (await state()).error, 15);
+  seen = await state();
+  check("clocks: no match is said in the form",
+    seen.form && seen.error.includes("Could not find city") &&
+      seen.action === "Search", says(seen));
+  if (flags.shots) await shot(browser, "modal-no-match");
+
+  // Times, against the browser's own reading, in both formats.
+  const agrees = (hour12) =>
+    browser.run(
+      `const zones = ${JSON.stringify(SHORT_NAMES.map((each) => each.timeZone))};
+       const times = [...document.querySelectorAll(".world-clock-time")]
+         .map((el) => el.textContent.replace(/(AM|PM)$/, " $1"));
+       return zones.every((timeZone, n) => times[n] ===
+         new Intl.DateTimeFormat("en-US", {
+           timeZone, hour: "2-digit", minute: "2-digit",
+           ${hour12 ? 'hourCycle: "h12"' : 'hourCycle: "h23"'},
+         }).format(new Date()).replace(/\\u202f/g, " "));`,
+    );
+  await open(browser, values({ worldClocks: SHORT_NAMES }));
+  check("clocks: 12 hour times match the browser's", await agrees(true),
+    says(await see()));
+  await open(browser, values({ worldClocks: SHORT_NAMES, clockFormat: "24" }));
+  check("clocks: 24 hour times match the browser's", await agrees(false),
+    says(await see()));
+
+  // Zen mode, the analog clock and other colors.
+  await open(browser, values({
+    worldClocks: SHORT_NAMES,
+    zenMode: true,
+    zenNoticeAcknowledged: true,
+  }));
+  now = await see();
+  check("clocks: they stay in Zen mode", now.shown && now.count === 4,
+    says(now));
+  if (flags.shots) await shot(browser, "zen-4");
+  await open(browser, values({ worldClocks: SHORT_NAMES, clockType: "analog" }),
+    { size: [1366, 768] });
+  now = await see();
+  check("clocks: under the analog clock's date", now.count === 4 &&
+    now.inside && !now.covered.length, says(now));
+  if (flags.shots) await shot(browser, "analog-4");
+
+  for (const name of ["default-light", "glacier", "sakura", "gradient"]) {
+    const theme = name === "gradient"
+      ? themes.find((each) => each.gradient)
+      : themes.find((each) => each.name === name);
+    if (!theme) continue;
+    const stored = Object.entries(values({ worldClocks: SHORT_NAMES })).map(
+      ([key, value]) => [
+        key,
+        key.startsWith("welcomeShown") ? value : JSON.stringify(value),
+      ],
+    );
+    await open(browser, { ...Object.fromEntries(stored), ...theme.entries }, {
+      raw: true,
+      size: [1920, 1080],
+    });
+    const colors = JSON.parse(
+      await browser.run(
+        `const color = (id) => getComputedStyle(
+           document.getElementById(id)).color;
+         return JSON.stringify([color("clock-date-row"),
+           color("world-clocks")]);`,
+      ),
+    );
+    check(`clocks: the date's color in ${theme.name}`, colors[0] === colors[1],
+      says(colors));
+    if (flags.shots) await shot(browser, `theme-${name}-4`);
+  }
+
+  // Where they go, window by window.
+  const sizes = [
+    [1920, 1080], [1536, 730], [1366, 650], [1093, 520], [911, 512],
+    [683, 384], [500, 844],
+    ...(browser.name === "edge" ? [[390, 844]] : []),
+  ];
+  const report = [];
+  for (const size of sizes) {
+    const name = size.join("x");
+    const bad = [];
+    for (const [kind, clocks] of [
+      ["0", []],
+      ["1", SHORT_NAMES.slice(0, 1)],
+      ["2", SHORT_NAMES.slice(0, 2)],
+      ["4", SHORT_NAMES],
+      ["1-long", LONG_NAMES.slice(0, 1)],
+      ["4-long", LONG_NAMES],
+    ]) {
+      await open(browser, values({ worldClocks: clocks }), { size });
+      now = await see();
+      const good = now.count === clocks.length &&
+        now.shown === clocks.length > 0 && now.inside && now.titled &&
+        !now.covered.length && now.sideways <= 0;
+      if (!good) bad.push(`${kind}: ${says(now)}`);
+      report.push(`${name} ${kind}: rows ${now.rows}, ${now.width}x` +
+        `${now.height}, cut ${now.cut}, column ${now.column}, ` +
+        `search box ends ${now.search}`);
+      if (flags.shots && !kind.startsWith("1-")) {
+        await browser.run(
+          `document.querySelector(".layout-container").scrollTop = 0;`,
+        );
+        if (["1920x1080", "1366x650", "1093x520", "500x844", "390x844"]
+          .includes(name)) {
+          await shot(browser, `dashboard-${name}-${kind}`);
+        }
+      }
+    }
+    check(`clocks: 0, 1, 2, 4 and long names fit at ${name}`, !bad.length,
+      bad.join("\n      "));
+  }
+  for (const line of report) console.log(`        ${line}`);
+
+  // A shortcut bar at each side, a 12 hour row with the date hidden, news on.
+  for (const size of [[1366, 650], [1093, 700], [500, 844]]) {
+    const bad = [];
+    for (const shortcutsPosition of ["top", "left", "right", "bottom"]) {
+      await open(browser, values({
+        worldClocks: LONG_NAMES,
+        shortcutsPosition,
+        showDate: false,
+      }), { size });
+      now = await see();
+      if (!now.inside || now.covered.length || now.sideways > 0) {
+        bad.push(`${shortcutsPosition}: ${says(now)}`);
+      }
+      if (flags.shots && size[0] === 1366 && shortcutsPosition === "left") {
+        await browser.run(
+          `document.querySelector(".layout-container").scrollTop = 0;`,
+        );
+        await shot(browser, "dashboard-1366x650-4-long-bar-left");
+      }
+    }
+    check(`clocks: a bar on any side at ${size.join("x")}`, !bad.length,
+      bad.join("\n      "));
+  }
+
+  if (flags.shots) {
+    await open(browser, values({ worldClocks: SHORT_NAMES }),
+      { size: [1920, 1080] });
+    await clockSettings(browser);
+    await shot(browser, "general-settings");
+    await open(browser, values(), { size: [500, 844] });
+    await clockSettings(browser);
+    await manageClocks(browser);
+    await click(browser, ADD_CLOCK);
+    await fill(browser, CITY, "London");
+    await shot(browser, "modal-search-500x844");
+    await click(browser, SAVE);
+    await waitFor("the matches", async () => (await state()).choices, 15);
+    await sleep(500);
+    await shot(browser, "modal-matches-500x844");
+    await press(browser, "Escape");
+    await sleep(500);
+  }
+  await browser.run(`window.localStorage.clear();`);
+}
+
+async function manageClocks(browser) {
+  await click(browser, MANAGE_CLOCKS);
+  await sleep(200);
+}
+
 const themes = await themeStorages();
+if ("live" in flags) flags.live = true;
+else if (!flags.ref) flags.prepare = stubCitySearch;
 const GROUPS = {
   todo,
   pinned,
   clock,
   shortcuts,
   quotes: (browser) => quotes(browser, themes),
+  worldclocks: (browser) => worldClocks(browser, themes),
   popup,
   tabs,
   prepaint: (browser) => prepaint(browser, themes),

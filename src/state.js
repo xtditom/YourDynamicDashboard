@@ -40,6 +40,7 @@ import {
   sanitizeHiddenApps,
   sanitizeSavedThemes,
   sanitizeShortcuts,
+  sanitizeWorldClocks,
 } from "./validators.js";
 
 // State manager
@@ -320,6 +321,13 @@ class StateManager {
         sanitizeCustomQuotes(value),
         "q",
         (quote) => `${quote.text}\n${quote.author}`,
+      );
+    }
+    if (key === "worldClocks") {
+      return assignItemIds(
+        sanitizeWorldClocks(value),
+        "w",
+        (clock) => `${clock.label}\n${clock.timeZone}`,
       );
     }
     if (key === "quoteSource" && !QUOTE_SOURCES.includes(value)) {

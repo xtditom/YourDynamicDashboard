@@ -1,5 +1,6 @@
 import { state } from "../state.js";
 import { formatTime, showCustomPrompt } from "../utils.js";
+import { WorldClocks } from "./worldClocks.js";
 
 // Clock content
 const WEEKDAYS = [
@@ -150,6 +151,7 @@ export class Clock {
   }
 
   init() {
+    this.worldClocks = new WorldClocks();
     this.update();
     document.addEventListener("visibilitychange", this._visibilityHandler);
     this.startSecondTimer();
@@ -331,6 +333,8 @@ export class Clock {
 
     if (this.els.day) this.els.day.textContent = dayName;
     if (this.els.date) this.els.date.textContent = `${dateNum} ${monthName}`;
+
+    this.worldClocks.update(now, format === "12");
 
     if (now.getSeconds() === 0) this.updateGreeting();
   }

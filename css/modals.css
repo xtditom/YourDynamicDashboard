@@ -375,7 +375,7 @@
   outline-offset: 2px;
 }
 
-/* A dialog that manages a list of the user's own items (custom quotes). The
+/* A dialog that manages a list of the user's own items (quotes, clocks). The
    list scrolls by itself; in a very low window the whole dialog does. */
 .ydd-add-tool-modal.ydd-list-modal {
   display: flex;
@@ -462,7 +462,8 @@
 .ydd-list[hidden] {
   display: none;
 }
-.ydd-list-view .ydd-add-tool-actions .settings-button:disabled {
+.ydd-list-view .ydd-add-tool-actions .settings-button:disabled,
+.ydd-list-form .ydd-add-tool-actions .settings-button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -1071,6 +1072,7 @@ body.gradient-dark #search-dropdown {
 body.force-white-text:not(.has-custom-bg) #digital-clock-container,
 body.force-white-text:not(.has-custom-bg) #digital-clock-container *,
 body.force-white-text:not(.has-custom-bg) #clock-date-row,
+body.force-white-text:not(.has-custom-bg) #world-clocks,
 body.force-white-text:not(.has-custom-bg) #greeting-text,
 body.force-white-text:not(.has-custom-bg) #welcome-text,
 body.force-white-text:not(.has-custom-bg) #current-temp {

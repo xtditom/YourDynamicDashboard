@@ -4,6 +4,7 @@ export const CONFIG = {
     clockFormat: "12",
     clockType: "digital",
     hideSeconds: false,
+    worldClocks: [],
     tempUnit: "metric",
     widgetControl: "all",
     quoteSource: "builtin",

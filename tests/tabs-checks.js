@@ -244,7 +244,7 @@ export async function checkTabs(browser, only = "") {
     const counted = (tab, text) =>
       until(
         tab,
-        `return document.querySelector(".fs-manage-button")
+        `return document.querySelector(".fs-manage-quotes")
            .closest(".setting-row").querySelector("small").textContent ===
            ${JSON.stringify(text)};`,
       );
@@ -259,7 +259,7 @@ export async function checkTabs(browser, only = "") {
        byId("fs-quote-source").dispatchEvent(new Event("change"));`,
     );
     for (const tab of [first, second]) {
-      await run(tab, `document.querySelector(".fs-manage-button").click();`);
+      await run(tab, `document.querySelector(".fs-manage-quotes").click();`);
     }
     await add(first, "One from A");
     const followed = await listed(second, "One from A") &&
@@ -277,6 +277,53 @@ export async function checkTabs(browser, only = "") {
     }
     return followed && both && deleted ||
       `followed ${followed}, both ${both}, deleted ${deleted}`;
+  });
+
+  await check("world clocks follow from one tab to the other", async () => {
+    const dialog = `document.querySelector(".ydd-list-modal")`;
+    const press = (tab, selector) =>
+      run(tab, `${dialog}.querySelector(${JSON.stringify(selector)}).click();`);
+    const shows = (tab, ...names) =>
+      until(
+        tab,
+        `const rows = [...document.querySelectorAll(".ydd-list-primary")]
+           .map((row) => row.textContent).join("|");
+         const under = [...document.querySelectorAll(".world-clock-city")]
+           .map((city) => city.textContent).join("|");
+         const count = document.querySelector(".fs-manage-clocks")
+           .closest(".setting-row").querySelector("small").textContent;
+         return rows === ${JSON.stringify(names.join("|"))} &&
+           under === rows && count === "${names.length} of 4 added" &&
+           byId("world-clocks").hidden === ${!names.length};`,
+      );
+    for (const tab of [first, second]) {
+      await openSettings(tab);
+      await run(tab, `byId("open-full-settings-btn")?.click();`);
+      await run(tab, `document.querySelector(".fs-manage-clocks").click();`);
+    }
+    // Saved by the first tab without its city search, which would go online.
+    await run(
+      first,
+      `localStorage.setItem("worldClocks", JSON.stringify([
+         { id: "a", label: "London", timeZone: "Europe/London" },
+         { id: "b", label: "Tokyo", timeZone: "Asia/Tokyo" },
+       ]));`,
+    );
+    const added = await shows(second, "London", "Tokyo");
+    await press(second, '[aria-label="Edit clock 1"]');
+    await run(second, `${dialog}.querySelector("form input").value = "Home";`);
+    await press(second, '[type="submit"]');
+    const edited = await shows(first, "Home", "Tokyo");
+    await press(first, '[aria-label="Delete clock 2"]');
+    const deleted = await shows(second, "Home");
+    await press(second, '[aria-label="Delete clock 1"]');
+    const emptied = await shows(first);
+    for (const tab of [first, second]) {
+      await press(tab, ".ydd-list-view .ydd-add-tool-cancel");
+      await closeSettings(tab);
+    }
+    return added && edited && deleted && emptied ||
+      `added ${added}, edited ${edited}, deleted ${deleted}, emptied ${emptied}`;
   });
 
   await check("searches from both tabs stay in history", async () => {

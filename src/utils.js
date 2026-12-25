@@ -250,7 +250,7 @@ export function formatLocationResult(result) {
     .join(", ");
 }
 
-export async function chooseGeocodingResult(results, query) {
+export async function chooseGeocodingResult(results, query, title) {
   if (results.length === 1) return results[0];
   const buttons = results.slice(0, 5).map((result, index) => ({
     text: `${index + 1}. ${formatLocationResult(result)}`,
@@ -268,6 +268,8 @@ export async function chooseGeocodingResult(results, query) {
     false,
     false,
     buttons,
+    false,
+    title ? { title } : null,
   );
   return Number.isInteger(choice) ? results[choice] || null : null;
 }

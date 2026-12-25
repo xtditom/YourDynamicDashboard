@@ -62,6 +62,7 @@ body:not(.loaded) #clock-seconds,
 body:not(.loaded) .clock-separator,
 body:not(.loaded) #clock-ampm,
 body:not(.loaded) #clock-date-row,
+body:not(.loaded) #world-clocks,
 body:not(.loaded) #welcome-text {
   opacity: 0 !important;
 }
@@ -210,6 +211,80 @@ body.loaded .clock-separator {
 }
 .digital-active.seconds-hidden.clock-24h #clock-date-row {
   max-width: 250px;
+}
+
+/* World clocks, under the date. As a size container they take the column's
+   width and never widen it, however long the names are. */
+#world-clocks {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 0.6rem;
+  width: 100%;
+  max-width: 440px;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.3;
+  color: var(--accent-color);
+  transition: opacity 1.5s ease 0.75s;
+}
+#world-clocks[hidden] {
+  display: none;
+}
+/* Up to four to a row, each shortening its name to fit. */
+.world-clock {
+  flex: 1 1 22%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 11rem;
+  padding: 0 0.4rem;
+}
+.world-clock-city {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: max(0.8rem, 11px);
+  font-weight: 300;
+  opacity: 0.8;
+}
+.world-clock-time {
+  font-size: 1.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.world-clock-time small {
+  margin-left: 0.25em;
+  font-size: 0.6em;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.world-clock-day {
+  font-size: max(0.7rem, 10px);
+  opacity: 0.65;
+}
+html[data-font-family="lexend"] .world-clock-time {
+  font-family: "Inter", sans-serif;
+}
+/* Two to a row where four would be too narrow. */
+@container (max-width: 359px) {
+  .world-clock {
+    flex-basis: 40%;
+  }
+}
+@media (max-height: 700px) {
+  #world-clocks {
+    row-gap: 0.35rem;
+    margin-top: 0.4rem;
+  }
+  .world-clock-time {
+    font-size: 1.15rem;
+  }
 }
 
 /* Analog clock */

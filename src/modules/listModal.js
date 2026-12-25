@@ -27,9 +27,11 @@ const button = (className, text) => {
 };
 
 // A field is { name, label, placeholder, maxLength, required, multiline }. A row
-// shows the first field, and the second below it. `addFields` and `makeItem`
-// are for a list whose add form asks for something else than its rows show;
-// `makeItem` may be async and returns null to add nothing.
+// shows the first field, and below it the second, or what `describe` returns.
+// `addFields` and `makeItem` are for a list whose add form asks for something
+// else than its rows show. `makeItem` may be async and returns null to add
+// nothing; it gets a `signal`, aborted when the form is left, and `fail` to say
+// why. `addAction` names the add form's button, `busyText` it while waiting.
 export function openListModal({
   key,
   title,
@@ -38,6 +40,9 @@ export function openListModal({
   fields,
   addFields = fields,
   makeItem = (values) => values,
+  describe,
+  addAction = "Save",
+  busyText,
   editIcon,
   deleteIcon,
   onClose,
@@ -100,10 +105,9 @@ export function openListModal({
     const primary = createEl("p", "ydd-list-primary", item[main.name]);
     primary.title = item[main.name];
     text.appendChild(primary);
-    if (detail && item[detail.name]) {
-      text.appendChild(
-        createEl("span", "ydd-list-secondary", item[detail.name]),
-      );
+    const below = describe ? describe(item) : detail && item[detail.name];
+    if (below) {
+      text.appendChild(createEl("span", "ydd-list-secondary", below));
     }
 
     const action = (label, icon, act) => {
@@ -154,6 +158,19 @@ export function openListModal({
   let editing = null; // The item as it was when its form opened.
   let controls = [];
   let listScroll = 0;
+  let waiting = null; // Aborts what the add form is waiting for.
+
+  function setBusy(busy) {
+    if (!busyText) return;
+    saveButton.disabled = busy;
+    saveButton.textContent = busy ? busyText : addAction;
+  }
+
+  function stopWaiting() {
+    waiting?.abort();
+    waiting = null;
+    setBusy(false);
+  }
 
   const setError = ({ input, error }, message) => {
     input.classList.toggle("is-invalid", Boolean(message));
@@ -214,6 +231,8 @@ export function openListModal({
   }
 
   function showForm(item) {
+    stopWaiting();
+    saveButton.textContent = item ? "Save" : addAction;
     listScroll = list.scrollTop;
     editing = item;
     heading.textContent = item ? `Edit ${Noun}` : `Add ${Noun}`;
@@ -230,6 +249,7 @@ export function openListModal({
 
   // Back to the list, where it was scrolled. `id` names the row to focus.
   function showList(id) {
+    stopWaiting();
     editing = null;
     controls = [];
     fieldBox.replaceChildren();
@@ -296,9 +316,30 @@ export function openListModal({
       return;
     }
     const opened = controls;
-    const item = await makeItem(values);
+    const request = new AbortController();
+    waiting = request;
+    formError.textContent = "";
+    setBusy(true);
+    let item;
+    try {
+      item = await makeItem(values, {
+        signal: request.signal,
+        fail: (message) => {
+          if (opened === controls) formError.textContent = message;
+        },
+      });
+    } finally {
+      if (waiting === request) {
+        waiting = null;
+        setBusy(false);
+      }
+    }
     // Nothing is added for a form that was closed while waiting.
-    if (!item || opened !== controls) return;
+    if (opened !== controls) return;
+    if (!item) {
+      if (busyText) controls[0].input.focus();
+      return;
+    }
     let full = false;
     const saved = state.update(key, (current) => {
       full = current.length >= max;
@@ -333,6 +374,7 @@ export function openListModal({
   function close() {
     if (closed) return;
     closed = true;
+    stopWaiting();
     controls = [];
     document.removeEventListener("keydown", onKeyDown, true);
     overlay.classList.remove("is-open");

@@ -404,6 +404,7 @@ body.gradient-mode-active .widget-container {
 body.gradient-mode-active #digital-clock-container,
 body.gradient-mode-active #digital-clock-container *,
 body.gradient-mode-active #clock-date-row,
+body.gradient-mode-active #world-clocks,
 body.gradient-mode-active #greeting-text,
 body.gradient-mode-active #quote-text,
 body.gradient-mode-active #quote-author {
@@ -590,6 +591,7 @@ body.gradient-dark .saved-preset-button:hover {
 
 body.has-custom-bg #digital-clock-container,
 body.has-custom-bg #clock-date-row,
+body.has-custom-bg #world-clocks,
 body.has-custom-bg #greeting-text,
 body.has-custom-bg #welcome-text,
 body.has-custom-bg #quote-text,

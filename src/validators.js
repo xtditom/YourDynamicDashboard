@@ -21,6 +21,8 @@ export const MAX_CUSTOM_QUOTES = 100;
 export const MAX_QUOTE_LENGTH = 150;
 export const MAX_QUOTE_AUTHOR_LENGTH = 60;
 export const QUOTE_SOURCES = Object.freeze(["builtin", "mine", "both"]);
+export const MAX_WORLD_CLOCKS = 4;
+export const MAX_CLOCK_LABEL_LENGTH = 40;
 
 // Theme value validation
 export const THEME_COLOR_KEYS = Object.freeze([
@@ -528,6 +530,26 @@ export function sanitizeCustomQuotes(value) {
       quote.id = item.id;
     }
     sanitized.push(quote);
+  }
+  return sanitized;
+}
+
+// As for quotes, the limits apply only to adding and changing. A time zone this
+// browser does not know is kept; only the text is checked here.
+export function sanitizeWorldClocks(value) {
+  if (!Array.isArray(value)) throw new TypeError("Invalid world clocks.");
+  const sanitized = [];
+  for (const item of value) {
+    const label = typeof item?.label === "string" ? item.label.trim() : "";
+    const timeZone = typeof item?.timeZone === "string"
+      ? item.timeZone.trim()
+      : "";
+    if (!label || !timeZone) continue;
+    const clock = { label, timeZone };
+    if (typeof item.id === "string" && /^[\w-]{1,64}$/.test(item.id)) {
+      clock.id = item.id;
+    }
+    sanitized.push(clock);
   }
   return sanitized;
 }

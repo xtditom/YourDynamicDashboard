@@ -19,6 +19,7 @@ import {
   sanitizeGoogleAppOverrides,
   sanitizeSavedThemes,
   sanitizeShortcuts,
+  sanitizeWorldClocks,
 } from "./validators.js";
 
 // Changed by every restore and reset, so that other tabs know to reload. Not one
@@ -123,6 +124,7 @@ const IMPORT_VALUE_NORMALIZERS = new Map([
     (value) => requireArray(value, "shortcuts") && sanitizeShortcuts(value),
   ],
   ["customQuotes", sanitizeCustomQuotes],
+  ["worldClocks", sanitizeWorldClocks],
   [
     "customAiTools",
     (value) =>

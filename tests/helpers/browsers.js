@@ -169,7 +169,8 @@ async function edge(executable, work, flags) {
   await own("Network.enable");
   await own("Network.setBlockedURLs", {
     urls: [
-      "*open-meteo.com*",
+      // With `live`, the city search reaches Open-Meteo; forecasts do not.
+      flags.live ? "*//api.open-meteo.com*" : "*open-meteo.com*",
       "*bbci.co.uk*",
       "*theguardian.com*",
       "*cnn.io*",

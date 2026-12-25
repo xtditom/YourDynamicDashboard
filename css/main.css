@@ -62,6 +62,7 @@ body.gradient-mode-active.gradient-light:not(.has-custom-bg) .popup-container {
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #digital-clock-container,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #digital-clock-container *,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #clock-date-row,
+body.gradient-mode-active.gradient-light:not(.has-custom-bg) #world-clocks,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #greeting-text,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #welcome-text {
   color: #ffffff !important;

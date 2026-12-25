@@ -44,6 +44,7 @@ import {
 } from "./shortcuts.js";
 import { openListModal } from "./listModal.js";
 import { QUOTE_LIST } from "./quotes.js";
+import { WORLD_CLOCK_LIST } from "./worldClocks.js";
 import {
   getBindableKey,
   isNavigableUrl,
@@ -803,6 +804,16 @@ export class FullSettingsModal {
       }
     }
 
+    const clocksButton = this._el("button", {
+      type: "button",
+      className: "settings-button fs-manage-button fs-manage-clocks",
+      "aria-haspopup": "dialog",
+      textContent: "Manage Clocks",
+    });
+    this.els.fsManageClocks = clocksButton;
+    const clocksRow = this._row("World Clocks", " ", clocksButton);
+    this.els.fsClockCount = clocksRow.querySelector("small");
+
     pane.appendChild(
       this._section("Clock & Display", [
         this._row("Analog Clock", "Use the analog clock.", clockToggle.wrapper),
@@ -817,6 +828,7 @@ export class FullSettingsModal {
           "Display the day and date.",
           dateToggle.wrapper,
         ),
+        clocksRow,
         this._row(
           "Hide Greetings",
           "Hide the greeting message.",
@@ -980,7 +992,7 @@ export class FullSettingsModal {
     this.els.fsQuoteSource = sourceSelect;
     const manageButton = this._el("button", {
       type: "button",
-      className: "settings-button fs-manage-button",
+      className: "settings-button fs-manage-button fs-manage-quotes",
       "aria-haspopup": "dialog",
       textContent: "Manage Quotes",
     });
@@ -1012,20 +1024,26 @@ export class FullSettingsModal {
     this.els.fsQuoteFallback.hidden = source !== "mine" || count > 0;
   }
 
+  _syncWorldClockSettings() {
+    const count = state.get("worldClocks").length;
+    this.els.fsClockCount.textContent =
+      `${count} of ${WORLD_CLOCK_LIST.max} added`;
+  }
+
   // A dialog over the full settings. These stay as they are behind it, so
-  // closing it returns to the same place in them.
-  _openQuoteManager() {
+  // closing it returns to the same place in them, on the button that opened it.
+  _openListManager(list, button) {
     if (this._childDialog) return;
     this.overlay.inert = true;
     this._childDialog = openListModal({
-      ...QUOTE_LIST,
+      ...list,
       editIcon: createEditIcon,
       deleteIcon: createDeleteIcon,
       onClose: () => {
         this._childDialog = null;
         if (!this.isOpen) return;
         this.overlay.inert = false;
-        this.els.fsManageQuotes.focus({ preventScroll: true });
+        button.focus({ preventScroll: true });
       },
     });
   }
@@ -1624,7 +1642,11 @@ export class FullSettingsModal {
     );
     this.els.fsManageQuotes.addEventListener(
       "click",
-      () => this._openQuoteManager(),
+      () => this._openListManager(QUOTE_LIST, this.els.fsManageQuotes),
+    );
+    this.els.fsManageClocks.addEventListener(
+      "click",
+      () => this._openListManager(WORLD_CLOCK_LIST, this.els.fsManageClocks),
     );
     this.els.fsQuoteSource.addEventListener("change", (event) => {
       state.set("quoteSource", event.target.value);
@@ -2102,6 +2124,7 @@ export class FullSettingsModal {
       if (key === "quoteSource" || key === "customQuotes") {
         this._syncQuoteSettings();
       }
+      if (key === "worldClocks") this._syncWorldClockSettings();
       if (
         key === "settingsShortcutUseCount" ||
         key === "miniSettingsShortcutUseCount"
@@ -2172,7 +2195,9 @@ export class FullSettingsModal {
         () => this._renderShortcutEditor(),
       );
     }
-    if (key === "customQuotes") this._childDialog?.refresh();
+    if (key === "customQuotes" || key === "worldClocks") {
+      this._childDialog?.refresh();
+    }
     if (key === "linkTargets") this._renderLinkDirectionEditor();
     if (key === "bgBlurIntensity" && this.els.fsBlurSelect) {
       this.els.fsBlurSelect.value = value || "0";
@@ -2299,6 +2324,7 @@ export class FullSettingsModal {
     this._renderSavedThemes();
     this._renderShortcutEditor();
     this._syncQuoteSettings();
+    this._syncWorldClockSettings();
     this._renderKeyEditor();
     this._renderLinkDirectionEditor();
     this._populateNewsSettings();
