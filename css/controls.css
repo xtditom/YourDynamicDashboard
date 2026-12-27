@@ -19,7 +19,8 @@
    Each falls back to the theme's existing variable. No state changes a
    control's size or position: only a switch's thumb moves, and only sideways.
 
-   In use: full and mini settings, dialogs and notices. */
+   In use: full and mini settings, dialogs, notices and the dashboard's own
+   popups, weather setup and search bar. */
 
 :where(.ydd-button, .ydd-select, .ydd-segmented, .ydd-field, .ydd-switch, .ydd-check) {
   --_ink: var(--control-ink, var(--form-control-text));
@@ -146,18 +147,19 @@
 }
 
 /* A button that stays selected. `is-selected` is for one whose label says the
-   state, where aria-pressed would say it twice. */
-.ydd-button:is([aria-pressed="true"], .is-selected) {
+   state, where aria-pressed would say it twice. An icon button keeps its
+   minimal look, since its drawing says the state. */
+.ydd-button:not(.ydd-button--icon):is([aria-pressed="true"], .is-selected) {
   border-color: var(--_selected);
   background-color: var(--_selected);
   color: var(--_selected-ink);
 }
 
-.ydd-button:is([aria-pressed="true"], .is-selected):hover:not(:disabled) {
+.ydd-button:not(.ydd-button--icon):is([aria-pressed="true"], .is-selected):hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--_selected), var(--_selected-ink) 12%);
 }
 
-.ydd-button:is([aria-pressed="true"], .is-selected):active:not(:disabled) {
+.ydd-button:not(.ydd-button--icon):is([aria-pressed="true"], .is-selected):active:not(:disabled) {
   background-color: color-mix(in srgb, var(--_selected), var(--_selected-ink) 22%);
 }
 

@@ -138,34 +138,19 @@ html[data-font-family="lexend"] #current-temp {
   color: var(--text-primary);
 }
 .weather-setup-controls {
-  display: flex;
-  gap: 10px;
-  align-items: stretch;
   width: 100%;
 }
-#widget-location-input {
-  flex: 3;
-  min-width: 0;
-  padding: 12px 16px;
-  border-radius: 8px;
-  border: none;
-  background: var(--bg-interactive);
-  color: var(--text-primary);
-  outline: none;
-  font-family: inherit;
-  font-size: 1rem;
+/* A large field with Save and detect-location beside it */
+.weather-setup-controls > * {
+  --control-height: 40px;
+  --control-radius: 10px;
 }
-#widget-location-input::placeholder {
-  color: var(--text-placeholder);
+#widget-save-btn {
+  min-width: 4.5rem;
 }
 #widget-gps-btn {
-  flex: 1;
+  width: 40px;
   padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  cursor: pointer;
 }
 
 #quote-widget {
@@ -287,20 +272,19 @@ html[data-font-family="lexend"] #search-input::placeholder {
   font-family: "Lexend", sans-serif;
   font-weight: 400;
 }
+/* Search and Open: pills at the end of the search bar */
 .search-btn {
-  background-color: var(--bg-tertiary);
-  color: var(--text-primary);
-  border: 0px solid var(--border-color);
-  border-radius: 18px;
-  padding: 0.5rem 1.5rem;
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.5s ease-in-out;
-  text-decoration: none;
+  --control-height: 2.25rem;
 }
-.search-btn:hover {
-  background-color: var(--bg-interactive-hover);
+.ydd-button.search-btn {
+  padding: 0 1.5rem;
+  font-size: 1rem;
+}
+
+/* A quiet edge while the search bar is being typed in */
+#search-form:has(#search-input:focus) {
+  outline: 1px solid color-mix(in srgb, var(--text-primary) 40%, transparent);
+  outline-offset: -1px;
 }
 
 #voice-search-btn {
@@ -540,32 +524,12 @@ html.disable-animations #search-dropdown.closing {
   margin-left: auto;
   flex: 0 0 auto;
 }
-.custom-search-edit,
-.custom-search-delete {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: #ef4444;
-  cursor: pointer;
+/* Edit and delete on a custom engine: small icon buttons */
+.custom-search-actions .ydd-button {
+  --control-height: 24px;
+  --control-radius: 5px;
 }
-.custom-search-edit {
-  color: var(--text-primary);
-}
-.custom-search-edit:hover {
-  background: var(--bg-hover-translucent);
-  color: var(--accent-color);
-}
-.custom-search-delete:hover {
-  background: rgba(239, 68, 68, 0.16);
-}
-.custom-search-edit svg,
-.custom-search-delete svg {
+.custom-search-actions svg {
   display: block;
   width: 16px;
   height: 16px;
@@ -719,7 +683,7 @@ html.disable-animations #search-dropdown.closing {
   transition: background-color 0.15s ease;
 }
 #sh-quick-dropdown li:hover {
-  background-color: var(--bg-hover-translucent);
+  background-color: var(--bg-interactive-hover);
 }
 #sh-quick-dropdown .sh-suggestion-section {
   padding: 8px 14px 4px;
@@ -736,7 +700,25 @@ html.disable-animations #search-dropdown.closing {
 }
 #sh-quick-dropdown .sh-suggestion-row.is-active,
 #sh-quick-dropdown .sh-suggestion-row:hover {
-  background-color: var(--bg-hover-translucent);
+  background-color: var(--bg-interactive-hover);
+}
+
+/* The provider menu's and the quick history's rows: one pressed state and one
+   focus ring, drawn inside the row so that neighbours don't cover it */
+.dropdown-item:active,
+#sh-quick-dropdown li:not(.sh-suggestion-section):active {
+  background-color: color-mix(
+    in srgb,
+    var(--bg-interactive-hover),
+    var(--text-primary) 10%
+  );
+}
+.dropdown-item:focus-visible,
+.dropdown-add-custom-item:focus-visible,
+.dropdown-section-action:focus-visible,
+#sh-quick-dropdown li:focus-visible {
+  outline: 2px solid var(--control-focus, var(--text-primary));
+  outline-offset: -2px;
 }
 #sh-quick-dropdown img {
   flex-shrink: 0;

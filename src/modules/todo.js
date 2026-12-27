@@ -168,7 +168,7 @@ export class TodoManager {
 
     const input = document.createElement("input");
     input.type = "text";
-    input.className = "todo-edit-input";
+    input.className = "ydd-field ydd-field--compact todo-edit-input";
     input.maxLength = 50;
     input.value = currentText;
     input.setAttribute("aria-label", `Edit task: ${currentText}`);
@@ -347,7 +347,9 @@ export class TodoManager {
         );
 
         const pinBtn = document.createElement("button");
-        pinBtn.className = `action-btn pin-btn ${todo.pinned ? "active" : ""}`;
+        pinBtn.className = `ydd-button ydd-button--icon action-btn pin-btn ${
+          todo.pinned ? "active" : ""
+        }`;
         const pinSvgString = todo.pinned
           ? '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11.2V5h1V3H7v2h1v6.2l-2 3v2h5v6l1 1 1-1v-6h5v-2z"/></svg>'
           : '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 11.2V5h1V3H7v2h1v6.2l-2 3v2h5v6l1 1 1-1v-6h5v-2z"/></svg>';
@@ -362,7 +364,8 @@ export class TodoManager {
         press(pinBtn, () => this.togglePin(id));
 
         const delBtn = document.createElement("button");
-        delBtn.className = "action-btn delete-btn";
+        delBtn.className =
+          "ydd-button ydd-button--icon ydd-button--danger-hover action-btn delete-btn";
         const delSvgString =
           '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 9L18.005 20.3463C17.8369 21.3026 17.0062 22 16.0353 22H7.96474C6.99379 22 6.1631 21.3026 5.99496 20.3463L4 9" fill="#EF4444"/><path d="M20 9L18.005 20.3463C17.8369 21.3026 17.0062 22 16.0353 22H7.96474C6.99379 22 6.1631 21.3026 5.99496 20.3463L4 9H20Z" stroke="#EF4444" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 6H15.375M3 6H8.625M8.625 6V4C8.625 2.89543 9.52043 2 10.625 2H13.375C14.4796 2 15.375 2.89543 15.375 4V6M8.625 6H15.375" stroke="#EF4444" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
         const delParsedSvg = new DOMParser().parseFromString(

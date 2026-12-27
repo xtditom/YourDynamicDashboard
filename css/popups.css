@@ -187,18 +187,10 @@ body.loaded .corner-button {
   opacity: 0.7;
 }
 
-.todo-edit-input {
+/* The inline editor is a compact field that keeps the task's text size. */
+.ydd-field.todo-edit-input {
   flex-grow: 1;
-  min-width: 0;
-  box-sizing: border-box;
-  background: var(--bg-interactive);
-  border: 1px solid var(--accent-color);
-  color: var(--text-primary);
-  border-radius: 4px;
-  padding: 4px 8px;
-  font-family: inherit;
-  font-size: 1rem;
-  outline: none;
+  font-size: inherit;
 }
 
 .todo-item.dragging {
@@ -234,64 +226,37 @@ body.loaded .corner-button {
   text-decoration: line-through;
   opacity: 0.6;
 }
+/* Pin and delete: icon buttons that appear with the pointer or a key. A long
+   task may squeeze them down to their drawing. */
 .todo-item .action-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
+  --control-height: 28px;
+  --control-radius: 6px;
+  --control-icon-ink: var(--text-secondary);
+  flex-shrink: 1;
+  min-width: 16px;
   opacity: 0;
   transition:
     opacity 0.2s,
-    background-color 0.2s,
-    color 0.2s;
+    background-color 0.15s ease;
 }
-.todo-item .action-btn:hover {
-  background-color: var(--bg-interactive);
-}
-.todo-item:hover .action-btn {
+.todo-item:hover .action-btn,
+.todo-item:has(:focus-visible) .action-btn {
   opacity: 1;
 }
 .todo-item .pin-btn.active {
+  --control-icon-ink: var(--accent-color);
   opacity: 1;
-  color: var(--accent-color);
-}
-.todo-item .delete-btn {
-  color: #ef4444;
 }
 
-#todo-add-form {
-  display: flex;
+/* The add form: a large field and its button */
+#todo-add-form > * {
+  --control-height: 40px;
+  --control-radius: 10px;
 }
-#todo-input {
-  flex-grow: 1;
-  border: none;
-  background-color: var(--bg-interactive);
-  color: var(--text-primary);
-  padding: 0.75rem;
-  border-radius: 8px;
-  outline: none;
-}
-#todo-input::placeholder {
-  color: var(--text-primary);
-  opacity: 0.6;
-}
-#todo-add-form button {
-  border: none;
-  background-color: var(--bg-interactive-hover);
-  color: var(--text-primary);
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-  margin-left: 0.5rem;
+#todo-add-btn {
+  width: 40px;
+  padding: 0;
   font-size: 1.5rem;
-  cursor: pointer;
-  transition: background-color 0.2s;
 }
 
 #ai-tools-popup {
@@ -346,23 +311,13 @@ html[data-font-family="lexend"] .tool-tab-button {
   background-color: var(--border-color);
   margin: 0 1rem;
 }
+/* Edit, add and more in the AI and Apps popups: round icon buttons. The size
+   follows the page's text size and stays the same in and out of edit mode. */
 .tool-edit-button {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
+  --control-height: calc(24px + 1rem);
+  --control-radius: 999px;
+  --control-icon-ink: var(--text-secondary);
   margin-left: auto;
-  padding: 0.5rem;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    color 0.3s ease,
-    background-color 0.2s ease;
-}
-.tool-edit-button:hover {
-  background-color: var(--bg-hover-translucent);
 }
 .tool-add-button {
   position: absolute;
@@ -372,20 +327,18 @@ html[data-font-family="lexend"] .tool-tab-button {
   z-index: 1;
 }
 .tool-add-button:hover {
-  color: var(--accent-color);
+  --control-icon-ink: var(--accent-color);
 }
 #tool-edit-button {
   margin-left: auto;
 }
 
 body.gradient-light .tool-edit-button {
-  color: #000000;
+  --control-icon-ink: #000000;
 }
-body.gradient-dark .tool-edit-button {
-  color: #ffffff;
-}
+body.gradient-dark .tool-edit-button,
 body.has-custom-bg .tool-edit-button {
-  color: #ffffff;
+  --control-icon-ink: #ffffff;
 }
 .tool-list {
   display: none;
@@ -1107,10 +1060,10 @@ body.gradient-mode-active .settings-dropdown option {
   align-items: center;
   gap: 0.1rem;
 }
-.apps-footer-action {
+.tool-edit-button.apps-footer-action {
+  --control-height: calc(24px + 0.6rem);
   min-width: 34px;
-  margin: 0 !important;
-  padding: 0.3rem !important;
+  margin: 0;
 }
 #apps-edit-button {
   grid-column: 1;

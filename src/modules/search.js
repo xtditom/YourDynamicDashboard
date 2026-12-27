@@ -1946,7 +1946,7 @@ export class Search {
 
         const editButton = document.createElement("button");
         editButton.type = "button";
-        editButton.className = "custom-search-edit";
+        editButton.className = "ydd-button ydd-button--icon custom-search-edit";
         editButton.classList.toggle("hidden", !this.customSearchEditMode);
         editButton.setAttribute("aria-label", `Edit ${p.name}`);
         editButton.title = `Edit ${p.name}`;
@@ -1965,7 +1965,8 @@ export class Search {
 
         const deleteButton = document.createElement("button");
         deleteButton.type = "button";
-        deleteButton.className = "custom-search-delete";
+        deleteButton.className =
+          "ydd-button ydd-button--icon ydd-button--danger-hover custom-search-delete";
         deleteButton.classList.toggle("hidden", !this.customSearchEditMode);
         deleteButton.setAttribute("aria-label", `Delete ${p.name}`);
         deleteButton.title = `Delete ${p.name}`;

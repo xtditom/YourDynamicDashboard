@@ -1310,7 +1310,7 @@ export class NewsManager {
         if (!this.fetching) {
           const refreshButton = document.createElement("button");
           refreshButton.type = "button";
-          refreshButton.className = "news-feed-empty-refresh";
+          refreshButton.className = "ydd-button news-feed-empty-refresh";
           refreshButton.textContent = "Refresh news";
           refreshButton.setAttribute("aria-label", "Refresh news");
           refreshButton.addEventListener("click", () => {

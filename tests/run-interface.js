@@ -230,7 +230,7 @@ async function todo(browser) {
   check(
     "To-Do: clicking the text opens an edit field with focus",
     await browser.run(
-      `return document.activeElement?.className === "todo-edit-input" &&
+      `return document.activeElement?.classList.contains("todo-edit-input") &&
          document.activeElement.value === "Task b";`,
     ) && (await stored(browser, "todos"))[1].completed === false,
     await focused(browser),
@@ -273,7 +273,7 @@ async function todo(browser) {
     "To-Do: Tab reaches the text and Enter edits it",
     onText === "Edit task: Task a" &&
       await browser.run(
-        `return document.activeElement?.className === "todo-edit-input";`,
+        `return document.activeElement?.classList.contains("todo-edit-input");`,
       ),
     `${onText}, then ${await focused(browser)}`,
   );

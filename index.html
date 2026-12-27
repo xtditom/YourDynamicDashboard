@@ -277,15 +277,17 @@
       aria-labelledby="todo-popup-title" aria-hidden="true">
       <h2 id="todo-popup-title">To-Do List</h2>
       <div id="todo-list"></div>
-      <form id="todo-add-form">
+      <form id="todo-add-form" class="ydd-field-group">
         <input
           type="text"
           id="todo-input"
+          class="ydd-field ydd-field--large"
           aria-label="New task"
           placeholder="Add a new task..."
           autocomplete="off"
           maxlength="50"
-        /><button type="submit" id="todo-add-btn" aria-label="Add task">+</button>
+        /><button type="submit" id="todo-add-btn" class="ydd-button"
+          aria-label="Add task">+</button>
       </form>
     </div>
 
@@ -301,7 +303,8 @@
             Social Media
           </button>
         </div>
-        <button id="tool-edit-button" class="tool-edit-button"
+        <button id="tool-edit-button"
+          class="ydd-button ydd-button--icon tool-edit-button"
           aria-label="Edit AI and social tools" aria-pressed="false">
           <svg
             class="icon-pencil"
@@ -342,7 +345,8 @@
           </svg>
         </button>
         <button id="tool-add-button"
-          class="tool-edit-button tool-add-button hidden" type="button"
+          class="ydd-button ydd-button--icon tool-edit-button tool-add-button hidden"
+          type="button"
           aria-label="Add a new AI tool" title="Add a new tool">
           <svg
             class="icon-add"
@@ -374,7 +378,8 @@
       <div id="apps-grid"></div>
       <div class="apps-footer">
         <button id="apps-edit-button"
-          class="tool-edit-button apps-footer-action" type="button"
+          class="ydd-button ydd-button--icon tool-edit-button apps-footer-action"
+          type="button"
           aria-label="Edit apps" aria-pressed="false">
           <svg class="icon-pencil" stroke="currentColor" width="24" height="24"
             viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
@@ -403,7 +408,8 @@
         <span class="apps-footer-label">Drag and drop to rearrange apps</span>
         <div class="apps-footer-actions">
           <button id="apps-more-button"
-            class="tool-edit-button apps-footer-action hidden" type="button"
+            class="ydd-button ydd-button--icon tool-edit-button apps-footer-action hidden"
+            type="button"
             aria-label="Actions for selected apps">
             <svg stroke="currentColor" width="24" height="24"
               viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
@@ -430,7 +436,8 @@
             </svg>
           </button>
           <button id="apps-add-button"
-            class="tool-edit-button apps-footer-action hidden" type="button"
+            class="ydd-button ydd-button--icon tool-edit-button apps-footer-action hidden"
+            type="button"
             aria-label="Add a new app">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none"
               xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -947,36 +954,24 @@
           <div id="weather-setup-ui" class="hidden">
             <h3>Enter your location for Weather Forecast</h3>
             <br />
-            <div
-              class="weather-setup-controls"
-              style="display: flex; gap: 0.5rem; width: 100%"
-            >
+            <div class="weather-setup-controls ydd-field-group">
               <input
                 type="text"
                 id="widget-location-input"
+                class="ydd-field ydd-field--large"
                 aria-label="Weather location"
                 placeholder="Enter city name..."
-                style="flex: 3"
+                autocomplete="off"
               />
-              <button
-                id="widget-save-btn"
-                class="settings-button"
-                style="flex: 1"
-              >
+              <button type="button" id="widget-save-btn" class="ydd-button">
                 Save
               </button>
               <button
+                type="button"
                 id="widget-gps-btn"
+                class="ydd-button"
                 aria-label="Detect my location"
-                class="settings-button"
                 title="Detect Location"
-                style="
-                  flex: 1;
-                  display: flex;
-                  align-items: center;
-                  justify-content: center;
-                  padding: 0.5rem;
-                "
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
                   <g fill="none" fill-rule="evenodd">
@@ -1069,10 +1064,12 @@
               />
             </svg>
           </button>
-          <button type="submit" id="search-button" class="search-btn">
+          <button type="submit" id="search-button"
+            class="ydd-button ydd-button--pill search-btn">
             Search
           </button>
-          <button type="button" id="open-site-button" class="search-btn hidden"
+          <button type="button" id="open-site-button"
+            class="ydd-button ydd-button--pill search-btn hidden"
             aria-label="Open search provider">
             Open
           </button>

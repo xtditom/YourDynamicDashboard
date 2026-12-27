@@ -281,22 +281,6 @@ body.zen-mode #news-feed-container {
 
 .news-feed-empty-refresh {
   min-width: 7rem;
-  padding: 0.4rem 0.75rem;
-  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.16));
-  border-radius: 7px;
-  background: var(--bg-interactive, rgba(255, 255, 255, 0.08));
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
-  transition: border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
-}
-
-.news-feed-empty-refresh:hover,
-.news-feed-empty-refresh:focus-visible {
-  border-color: var(--accent-color);
-  color: var(--accent-color);
-  outline: none;
-  transform: translateY(-1px);
 }
 
 /* Tablet news grid */

@@ -1001,7 +1001,7 @@ export class CommandPalette {
     modal.addEventListener("click", (e) => e.stopPropagation());
 
     modal.innerHTML = `
-      <button class="modal-close" id="cp-help-modal-close" aria-label="Close command palette help" style="position: absolute; top: 1rem; right: 1rem; background: none; border: none; font-size: 1.6rem; color: var(--text-secondary); cursor: pointer;">&times;</button>
+      <button type="button" class="ydd-button ydd-button--icon modal-close" id="cp-help-modal-close" aria-label="Close command palette help">&times;</button>
       <h2 id="cp-help-modal-title" style="color: var(--accent-color); margin-bottom: 0.5rem; text-align: center; font-size: 1.45rem; font-weight: 700;">🎹 Command Palette Guide</h2>
       <p class="modal-subtitle" style="text-align: center; color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 1.5rem;">Productivity Engine & Bang Shortcuts Guide</p>
       
