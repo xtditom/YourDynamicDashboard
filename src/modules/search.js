@@ -896,17 +896,14 @@ export class Search {
     titleWrap.className = "sh-title-wrap";
 
     const infoBtn = document.createElement("button");
-    infoBtn.className = "sh-info-btn";
+    infoBtn.type = "button";
+    infoBtn.className =
+      "ydd-button ydd-button--icon ydd-button--compact sh-info-btn";
     infoBtn.setAttribute("aria-label", "About search history");
     infoBtn.title = "About Search History";
-    infoBtn.style.background = "transparent";
-    infoBtn.style.border = "none";
-    infoBtn.style.padding = "0";
-    infoBtn.style.display = "flex";
-    infoBtn.style.alignItems = "center";
 
     const svgString =
-      `<svg class="sh-info-btn" xmlns="http://www.w3.org/2000/svg" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-right: 8px; opacity: 0.8; transition: opacity 0.2s;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`;
+      `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`;
     const parser = new DOMParser();
     const svgDoc = parser.parseFromString(svgString, "image/svg+xml");
     infoBtn.appendChild(svgDoc.documentElement);
@@ -935,6 +932,7 @@ export class Search {
     ghostLabel.className = "sh-ghost-toggle";
     const ghostCheck = document.createElement("input");
     ghostCheck.type = "checkbox";
+    ghostCheck.className = "ydd-check";
     ghostCheck.setAttribute("aria-label", "Pause saving search history");
     ghostCheck.checked = state.get("searchHistoryPaused") || false;
     const ghostSpan = document.createElement("span");
@@ -950,15 +948,14 @@ export class Search {
     const autoDeleteLabel = document.createElement("span");
     autoDeleteLabel.textContent = "Auto Delete:";
     const autoDeleteSelect = document.createElement("select");
-    autoDeleteSelect.className = "sh-auto-delete-select";
+    autoDeleteSelect.className =
+      "ydd-select ydd-select--compact sh-auto-delete-select";
     const savedDays = state.get("searchAutoDeleteDays") || 365;
     [30, 90, 180, 365].forEach((days) => {
       const opt = document.createElement("option");
       opt.value = String(days);
       opt.textContent = days === 365 ? "1 year" : `${days} days`;
       if (days === savedDays) opt.selected = true;
-      opt.style.color = "#ffffff";
-      opt.style.backgroundColor = "#000000";
       autoDeleteSelect.appendChild(opt);
     });
     autoDeleteSelect.addEventListener("change", () => {
@@ -970,7 +967,9 @@ export class Search {
     autoDeleteWrap.appendChild(autoDeleteSelect);
 
     const clearBtn = document.createElement("button");
-    clearBtn.className = "sh-clear-btn";
+    clearBtn.type = "button";
+    clearBtn.className =
+      "ydd-button ydd-button--compact ydd-button--danger-hover sh-clear-btn";
     clearBtn.textContent = "Clear All";
     clearBtn.addEventListener("click", () => {
       showCustomModal(
@@ -983,7 +982,7 @@ export class Search {
             text: "Clear All",
             value: "ok",
             width: "90px",
-            style: "background-color: #c0392b; color: #fff;",
+            variant: "danger-hover",
           },
         ],
       ).then((result) => {
@@ -999,7 +998,9 @@ export class Search {
     controls.appendChild(clearBtn);
 
     const closeBtn = document.createElement("button");
-    closeBtn.className = "sh-close-btn";
+    closeBtn.type = "button";
+    closeBtn.className =
+      "ydd-button ydd-button--icon ydd-button--compact sh-close-btn";
     closeBtn.textContent = "×";
     closeBtn.setAttribute("aria-label", "Close history");
 
@@ -1012,6 +1013,8 @@ export class Search {
     const filterInput = document.createElement("input");
     filterInput.type = "text";
     filterInput.id = "sh-filter-input";
+    filterInput.className = "ydd-field";
+    filterInput.autocomplete = "off";
     filterInput.setAttribute("aria-label", "Filter search history");
     filterInput.placeholder = "Filter history…";
     filterRow.appendChild(filterInput);
@@ -1154,7 +1157,9 @@ export class Search {
         timeEl.textContent = this._formatTime(item.timestamp);
 
         const delBtn = document.createElement("button");
-        delBtn.className = "sh-delete-btn";
+        delBtn.type = "button";
+        delBtn.className = "ydd-button ydd-button--icon ydd-button--compact " +
+          "ydd-button--danger-hover sh-delete-btn";
         delBtn.textContent = "×";
         delBtn.title = "Remove this entry";
         delBtn.setAttribute("aria-label", `Remove search ${item.query}`);
@@ -1713,10 +1718,13 @@ export class Search {
         text: "Hide",
         value: "hide",
         width: "120px",
-        style:
-          "background-color: var(--bg-interactive); color: var(--text-primary);",
       },
-      { text: "Try again", value: "retry", width: "120px" },
+      {
+        text: "Try again",
+        value: "retry",
+        width: "120px",
+        variant: "primary",
+      },
     ]);
 
     if (result === "hide") {
@@ -2260,6 +2268,7 @@ export class Search {
       labelRow.append(label, count);
       const input = document.createElement("input");
       input.type = inputType;
+      input.className = "ydd-field";
       input.placeholder = placeholder;
       input.autocomplete = "off";
       input.spellcheck = false;
@@ -2299,10 +2308,12 @@ export class Search {
     const queryOptions = document.createElement("div");
     queryOptions.className = "ydd-search-query-options";
     const customParamRow = document.createElement("div");
-    customParamRow.className = "ydd-search-custom-param-row";
+    customParamRow.className =
+      "ydd-search-custom-param-row ydd-field-group";
     const customParamInput = document.createElement("input");
     customParamInput.type = "text";
-    customParamInput.className = "ydd-search-query-custom-input";
+    customParamInput.className =
+      "ydd-field ydd-field--compact ydd-search-query-custom-input";
     customParamInput.placeholder = "Custom parameter";
     customParamInput.maxLength = MAX_CUSTOM_SEARCH_QUERY_PARAM_LENGTH;
     customParamInput.autocomplete = "off";
@@ -2311,7 +2322,7 @@ export class Search {
     const customParamAddButton = document.createElement("button");
     customParamAddButton.type = "button";
     customParamAddButton.className =
-      "settings-button ydd-search-query-add-button";
+      "ydd-button ydd-button--compact ydd-search-query-add-button";
     customParamAddButton.textContent = "Add";
     customParamRow.append(customParamInput, customParamAddButton);
     const customParamError = document.createElement("span");
@@ -2337,11 +2348,11 @@ export class Search {
     actions.className = "ydd-add-tool-actions";
     const cancelButton = document.createElement("button");
     cancelButton.type = "button";
-    cancelButton.className = "settings-button ydd-add-tool-cancel";
+    cancelButton.className = "ydd-button ydd-add-tool-cancel";
     cancelButton.textContent = "Cancel";
     const addButton = document.createElement("button");
     addButton.type = "submit";
-    addButton.className = "settings-button";
+    addButton.className = "ydd-button ydd-button--primary";
     addButton.textContent = isEditing ? "Save" : "Add";
     actions.append(cancelButton, addButton);
 
@@ -2417,6 +2428,7 @@ export class Search {
         label.className = "ydd-search-query-option";
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
+        checkbox.className = "ydd-check";
         checkbox.value = param;
         checkbox.checked = selected.size ? selected.has(param) : index === 0;
         const text = document.createElement("span");
@@ -2434,7 +2446,7 @@ export class Search {
       ) {
         customParamError.textContent =
           "Use a parameter name beginning with a letter; letters, numbers, ., _, and - are allowed.";
-        customParamInput.classList.add("is-invalid");
+        customParamInput.setAttribute("aria-invalid", "true");
         return;
       }
       if (
@@ -2443,12 +2455,12 @@ export class Search {
       ) {
         customParamError.textContent =
           `You can add up to ${MAX_CUSTOM_SEARCH_QUERY_PARAMS} query parameters.`;
-        customParamInput.classList.add("is-invalid");
+        customParamInput.setAttribute("aria-invalid", "true");
         return;
       }
       customQueryParams.add(parameter);
       customParamInput.value = "";
-      customParamInput.classList.remove("is-invalid");
+      customParamInput.setAttribute("aria-invalid", "false");
       customParamError.textContent = "";
       renderQueryOptions();
       const checkbox = [...queryOptions.querySelectorAll("input")]
@@ -2559,7 +2571,7 @@ export class Search {
       addCustomQueryParameter();
     });
     customParamInput.addEventListener("input", () => {
-      customParamInput.classList.remove("is-invalid");
+      customParamInput.setAttribute("aria-invalid", "false");
       customParamError.textContent = "";
     });
     nameField.input.addEventListener("input", () => {
@@ -2650,8 +2662,6 @@ export class Search {
                   text: "Cancel",
                   value: "cancel",
                   width: "120px",
-                  style:
-                    "background: var(--bg-interactive); color: var(--text-primary);",
                 },
               ],
             );

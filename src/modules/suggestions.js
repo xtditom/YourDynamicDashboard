@@ -92,6 +92,7 @@ export async function requestSearchSuggestionConsent(endpointOverride = "") {
     [
       {
         text: "I Agree",
+        variant: "primary",
         value: ({ checkboxChecked }) => ({
           action: "agree",
           remember: checkboxChecked,
@@ -102,7 +103,6 @@ export async function requestSearchSuggestionConsent(endpointOverride = "") {
         text: "Cancel",
         value: "cancel",
         width: "130px",
-        style: "background: var(--bg-interactive); color: var(--text-primary);",
       },
     ],
     false,

@@ -72,8 +72,8 @@ export function openListModal({
   const empty = createEl("p", "ydd-list-note", `No ${noun}s yet.`);
   const limitNote = createEl("p", "ydd-list-note", limitMessage);
   const listActions = createEl("div", "ydd-add-tool-actions");
-  const closeButton = button("settings-button ydd-add-tool-cancel", "Close");
-  const addButton = button("settings-button", `Add ${Noun}`);
+  const closeButton = button("ydd-button ydd-add-tool-cancel", "Close");
+  const addButton = button("ydd-button ydd-button--primary", `Add ${Noun}`);
   listActions.append(closeButton, addButton);
   listView.append(list, empty, limitNote, listActions);
 
@@ -83,11 +83,12 @@ export function openListModal({
   const formError = createEl("span", "ydd-add-tool-form-error");
   formError.setAttribute("aria-live", "polite");
   const formActions = createEl("div", "ydd-add-tool-actions");
-  const cancelButton = button(
-    "settings-button ydd-add-tool-cancel",
-    "Cancel",
+  const cancelButton = button("ydd-button ydd-add-tool-cancel", "Cancel");
+  const saveButton = createEl(
+    "button",
+    "ydd-button ydd-button--primary",
+    "Save",
   );
-  const saveButton = createEl("button", "settings-button", "Save");
   saveButton.type = "submit";
   formActions.append(cancelButton, saveButton);
   form.append(fieldBox, formError, formActions);
@@ -110,8 +111,10 @@ export function openListModal({
       text.appendChild(createEl("span", "ydd-list-secondary", below));
     }
 
-    const action = (label, icon, act) => {
-      const control = button("ydd-list-action");
+    const action = (label, icon, act, variant = "") => {
+      const control = button(
+        `ydd-button ydd-button--icon ydd-list-action${variant}`,
+      );
       control.title = label;
       control.setAttribute("aria-label", `${label} ${number}`);
       if (icon) control.appendChild(icon());
@@ -121,8 +124,12 @@ export function openListModal({
     };
     element.itemId = item.id;
     element.editButton = action("Edit", editIcon, () => showForm(item));
-    element.deleteButton = action("Delete", deleteIcon, () =>
-      remove(item.id, index));
+    element.deleteButton = action(
+      "Delete",
+      deleteIcon,
+      () => remove(item.id, index),
+      " ydd-button--danger-hover",
+    );
     element.append(text, element.editButton, element.deleteButton);
     return element;
   }
@@ -193,6 +200,7 @@ export function openListModal({
     const input = createEl(field.multiline ? "textarea" : "input");
     if (field.multiline) input.setAttribute("rows", "4");
     else input.type = "text";
+    input.className = "ydd-field";
     // Firefox then keeps no value of these with the tab (#27).
     input.setAttribute("autocomplete", "off");
     input.setAttribute("maxlength", String(field.maxLength));

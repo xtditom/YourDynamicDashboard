@@ -528,14 +528,12 @@ export class AiTools {
           text: "Delete",
           value: "delete",
           width: "110px",
-          className: "settings-button danger",
+          variant: "danger",
         },
         {
           text: "Cancel",
           value: "cancel",
           width: "110px",
-          style:
-            "background: var(--bg-interactive); color: var(--text-primary);",
         },
       ],
     );
@@ -702,6 +700,7 @@ export class AiTools {
       labelRow.append(label, count);
       const input = document.createElement("input");
       input.type = inputType;
+      input.className = "ydd-field";
       input.placeholder = placeholder;
       input.autocomplete = "off";
       input.spellcheck = false;
@@ -734,11 +733,11 @@ export class AiTools {
     actions.className = "ydd-add-tool-actions";
     const cancelButton = document.createElement("button");
     cancelButton.type = "button";
-    cancelButton.className = "settings-button ydd-add-tool-cancel";
+    cancelButton.className = "ydd-button ydd-add-tool-cancel";
     cancelButton.textContent = "Cancel";
     const addButton = document.createElement("button");
     addButton.type = "submit";
-    addButton.className = "settings-button";
+    addButton.className = "ydd-button ydd-button--primary";
     addButton.textContent = "Add";
     actions.append(cancelButton, addButton);
 
@@ -957,8 +956,6 @@ export class AiTools {
                   text: "Cancel",
                   value: "cancel",
                   width: "120px",
-                  style:
-                    "background: var(--bg-interactive); color: var(--text-primary);",
                 },
               ],
             );

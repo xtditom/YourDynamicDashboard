@@ -164,7 +164,12 @@ function offerDownload(message, download) {
   return import("./utils.js")
     .then(({ showCustomModal }) =>
       showCustomModal(message, false, false, [
-        { text: "Download", value: download, width: "120px" },
+        {
+          text: "Download",
+          value: download,
+          width: "120px",
+          variant: "primary",
+        },
         { text: "Close", value: null, width: "120px" },
       ])
     )
@@ -246,7 +251,7 @@ function renderUnusableNotice() {
     const text = document.createElement("p");
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "settings-button";
+    button.className = "ydd-button ydd-button--compact";
     button.textContent = "Got it";
     button.addEventListener("click", () => {
       try {

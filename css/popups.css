@@ -656,9 +656,6 @@ body.has-custom-bg .tool-edit-button {
 .ydd-data-notice p {
   margin: 0 0 0.6rem;
 }
-.ydd-data-notice .settings-button {
-  padding: 0.3rem 0.9rem;
-}
 .ydd-notice-actions {
   display: flex;
   flex-wrap: wrap;
@@ -670,17 +667,16 @@ body.has-custom-bg .tool-edit-button {
   background: #262626;
   color: #f5f5f5;
   text-shadow: none;
+  --control-fill: #f5f5f5;
+  --control-ink: #111111;
+  --control-edge: #f5f5f5;
+  --control-focus: #f5f5f5;
 }
 .ydd-theme-notice p {
   padding-right: 1.25rem;
 }
-.ydd-theme-notice .settings-button {
-  border-color: #f5f5f5;
-  background: #f5f5f5;
-  color: #111111;
-}
-.ydd-theme-notice .settings-button:hover {
-  background: #d4d4d4;
+.ydd-notice-actions > .ydd-button {
+  flex: 1 1 auto;
 }
 .ydd-notice-close {
   position: absolute;

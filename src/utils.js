@@ -255,13 +255,11 @@ export async function chooseGeocodingResult(results, query, title) {
   const buttons = results.slice(0, 5).map((result, index) => ({
     text: `${index + 1}. ${formatLocationResult(result)}`,
     value: index,
-    width: "auto",
   }));
   buttons.push({
     text: "Cancel",
     value: null,
     width: "100px",
-    style: "background: var(--bg-interactive); color: var(--text-primary);",
   });
   const choice = await showCustomModal(
     `Several places match "${query}". Choose the location to use:`,
@@ -282,6 +280,9 @@ export function createEl(tag, className, text = "") {
   return el;
 }
 
+const dialogButtonClass = (variant) =>
+  variant ? `ydd-button ydd-button--${variant}` : "ydd-button";
+
 export function showCustomModal(
   message,
   isConfirm = false,
@@ -294,43 +295,26 @@ export function showCustomModal(
     const overlay = document.createElement("div");
     overlay.className = "hidden ydd-custom-modal-overlay";
     overlay.setAttribute("role", "presentation");
-    overlay.style.cssText = `
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(0,0,0,0.7); display: flex; justify-content: center;
-      align-items: center; z-index: 12000; opacity: 0; transition: opacity 0.3s;
-    `;
 
     const box = document.createElement("div");
-    box.className = "modal-box";
+    box.className = isCelebration
+      ? "modal-box ydd-dialog ydd-dialog--celebration"
+      : "modal-box ydd-dialog";
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
-    box.style.cssText = `
-      max-width: 400px; text-align: center;
-      opacity: 0; transform: scale(0.9); transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    `;
 
     const title = document.createElement("h2");
     title.id = `ydd-modal-title-${Date.now()}`;
     box.setAttribute("aria-labelledby", title.id);
-    title.style.cssText = "color: var(--accent-color); margin-bottom: 1rem;";
     if (isCelebration) {
       title.textContent = "🎉 Congratulations 🎊";
-      title.style.fontSize = "1.8rem";
     } else {
       title.textContent = modalOptions?.title ||
         (isConfirm ? "Confirm Action" : "Notice");
     }
 
     const text = document.createElement("p");
-    text.style.cssText =
-      "color: var(--text-secondary); font-size: 0.95rem; margin-bottom: 1.5rem; white-space: pre-line;";
-
-    if (isCelebration) {
-      text.style.fontSize = "1.2rem";
-      text.style.lineHeight = "1.6";
-      box.style.maxWidth = "550px";
-      box.style.padding = "2.5rem 2rem";
-    }
+    text.className = "ydd-dialog-text";
 
     if (modalOptions?.italicText && message.includes(modalOptions.italicText)) {
       const [before, after] = message.split(modalOptions.italicText);
@@ -352,6 +336,7 @@ export function showCustomModal(
       checkboxRow.className = "ydd-modal-checkbox";
       checkboxInput = document.createElement("input");
       checkboxInput.type = "checkbox";
+      checkboxInput.className = "ydd-check";
       checkboxInput.setAttribute(
         "aria-label",
         modalOptions.checkbox.label || "Remember choice",
@@ -363,8 +348,7 @@ export function showCustomModal(
     }
 
     const btnContainer = document.createElement("div");
-    btnContainer.style.cssText =
-      "display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;";
+    btnContainer.className = "ydd-dialog-actions";
 
     const cleanup = (result) => {
       document.removeEventListener("keydown", dialogKeyHandler);
@@ -382,9 +366,9 @@ export function showCustomModal(
     if (customButtons && Array.isArray(customButtons)) {
       customButtons.forEach((btnData) => {
         const btn = document.createElement("button");
-        btn.className = btnData.className || "settings-button";
-        btn.style.width = btnData.width || "auto";
-        if (btnData.style) btn.style.cssText += btnData.style;
+        btn.type = "button";
+        btn.className = dialogButtonClass(btnData.variant);
+        if (btnData.width) btn.style.width = btnData.width;
         btn.textContent = btnData.text;
         if (btnData.value === "cancel" && checkboxInput) {
           btn.disabled = checkboxInput.checked;
@@ -404,8 +388,11 @@ export function showCustomModal(
       });
     } else {
       const okBtn = document.createElement("button");
-      okBtn.className = "settings-button";
-      if (isDanger) okBtn.classList.add("danger-hover");
+      okBtn.type = "button";
+      // A destructive answer turns red under the pointer instead.
+      okBtn.className = dialogButtonClass(
+        isDanger ? "danger-hover" : "primary",
+      );
       okBtn.style.width = "120px";
       okBtn.textContent = isConfirm ? "Yes" : "OK";
       okBtn.addEventListener("click", () => cleanup(true));
@@ -413,9 +400,9 @@ export function showCustomModal(
 
       if (isConfirm) {
         const cancelBtn = document.createElement("button");
-        cancelBtn.className = "settings-button";
-        cancelBtn.style.cssText =
-          "width: 120px; background-color: var(--bg-interactive); color: var(--text-primary);";
+        cancelBtn.type = "button";
+        cancelBtn.className = dialogButtonClass();
+        cancelBtn.style.width = "120px";
         cancelBtn.textContent = "Cancel";
         cancelBtn.addEventListener("click", () => cleanup(false));
         btnContainer.appendChild(cancelBtn);
@@ -468,31 +455,20 @@ export function showCustomPrompt(message, defaultValue = "", options = {}) {
     const overlay = document.createElement("div");
     overlay.className = "hidden ydd-custom-modal-overlay";
     overlay.setAttribute("role", "presentation");
-    overlay.style.cssText = `
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(0,0,0,0.7); display: flex; justify-content: center;
-      align-items: center; z-index: 12000; opacity: 0; transition: opacity 0.3s;
-    `;
 
     const box = document.createElement("div");
-    box.className = "modal-box";
+    box.className = "modal-box ydd-dialog ydd-dialog--prompt";
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
-    box.style.cssText = `
-      width: 400px; max-width: 90%; text-align: left;
-      opacity: 0; transform: scale(0.9); transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    `;
 
     const title = document.createElement("p");
     title.id = `ydd-prompt-title-${Date.now()}`;
     box.setAttribute("aria-labelledby", title.id);
-    title.style.cssText =
-      "color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 0.8rem; font-weight: 500;";
+    title.className = "ydd-dialog-eyebrow";
     title.textContent = "Hello there, I'm YourDynamicDashboard";
 
     const text = document.createElement("p");
-    text.style.cssText =
-      "color: var(--text-primary); font-size: 1rem; margin-bottom: 1rem;";
+    text.className = "ydd-dialog-question";
     text.textContent = message;
 
     const input = document.createElement("input");
@@ -506,26 +482,19 @@ export function showCustomPrompt(message, defaultValue = "", options = {}) {
       : defaultValue;
     if (maxLength) input.maxLength = maxLength;
     input.setAttribute("aria-label", "Your answer");
-    input.style.cssText =
-      "width: 100%; box-sizing: border-box; margin-bottom: 1.5rem; padding: 10px; border-radius: 8px; border: 1px solid var(--bg-interactive); background: var(--bg-secondary); color: var(--text-primary); outline: none; transition: border-color 0.3s;";
-    input.onfocus =
-      () => (input.style.border = "1px solid var(--accent-color)");
-    input.onblur =
-      () => (input.style.border = "1px solid var(--bg-interactive)");
+    input.className = "ydd-field";
 
     const btnContainer = document.createElement("div");
-    btnContainer.style.cssText =
-      "display: flex; gap: 10px; justify-content: flex-end;";
+    btnContainer.className = "ydd-dialog-actions ydd-dialog-actions--end";
 
     const okBtn = document.createElement("button");
-    okBtn.className = "settings-button";
-    okBtn.style.cssText = "width: auto; padding: 8px 24px;";
+    okBtn.type = "button";
+    okBtn.className = dialogButtonClass("primary");
     okBtn.textContent = "OK";
 
     const cancelBtn = document.createElement("button");
-    cancelBtn.className = "settings-button";
-    cancelBtn.style.cssText =
-      "width: auto; padding: 8px 24px; background-color: var(--bg-interactive); color: var(--text-primary);";
+    cancelBtn.type = "button";
+    cancelBtn.className = dialogButtonClass();
     cancelBtn.textContent = "Cancel";
 
     btnContainer.appendChild(okBtn);

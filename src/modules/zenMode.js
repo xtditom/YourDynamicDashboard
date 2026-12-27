@@ -69,7 +69,7 @@ export class ZenModeController {
 
     const closeButton = document.createElement("button");
     closeButton.type = "button";
-    closeButton.className = "zen-notice-close";
+    closeButton.className = "ydd-button zen-notice-close";
     closeButton.textContent = "×";
     closeButton.disabled = true;
     closeButton.setAttribute("aria-label", "Close Zen Mode guidance");
@@ -90,7 +90,8 @@ export class ZenModeController {
 
     const understandButton = document.createElement("button");
     understandButton.type = "button";
-    understandButton.className = "zen-notice-understand hidden";
+    understandButton.className =
+      "ydd-button ydd-button--primary zen-notice-understand hidden";
     understandButton.textContent = "I understand";
 
     const timer = document.createElement("div");

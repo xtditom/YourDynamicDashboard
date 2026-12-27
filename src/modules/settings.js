@@ -2563,13 +2563,16 @@ export class SettingsManager {
         true,
         true,
         [
-          { text: "OK", value: "ok", width: "110px" },
+          {
+            text: "OK",
+            value: "ok",
+            width: "110px",
+            variant: "danger-hover",
+          },
           {
             text: "No",
             value: "no",
             width: "110px",
-            style:
-              "background: var(--bg-interactive); color: var(--text-primary);",
           },
         ],
       );
@@ -3155,8 +3158,6 @@ export class SettingsManager {
             text: "Cancel",
             value: "cancel",
             width: "100px",
-            style:
-              "background: var(--bg-interactive); color: var(--text-primary);",
           },
         ],
       );
@@ -3210,6 +3211,7 @@ export class SettingsManager {
       [
         {
           text: "I Agree",
+          variant: "primary",
           value: ({ checkboxChecked }) => {
             this._requestBrowserLocation();
             return {
@@ -3223,8 +3225,6 @@ export class SettingsManager {
           text: "Cancel",
           value: "cancel",
           width: "130px",
-          style:
-            "background: var(--bg-interactive); color: var(--text-primary);",
         },
       ],
       false,
@@ -3750,6 +3750,7 @@ export class SettingsManager {
         [
           {
             text: "OK",
+            variant: "primary",
             value: ({ checkboxChecked }) => ({
               action: "ok",
               remember: checkboxChecked,
@@ -3760,8 +3761,6 @@ export class SettingsManager {
             text: "Cancel",
             value: () => "cancel",
             width: "120px",
-            style:
-              "background: var(--bg-interactive); color: var(--text-primary);",
           },
         ],
         false,
@@ -5072,6 +5071,7 @@ export class SettingsManager {
       [
         {
           text: "Download previous data",
+          variant: "primary",
           value: () => downloadJson("ydd-previous-data.json", data),
         },
         { text: "Close", value: null, width: "120px" },

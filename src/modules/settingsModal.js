@@ -3635,13 +3635,16 @@ export class FullSettingsModal {
         true,
         false,
         [
-          { text: "Swap keys", value: "swap", width: "120px" },
+          {
+            text: "Swap keys",
+            value: "swap",
+            width: "120px",
+            variant: "primary",
+          },
           {
             text: "Cancel",
             value: "cancel",
             width: "120px",
-            style:
-              "background: var(--bg-interactive); color: var(--text-primary);",
           },
         ],
       );

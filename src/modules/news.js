@@ -595,6 +595,7 @@ async function requestNewsConsent(providers) {
     [
       {
         text: "I Agree",
+        variant: "primary",
         value: ({ checkboxChecked }) => ({
           action: "agree",
           remember: checkboxChecked,
@@ -607,7 +608,6 @@ async function requestNewsConsent(providers) {
         text: "Cancel",
         value: "cancel",
         width: "130px",
-        style: "background: var(--bg-interactive); color: var(--text-primary);",
       },
     ],
     false,

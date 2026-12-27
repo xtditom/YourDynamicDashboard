@@ -46,50 +46,88 @@
   cursor: pointer;
   user-select: none;
 }
-.ydd-modal-checkbox input,
-.sh-ghost-toggle input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  display: grid;
-  place-content: center;
-  border: 1.5px solid var(--text-secondary);
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-.ydd-modal-checkbox input {
-  width: 1rem;
-  height: 1rem;
-  margin: 0;
-}
-.sh-ghost-toggle input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
-}
-.ydd-modal-checkbox input:checked,
-.sh-ghost-toggle input[type="checkbox"]:checked {
-  border-color: var(--accent-color);
-  background: radial-gradient(
-    circle,
-    var(--accent-color) 0 38%,
-    transparent 42%
-  );
-}
-.ydd-modal-checkbox input:focus-visible,
-.sh-ghost-toggle input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: 2px;
-}
-.ydd-custom-modal-overlay .settings-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
+/* Confirm, notice and prompt dialogs (src/utils.js), which fade and grow in */
 .ydd-custom-modal-overlay {
-  z-index: 12200 !important;
+  position: fixed;
+  inset: 0;
+  z-index: 12200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.modal-box.ydd-dialog {
+  max-width: 400px;
+  text-align: center;
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.modal-box.ydd-dialog--prompt {
+  width: 400px;
+  max-width: 90%;
+  text-align: left;
+}
+.modal-box.ydd-dialog--celebration {
+  max-width: 550px;
+  padding: 2.5rem 2rem;
+}
+.modal-box.ydd-dialog h2 {
+  margin-bottom: 1rem;
+}
+.modal-box.ydd-dialog--celebration h2 {
+  font-size: 1.8rem;
+}
+.ydd-dialog-text {
+  margin-bottom: 1.5rem;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  white-space: pre-line;
+}
+.ydd-dialog--celebration .ydd-dialog-text {
+  font-size: 1.2rem;
+  line-height: 1.6;
+}
+.ydd-dialog-eyebrow {
+  margin-bottom: 0.8rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.ydd-dialog-question {
+  margin-bottom: 1rem;
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+.ydd-dialog--prompt > .ydd-field {
+  width: 100%;
+  margin-bottom: 1.5rem;
+}
+.ydd-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.ydd-dialog-actions--end {
+  justify-content: flex-end;
+}
+/* The buttons share the row, and a long label wraps inside its button. */
+.ydd-dialog-actions > .ydd-button {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: var(--control-height, 34px);
+  max-width: 100%;
+  padding-block: 0.3rem;
+  white-space: normal;
+}
+.ydd-dialog-actions--end > .ydd-button {
+  flex: 0 0 auto;
+  padding-inline: 1.5rem;
 }
 
 .ydd-add-tool-overlay {
@@ -212,58 +250,21 @@
   font-weight: 400;
 }
 .ydd-add-tool-count.is-over-limit {
-  color: #ef4444;
+  color: var(--control-danger-ink, #ff9d9d);
   font-weight: 700;
 }
-.ydd-add-tool-field input,
-.ydd-add-tool-field textarea {
+.ydd-add-tool-field > .ydd-field {
   width: 100%;
-  box-sizing: border-box;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--form-control-border, var(--border-color));
-  border-radius: 8px;
-  outline: none;
-  background-color: var(--form-control-bg, var(--bg-interactive));
-  color: var(--form-control-text, var(--text-primary)) !important;
-  caret-color: var(--accent-color, #ffffff);
-  font: inherit;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color
-    0.2s ease;
 }
 .ydd-add-tool-field textarea {
-  line-height: 1.45;
   resize: none;
-}
-.ydd-add-tool-field input:focus,
-.ydd-add-tool-field textarea:focus {
-  border-color: var(--accent-color);
-  background-color: var(--bg-secondary);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
-}
-.ydd-add-tool-field input::placeholder,
-.ydd-add-tool-field textarea::placeholder {
-  color: var(
-    --form-control-placeholder,
-    var(--text-secondary, var(--text-placeholder, #b8c0cc))
-  ) !important;
-  opacity: 1;
-}
-.ydd-add-tool-field input.is-invalid,
-.ydd-add-tool-field textarea.is-invalid {
-  border-color: #ef4444;
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
-}
-.ydd-add-tool-field.is-readonly input {
-  cursor: not-allowed;
-  opacity: 0.72;
-  background-color: var(--bg-interactive);
 }
 .ydd-add-tool-error,
 .ydd-add-tool-form-error {
   display: block;
   min-height: 1.1em;
   margin-top: 0.3rem;
-  color: #ef4444;
+  color: var(--control-danger-ink, #ff9d9d);
   font-size: 0.75rem;
 }
 .ydd-add-tool-form-error {
@@ -275,12 +276,8 @@
   gap: 0.65rem;
   margin-top: 0.35rem;
 }
-.ydd-add-tool-actions .settings-button {
+.ydd-add-tool-actions > .ydd-button {
   flex: 1;
-}
-.ydd-add-tool-cancel {
-  background: var(--bg-interactive);
-  color: var(--text-primary);
 }
 .ydd-search-query-fieldset {
   min-width: 0;
@@ -315,27 +312,7 @@
   margin-top: 0.7rem;
 }
 .ydd-search-query-custom-input {
-  min-width: 0;
-  flex: 1 1 auto;
-  box-sizing: border-box;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid var(--form-control-border, var(--border-color));
-  border-radius: 7px;
-  outline: none;
-  background: var(--form-control-bg, var(--bg-interactive));
-  color: var(--form-control-text, var(--text-primary));
-  font: inherit;
-  font-size: 0.78rem;
-}
-.ydd-search-query-custom-input:focus {
-  border-color: var(--accent-color);
-}
-.ydd-search-query-custom-input.is-invalid {
-  border-color: #ef4444;
-}
-.ydd-search-query-add-button {
-  flex: 0 0 auto;
-  padding: 0.5rem 0.75rem;
+  flex: 1 1 0;
 }
 .ydd-search-custom-param-error {
   margin-bottom: -0.25rem;
@@ -348,31 +325,6 @@
   color: var(--form-control-text, var(--text-primary));
   font-size: 0.78rem;
   cursor: pointer;
-}
-.ydd-search-query-option input {
-  appearance: none;
-  -webkit-appearance: none;
-  display: grid;
-  place-content: center;
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  border: 1px solid var(--form-control-border, var(--border-color));
-  border-radius: 50%;
-  background: var(--form-control-bg, var(--bg-interactive));
-  cursor: pointer;
-}
-.ydd-search-query-option input:checked {
-  background: radial-gradient(
-    circle,
-    var(--accent-color) 0 38%,
-    transparent 42%
-  ), var(--form-control-bg, var(--bg-interactive));
-}
-.ydd-search-query-option input:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: 2px;
 }
 
 /* A dialog that manages a list of the user's own items (quotes, clocks). The
@@ -441,31 +393,13 @@
   text-overflow: ellipsis;
 }
 .ydd-list-action {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 8px;
-  background: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.ydd-list-action:hover {
-  background: var(--bg-interactive);
-  color: var(--text-primary);
+  --control-height: 32px;
+  --control-icon-ink: var(--text-secondary);
 }
 /* The display rules above would otherwise show what is hidden. */
 .ydd-list-view[hidden],
 .ydd-list[hidden] {
   display: none;
-}
-.ydd-list-view .ydd-add-tool-actions .settings-button:disabled,
-.ydd-list-form .ydd-add-tool-actions .settings-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 .ydd-list-note {
   margin: 0;
@@ -495,33 +429,12 @@ body.gradient-mode-active.gradient-light .ydd-add-tool-modal h2,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal p,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal label,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal legend,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal span,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal input,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal textarea,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal button,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-search-query-option {
-  color: #ffffff !important;
-}
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal input::placeholder,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal textarea::placeholder {
-  color: rgba(255, 255, 255, 0.72) !important;
-}
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-add-tool-field input,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-add-tool-field textarea,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-search-query-custom-input,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-search-query-option input {
-  background: #34353d !important;
-  border-color: rgba(255, 255, 255, 0.62) !important;
+body.gradient-mode-active.gradient-light .ydd-add-tool-modal label span {
   color: #ffffff !important;
 }
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-search-engine-note,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-tool-icon-preview {
   background: rgba(20, 22, 30, 0.72) !important;
-}
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .settings-button {
-  background: #34353d !important;
-  border-color: rgba(255, 255, 255, 0.62) !important;
-  color: #ffffff !important;
 }
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-add-tool-error,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-add-tool-form-error {
@@ -585,11 +498,10 @@ body.transparency-active .ydd-custom-modal-overlay {
   position: absolute;
   top: 1rem;
   right: 1rem;
-  background: none;
-  border: none;
+}
+.ydd-button.modal-close {
+  --control-icon-ink: var(--text-secondary);
   font-size: 1.5rem;
-  color: var(--text-secondary);
-  cursor: pointer;
 }
 .modal-box h2 {
   color: var(--accent-color);
@@ -836,43 +748,17 @@ body.zen-mode .text-container {
   user-select: none;
   white-space: nowrap;
 }
-.sh-ghost-toggle input[type="checkbox"] {
-  flex-shrink: 0;
+.ydd-button.sh-clear-btn,
+.ydd-button.sh-close-btn,
+.ydd-button.sh-info-btn,
+.ydd-button.sh-delete-btn {
+  --control-icon-ink: var(--text-secondary);
 }
-.sh-clear-btn {
-  background: none;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-  white-space: nowrap;
-}
-.sh-clear-btn:hover {
-  background-color: rgba(197, 48, 48, 0.15);
-  color: #e53e3e;
-  border-color: #e53e3e;
-}
-.sh-close-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
+.ydd-button.sh-close-btn {
   font-size: 1.5rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 6px;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
 }
-.sh-close-btn:hover {
-  background-color: var(--bg-hover-translucent);
-  color: var(--text-primary);
+.ydd-button.sh-delete-btn {
+  font-size: 1.1rem;
 }
 
 .sh-filter-row {
@@ -880,23 +766,8 @@ body.zen-mode .text-container {
   flex-shrink: 0;
   border-bottom: 1px solid var(--border-color);
 }
-#sh-filter-input {
+.sh-filter-row > .ydd-field {
   width: 100%;
-  box-sizing: border-box;
-  background-color: var(--bg-interactive);
-  color: var(--text-primary);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 0.9rem;
-  outline: none;
-  transition: border-color 0.2s ease;
-}
-#sh-filter-input:focus {
-  border-color: var(--accent-color);
-}
-#sh-filter-input::placeholder {
-  color: var(--text-secondary);
 }
 
 #sh-list-container {
@@ -960,24 +831,6 @@ body.zen-mode .text-container {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.sh-delete-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 1.1rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 3px 6px;
-  border-radius: 6px;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-.sh-delete-btn:hover {
-  background-color: rgba(197, 48, 48, 0.15);
-  color: #e53e3e;
-}
-
 .sh-empty-msg {
   text-align: center;
   color: var(--text-secondary);
@@ -1001,22 +854,7 @@ body.zen-mode .text-container {
   white-space: nowrap;
 }
 .sh-info-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
-}
-.sh-info-btn:hover {
-  color: var(--accent-color);
-  background-color: var(--bg-hover-translucent);
+  --control-radius: 999px;
 }
 
 .sh-controls-row {
@@ -1035,25 +873,6 @@ body.zen-mode .text-container {
   cursor: default;
   white-space: nowrap;
 }
-.sh-auto-delete-select {
-  background-color: var(--bg-interactive);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 3px 6px;
-  font-size: 0.8rem;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.15s ease;
-}
-.sh-auto-delete-select:focus {
-  border-color: var(--accent-color);
-}
-.sh-auto-delete-select option {
-  background-color: var(--bg-secondary);
-  color: var(--text-primary);
-}
-
 .sh-modal-header {
   flex-wrap: wrap;
   row-gap: 8px;
@@ -1104,12 +923,6 @@ body.force-white-text:not(.has-custom-bg) .popup-container .settings-note p,
 body.force-white-text:not(.has-custom-bg) .popup-container li,
 body.force-white-text:not(.has-custom-bg) .apps-footer {
   color: #000000 !important;
-}
-
-body.force-white-text:not(.has-custom-bg) #sh-filter-input,
-body.force-white-text:not(.has-custom-bg) .sh-auto-delete-select {
-  background-color: rgba(255, 255, 255, 0.1) !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
 }
 
 /* Force black text in overlay modals for light gradients */

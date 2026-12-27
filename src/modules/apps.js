@@ -509,7 +509,7 @@ export class AppGrid {
         text: "Delete",
         value: "delete",
         width: "90px",
-        className: "settings-button danger",
+        variant: "danger",
       });
     }
     if (selected.length === 1) {
@@ -519,7 +519,6 @@ export class AppGrid {
       text: "Cancel",
       value: "cancel",
       width: "90px",
-      style: "background: var(--bg-interactive); color: var(--text-primary);",
     });
 
     this._actionModalOpen = true;
@@ -818,6 +817,7 @@ export class AppGrid {
       labelRow.append(label, count);
       const input = document.createElement("input");
       input.type = inputType;
+      input.className = "ydd-field";
       input.placeholder = placeholder;
       input.autocomplete = "off";
       input.spellcheck = false;
@@ -860,7 +860,8 @@ export class AppGrid {
     if (hasDefaultOverride) {
       const resetButton = document.createElement("button");
       resetButton.type = "button";
-      resetButton.className = "settings-button danger ydd-add-app-reset";
+      resetButton.className =
+        "ydd-button ydd-button--danger ydd-add-app-reset";
       resetButton.textContent = "Reset";
       resetButton.addEventListener("click", () => {
         this.resetModifiedDefaultApp(app);
@@ -869,11 +870,11 @@ export class AppGrid {
     }
     const cancelButton = document.createElement("button");
     cancelButton.type = "button";
-    cancelButton.className = "settings-button ydd-add-tool-cancel";
+    cancelButton.className = "ydd-button ydd-add-tool-cancel";
     cancelButton.textContent = "Cancel";
     const saveButton = document.createElement("button");
     saveButton.type = "submit";
-    saveButton.className = "settings-button";
+    saveButton.className = "ydd-button ydd-button--primary";
     saveButton.textContent = isEditing ? "Save" : "Add";
     actions.append(cancelButton, saveButton);
     form.append(

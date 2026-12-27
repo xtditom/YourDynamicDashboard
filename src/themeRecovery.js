@@ -181,7 +181,7 @@ const NOTICE_TEXT = {
 function createButton(label, onClick) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "settings-button";
+  button.className = "ydd-button ydd-button--compact settings-button";
   button.textContent = label;
   button.addEventListener("click", onClick);
   return button;

@@ -19,7 +19,7 @@
    Each falls back to the theme's existing variable. No state changes a
    control's size or position: only a switch's thumb moves, and only sideways.
 
-   In use: full and mini settings. */
+   In use: full and mini settings, dialogs and notices. */
 
 :where(.ydd-button, .ydd-select, .ydd-segmented, .ydd-field, .ydd-switch, .ydd-check) {
   --_ink: var(--control-ink, var(--form-control-text));
@@ -224,6 +224,16 @@
 
 .ydd-button--danger-hover:active:not(:disabled) {
   background-color: #a92222;
+}
+
+/* A drawing with a colour of its own, such as a red trash can, turns white with
+   the button so that it still shows on the red. */
+.ydd-button--danger-hover:hover:not(:disabled) svg [fill]:not([fill="none"]) {
+  fill: currentColor;
+}
+
+.ydd-button--danger-hover:hover:not(:disabled) svg [stroke] {
+  stroke: currentColor;
 }
 
 /* A select keeps the browser's own list; only the closed box is styled. */
