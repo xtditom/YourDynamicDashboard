@@ -429,6 +429,8 @@ body.gradient-mode-active.gradient-light .ydd-add-tool-modal {
   --form-control-text: #ffffff;
   --control-fill: #34353d;
   --control-off: #3f4350;
+  /* The light theme's accent is too dark to stand out here. */
+  --control-on: oklch(from var(--switch-active-bg) max(l, 0.8) c h);
   --control-danger-ink: #ffb4b4;
   --text-primary: #ffffff;
   --text-secondary: rgba(255, 255, 255, 0.72);
