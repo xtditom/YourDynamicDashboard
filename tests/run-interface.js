@@ -454,7 +454,7 @@ async function clock(browser) {
   check("clock: the second dashboard follows",
     !second.seconds && !second.colon, JSON.stringify(second));
 
-  await click(browser, "#fs-clock-format-toggle + .slider");
+  await click(browser, "#fs-clock-format-24 + span");
   now = await clockState(browser);
   check("clock: 24 hour, seconds hidden, digits centred",
     /^\d\d:\d\d$/.test(now.text) && Math.abs(now.offset) <= 1.5,
@@ -462,7 +462,7 @@ async function clock(browser) {
   await press(browser, "Escape");
   if (flags.shots) await shot(browser, "clock-hidden-24h");
   await fullSettings();
-  await click(browser, "#fs-clock-format-toggle + .slider");
+  await click(browser, "#fs-clock-format-12 + span");
   now = await clockState(browser);
   check("clock: back to 12 hour, AM or PM keeps its space",
     /(AM|PM)$/.test(now.text) && Math.abs(now.offset) <= 1.5,

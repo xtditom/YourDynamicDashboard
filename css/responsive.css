@@ -165,6 +165,11 @@
     transform: scale(0.85);
     transform-origin: right center;
   }
+  .ydd-button,
+  .ydd-select,
+  .ydd-segmented {
+    --control-height: 28px;
+  }
 
   .app-icon {
     width: 36px !important;

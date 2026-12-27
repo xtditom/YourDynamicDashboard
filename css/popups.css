@@ -722,6 +722,9 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
 .setting-row {
   background-color: rgba(0, 0, 0, 0.05);
   display: flex;
+  /* A font's own line height would move every row below when a web font
+     arrives, or with another font chosen. */
+  line-height: 1.25;
   justify-content: space-between;
   align-items: center;
   padding: 0.75rem;

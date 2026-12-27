@@ -395,6 +395,61 @@ body[data-theme-id="default-dark"][data-theme="dark"]:not(.has-custom-bg) {
   --switch-active-bg: #000000;
 }
 
+/* Shared controls (css/controls.css): only what a theme's own variables do not
+   already give them. */
+body[data-theme-id="default-dark"][data-theme="dark"]:not(.has-custom-bg) {
+  --control-fill: #525252;
+  --control-ink: #f9fafb;
+  --control-off: #2a2a2a;
+  --control-off-edge: #969696;
+  --control-on: #e8e8e8;
+}
+
+/* Light themes have pale control colours, which already stand out on the
+   panel: no tint. The focus ring takes the control's text colour. */
+body[data-theme="light"]:not(.has-custom-bg) {
+  --control-tint: 0%;
+  --control-focus: var(--form-control-text);
+}
+
+/* Red and olive text: less of it in the fill, so that it still reads. */
+body[data-theme-id="theme-1"][data-theme="dark"]:not(.has-custom-bg) {
+  --control-tint: 4%;
+}
+
+body[data-theme-id="theme-7"][data-theme="dark"]:not(.has-custom-bg) {
+  --control-tint: 9%;
+}
+
+/* A navy "on" colour on bright blue: the pale rim is what sets it apart. */
+body[data-theme-id="theme-3"][data-theme="light"]:not(.has-custom-bg) {
+  --control-on-rim: 100%;
+}
+
+body.gradient-mode-active.gradient-light:not(.has-custom-bg) {
+  --control-fill: rgba(255, 255, 255, 0.94);
+  --control-off: #6b7188;
+  --control-off-edge: #3a4157;
+}
+
+body.gradient-mode-active.gradient-dark:not(.has-custom-bg) {
+  --control-fill: rgba(52, 55, 70, 0.92);
+  --control-off: #3f4350;
+  /* The gradient's own accent, light enough to read as "on". */
+  --control-on: oklch(from var(--switch-active-bg) max(l, 0.8) c h);
+  --control-selected: oklch(from var(--switch-active-bg) max(l, 0.8) c h);
+  --control-menu-fill: #12141c;
+  --control-menu-ink: #ffffff;
+}
+
+body.has-custom-bg {
+  --control-fill: rgba(52, 56, 68, 0.94);
+  --control-off: #3c404a;
+  --control-on: #ffffff;
+  --control-menu-fill: #12141a;
+  --control-menu-ink: #ffffff;
+}
+
 /* Gradient surface overrides */
 body.gradient-mode-active .widget-container {
   background-color: var(--widget-bg);

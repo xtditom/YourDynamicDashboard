@@ -1,0 +1,472 @@
+/* Shared controls: buttons, switches, selects, segmented controls, checkboxes
+   and text fields.
+
+   One soft solid look and one set of states for all of them. A theme or a
+   wallpaper changes a control only by setting the variables below
+   (css/themes.css), never by targeting these classes, so no rule here needs
+   !important.
+
+     --control-fill, --control-ink, --control-edge   buttons, selects, fields
+     --control-tint                                  text colour mixed into the fill
+     --control-off, --control-off-edge, --control-on switches and checkboxes
+     --control-on-rim                                how much rim an "on" switch has
+     --control-selected                              a chosen segment or button
+     --control-focus                                 the focus ring
+     --control-menu-fill, --control-menu-ink         a select's open list
+
+   Each falls back to the theme's existing variable. No state changes a
+   control's size or position: only a switch's thumb moves, and only sideways.
+
+   In use: full settings, General, "Clock & Display". */
+
+:where(.ydd-button, .ydd-select, .ydd-segmented, .ydd-field, .ydd-switch, .ydd-check) {
+  --_ink: var(--control-ink, var(--form-control-text));
+  /* Several themes give a control the colour of the panel it sits on. */
+  --_fill: var(
+    --control-fill,
+    color-mix(
+      in srgb,
+      var(--form-control-bg),
+      var(--form-control-text) var(--control-tint, 13%)
+    )
+  );
+  --_edge: var(--control-edge, color-mix(in srgb, var(--_fill), var(--_ink) 18%));
+  --_off: var(--control-off, var(--switch-bg));
+  --_off-edge: var(--control-off-edge, var(--switch-border));
+  --_on: var(--control-on, var(--switch-active-bg));
+  --_off-solid: var(--_off);
+  --_on-solid: var(--_on);
+  --_off-mark: var(--switch-thumb);
+  --_on-mark: var(--switch-thumb);
+  /* Behind text: the accent for a primary button, and the control's colours
+     the other way round for a choice, so both can be read. */
+  --_accent: var(--_on);
+  --_selected: var(--control-selected, var(--_ink));
+  --_selected-ink: var(--_fill);
+  --_focus: var(--control-focus, var(--text-primary));
+}
+
+/* The thumb, tick or selected text follows the colour it sits on: white on a
+   dark one, near black on a light one. This holds for custom and generated
+   themes too. */
+@supports (color: oklch(from red l c h)) {
+  :where(.ydd-button, .ydd-segmented, .ydd-switch, .ydd-check) {
+    --_selected-ink: oklch(from var(--_fill) l c h / 1);
+    /* A middling accent is darkened until white text reads on it. */
+    --_accent: oklch(
+      from var(--_on) min(l, 0.52 + max(0, l - 0.66) * 1000) c h / 1
+    );
+    --_off-solid: oklch(from var(--_off) l c h / 1);
+    --_on-solid: oklch(from var(--_on) l c h / 1);
+    --_off-mark: oklch(
+      from var(--_off) clamp(0.18, (0.66 - l) * 1000, 1) 0 0 / 1
+    );
+    --_on-mark: oklch(
+      from var(--_on) clamp(0.18, (0.66 - l) * 1000, 1) 0 0 / 1
+    );
+  }
+}
+
+/* Buttons and selects */
+.ydd-button,
+.ydd-select {
+  height: var(--control-height, 34px);
+  border: 1px solid var(--_edge);
+  border-radius: var(--control-radius, 8px);
+  background-color: var(--_fill);
+  color: var(--_ink);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.ydd-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0 0.9rem;
+  white-space: nowrap;
+}
+
+.ydd-button:hover:not(:disabled),
+.ydd-select:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--_edge), var(--_ink) 20%);
+  background-color: color-mix(in srgb, var(--_fill), var(--_ink) 10%);
+}
+
+.ydd-button:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--_fill), var(--_ink) 20%);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* The main action: the theme's accent */
+.ydd-button--primary {
+  border-color: color-mix(in srgb, var(--_accent), var(--_on-mark) 20%);
+  background-color: var(--_accent);
+  color: var(--_on-mark);
+}
+
+.ydd-button--primary:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--_accent), var(--_on-mark) 35%);
+  background-color: color-mix(in srgb, var(--_accent), #000000 12%);
+}
+
+.ydd-button--primary:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--_accent), #000000 22%);
+}
+
+/* A button that stays selected */
+.ydd-button[aria-pressed="true"] {
+  border-color: var(--_selected);
+  background-color: var(--_selected);
+  color: var(--_selected-ink);
+}
+
+.ydd-button[aria-pressed="true"]:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--_selected), var(--_selected-ink) 12%);
+}
+
+.ydd-button[aria-pressed="true"]:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--_selected), var(--_selected-ink) 22%);
+}
+
+/* Sizes */
+.ydd-button--compact {
+  --control-height: 28px;
+  --control-radius: 6px;
+  padding: 0 0.65rem;
+  font-size: 0.78rem;
+}
+
+/* Icon only: nothing drawn until it is pointed at */
+.ydd-button--icon {
+  width: var(--control-height, 34px);
+  padding: 0;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--control-icon-ink, var(--text-primary));
+  font-size: 1.05rem;
+}
+
+.ydd-button--icon:hover:not(:disabled) {
+  border-color: transparent;
+  background-color: color-mix(
+    in srgb,
+    var(--control-icon-ink, var(--text-primary)) 14%,
+    transparent
+  );
+}
+
+.ydd-button--icon:active:not(:disabled) {
+  background-color: color-mix(
+    in srgb,
+    var(--control-icon-ink, var(--text-primary)) 24%,
+    transparent
+  );
+}
+
+/* Destructive: red at rest, or only under the pointer */
+.ydd-button--danger {
+  --_fill: #c42b2b;
+  --_ink: #ffffff;
+  --_edge: color-mix(in srgb, #c42b2b, #ffffff 16%);
+}
+
+.ydd-button--danger:hover:not(:disabled) {
+  background-color: #a92222;
+}
+
+.ydd-button--danger:active:not(:disabled) {
+  background-color: #8f1c1c;
+}
+
+.ydd-button--danger-hover:hover:not(:disabled) {
+  border-color: color-mix(in srgb, #c42b2b, #ffffff 16%);
+  background-color: #c42b2b;
+  color: #ffffff;
+}
+
+.ydd-button--danger-hover:active:not(:disabled) {
+  background-color: #a92222;
+}
+
+/* A select keeps the browser's own list; only the closed box is styled. */
+.ydd-select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  padding: 0 2rem 0 0.75rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--_ink) 50%),
+    linear-gradient(135deg, var(--_ink) 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+
+.ydd-select option {
+  background-color: var(--control-menu-fill, var(--form-control-bg));
+  color: var(--control-menu-ink, var(--form-control-text));
+}
+
+/* Segmented controls: two or three choices, as radio buttons side by side */
+.ydd-segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: var(--control-height, 34px);
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--_edge);
+  border-radius: var(--control-radius, 8px);
+  background-color: var(--_fill);
+  color: var(--_ink);
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.ydd-segmented label {
+  position: relative;
+  display: flex;
+}
+
+.ydd-segmented input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ydd-segmented span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.7rem;
+  border-radius: calc(var(--control-radius, 8px) - 3px);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: background-color 0.15s ease;
+}
+
+.ydd-segmented input:hover:not(:disabled):not(:checked) + span {
+  background-color: color-mix(in srgb, var(--_ink) 12%, transparent);
+}
+
+.ydd-segmented input:active:not(:disabled):not(:checked) + span {
+  background-color: color-mix(in srgb, var(--_ink) 22%, transparent);
+}
+
+.ydd-segmented input:checked + span {
+  background-color: var(--_selected);
+  color: var(--_selected-ink);
+}
+
+.ydd-segmented input:disabled {
+  cursor: not-allowed;
+}
+
+/* Switches. The input stays in the tab order under the drawn track; the thumb
+   carries a cross when off and a check mark when on, in the track's colour. */
+.ydd-switch {
+  --_thumb: 18px;
+  --_icon: 10px;
+  --_travel: 20px;
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 24px;
+}
+
+.ydd-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+
+.ydd-switch .slider {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--_off-edge);
+  border-radius: 999px;
+  background-color: var(--_off);
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.15s ease;
+}
+
+/* Centred by the track itself, whatever its border rounds to. */
+.ydd-switch .slider::before,
+.ydd-switch .slider::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 2px;
+  width: var(--_thumb);
+  height: var(--_thumb);
+  margin: auto 0;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.ydd-switch .slider::before {
+  border-radius: 50%;
+  background-color: var(--_off-mark);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.ydd-switch .slider::after {
+  background-color: var(--_off-solid);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.4 2.4 7.6 7.6M7.6 2.4 2.4 7.6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / var(--_icon) var(--_icon) no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.4 2.4 7.6 7.6M7.6 2.4 2.4 7.6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / var(--_icon) var(--_icon) no-repeat;
+}
+
+.ydd-switch input:checked + .slider {
+  border-color: color-mix(
+    in srgb,
+    var(--_on),
+    var(--_off-edge) var(--control-on-rim, 35%)
+  );
+  background-color: var(--_on);
+}
+
+.ydd-switch input:checked + .slider::before {
+  background-color: var(--_on-mark);
+  transform: translateX(var(--_travel));
+}
+
+.ydd-switch input:checked + .slider::after {
+  background-color: var(--_on-solid);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.7 5.3 4 7.6 8.3 2.8' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.7 5.3 4 7.6 8.3 2.8' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  transform: translateX(var(--_travel));
+}
+
+.ydd-switch:hover input:not(:disabled) + .slider {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--_focus) 20%, transparent);
+}
+
+.ydd-switch:active input:not(:disabled) + .slider {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--_focus) 26%, transparent);
+}
+
+.ydd-switch--mini {
+  --_thumb: 12px;
+  --_icon: 8px;
+  --_travel: 16px;
+  width: 34px;
+  height: 18px;
+}
+
+/* Checkboxes */
+.ydd-check {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid var(--_off-edge);
+  border-radius: 5px;
+  background-color: var(--_fill);
+  cursor: pointer;
+}
+
+.ydd-check::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  border: solid transparent;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.ydd-check:checked {
+  background-color: var(--_on);
+}
+
+.ydd-check:checked::after {
+  border-color: var(--_on-mark);
+}
+
+.ydd-check:hover:not(:disabled) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--_focus) 20%, transparent);
+}
+
+/* Text fields */
+.ydd-field {
+  min-width: 0;
+  height: 34px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--_edge);
+  border-radius: 8px;
+  background-color: var(--_fill);
+  color: var(--_ink);
+  font-family: inherit;
+  font-size: 0.85rem;
+}
+
+.ydd-field::placeholder {
+  color: var(--control-placeholder, var(--form-control-placeholder));
+}
+
+.ydd-field:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--_edge), var(--_ink) 30%);
+}
+
+/* One focus ring for every control */
+.ydd-button:focus-visible,
+.ydd-select:focus-visible,
+.ydd-segmented:has(input:focus-visible),
+.ydd-field:focus-visible,
+.ydd-check:focus-visible,
+.ydd-switch input:focus-visible + .slider {
+  outline: 2px solid var(--_focus);
+  outline-offset: 2px;
+}
+
+/* Disabled */
+.ydd-button:disabled,
+.ydd-select:disabled,
+.ydd-segmented:has(input:disabled),
+.ydd-field:disabled,
+.ydd-check:disabled,
+.ydd-switch input:disabled + .slider {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* A disabled setting row is already dimmed as a whole. */
+.setting-row.disabled
+  :is(
+    .ydd-button,
+    .ydd-select,
+    .ydd-segmented,
+    .ydd-switch input:disabled + .slider
+  ) {
+  opacity: 1;
+}
+
+/* [css/controls.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
