@@ -455,28 +455,6 @@
   color: inherit;
 }
 
-/* Open full settings & info buttons in mini popup */
-#open-full-settings-btn,
-#info-btn {
-  background: none;
-  border: none;
-  color: var(--accent-color);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    background-color 0.2s,
-    transform 0.2s;
-}
-#open-full-settings-btn:hover,
-#info-btn:hover {
-  background-color: var(--bg-interactive);
-  transform: scale(1.1);
-}
-
 /* Responsive */
 @media (max-width: 700px) {
   #full-settings-modal {

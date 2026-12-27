@@ -3,6 +3,33 @@
 // Two or three choices side by side, as radio buttons: Tab reaches the chosen
 // one and the arrow keys change it. The group takes `value` and `disabled` and
 // receives `change` like a dropdown, so the same code can drive either.
+function likeDropdown(group, inputs) {
+  Object.defineProperties(group, {
+    value: {
+      get: () => inputs.find((input) => input.checked)?.value ?? "",
+      set: (value) => {
+        inputs.forEach((input) => {
+          input.checked = input.value === value;
+        });
+      },
+    },
+    disabled: {
+      get: () => inputs.every((input) => input.disabled),
+      set: (off) => {
+        inputs.forEach((input) => {
+          input.disabled = Boolean(off);
+        });
+      },
+    },
+  });
+  return group;
+}
+
+// For a group that is already in the page.
+export function bindSegmented(group) {
+  return likeDropdown(group, [...group.querySelectorAll("input")]);
+}
+
 export function createSegmented(id, options) {
   const group = document.createElement("div");
   group.id = id;
@@ -25,25 +52,7 @@ export function createSegmented(id, options) {
     return input;
   });
 
-  Object.defineProperties(group, {
-    value: {
-      get: () => inputs.find((input) => input.checked)?.value ?? "",
-      set: (value) => {
-        inputs.forEach((input) => {
-          input.checked = input.value === value;
-        });
-      },
-    },
-    disabled: {
-      get: () => inputs.every((input) => input.disabled),
-      set: (off) => {
-        inputs.forEach((input) => {
-          input.disabled = Boolean(off);
-        });
-      },
-    },
-  });
-  return group;
+  return likeDropdown(group, inputs);
 }
 
 // A dropdown gets no focus ring when the mouse opens it (css/controls.css).

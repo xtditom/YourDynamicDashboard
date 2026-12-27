@@ -658,10 +658,6 @@ body.has-custom-bg #quote-author {
   text-shadow: 0px 2px 4px rgba(0, 0, 0, 0.7);
 }
 
-body.has-custom-bg #custom-location-input::placeholder {
-  color: rgba(255, 255, 255, 0.7) !important;
-}
-
 body.has-custom-bg .widget-container,
 body.has-custom-bg .popup-container,
 body.has-custom-bg .corner-button,

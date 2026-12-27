@@ -8,6 +8,7 @@ import {
   withoutSavedTheme,
 } from "../items.js";
 import { redrawWhenUnused, trackUserInput } from "../fields.js";
+import { bindSegmented } from "../controls.js";
 import { applyFontFamily, syncFontSelect } from "./fontLoader.js";
 import {
   bindTabKeys,
@@ -1173,8 +1174,8 @@ export class SettingsManager {
       popup: document.getElementById("settings-popup"),
       tabs: document.querySelectorAll(".settings-tab-button"),
       panes: document.querySelectorAll(".settings-pane"),
-      clockType: document.getElementById("clock-type-toggle"),
-      clockFormat: document.getElementById("clock-format-toggle"),
+      clockType: document.getElementById("mini-clock-type"),
+      clockFormat: document.getElementById("mini-clock-format"),
       clockFormatRow: document.getElementById("clock-format-row"),
       hideGreetings: document.getElementById("hide-greetings-toggle"),
       dateToggle: document.getElementById("date-visibility-toggle"),
@@ -1207,7 +1208,7 @@ export class SettingsManager {
       locInput: document.getElementById("custom-location-input"),
       locSave: document.getElementById("save-location-btn"),
       locDetect: document.getElementById("settings-gps-btn"),
-      tempDisplayToggle: document.getElementById("temp-display-toggle"),
+      tempDisplay: document.getElementById("mini-temp-display"),
       shortcutList: document.getElementById("shortcuts-editor-list"),
       shortcutForm: document.getElementById("add-shortcut-form"),
       uploadBg: document.getElementById("upload-bg-button"),
@@ -1303,9 +1304,7 @@ export class SettingsManager {
         }
       }
       if (key === "clockType") {
-        if (this.els.clockType) {
-          this.els.clockType.checked = value === "analog";
-        }
+        this.showChoice(key, value);
         this.updateClockFormatState();
       }
       if (key === "showEditableText" && this.els.editableTextToggle) {
@@ -1371,6 +1370,7 @@ export class SettingsManager {
 
     const toggle = this._toggles?.get(key);
     if (toggle) toggle.el.checked = toggle.checked(value);
+    this.showChoice(key, value);
 
     if (key === "userShortcuts") {
       redrawWhenUnused(
@@ -1544,12 +1544,25 @@ export class SettingsManager {
 
   // State loading
   loadInitialState() {
-    this.bindSimpleToggle(this.els.clockType, "clockType", "analog");
-    this.bindSimpleToggle(this.els.clockFormat, "clockFormat", "24");
+    this.bindChoice(
+      this.els.clockType,
+      "clockType",
+      (value) => value === "analog" ? "analog" : "digital",
+    );
+    this.bindChoice(
+      this.els.clockFormat,
+      "clockFormat",
+      (value) => value === "24" ? "24" : "12",
+    );
     this.bindSimpleToggle(this.els.hideGreetings, "hideGreetings", false);
     this.bindSimpleToggle(this.els.dateToggle, "showDate", false);
     this.bindSimpleToggle(this.els.tempUnit, "tempUnit", "imperial");
-    this.bindSimpleToggle(this.els.tempDisplayToggle, "tempDisplayMode", true);
+    this.bindChoice(
+      this.els.tempDisplay,
+      "tempDisplayMode",
+      (value) => String(value === true),
+      (chosen) => chosen === "true",
+    );
     this.bindSimpleToggle(this.els.todo, "showTodo", true);
     this.bindSimpleToggle(this.els.apps, "showApps", true);
     this.bindSimpleToggle(this.els.ai, "showAiTools", true);
@@ -1797,7 +1810,7 @@ export class SettingsManager {
     ].includes(widgetControl);
     const shouldDisable = weatherHidden || !hasLocation;
 
-    [this.els.tempUnit, this.els.tempDisplayToggle].forEach((toggleEl) => {
+    [this.els.tempUnit, this.els.tempDisplay].forEach((toggleEl) => {
       if (toggleEl) {
         toggleEl.disabled = shouldDisable;
         const row = toggleEl.closest(".setting-row");
@@ -3393,6 +3406,23 @@ export class SettingsManager {
     createBtn(this.els.gradientContainer, THEMES.gradient, true);
   }
 
+  // A segmented control for a setting. `shown` gives the segment for a stored
+  // value, and `stored` the value a chosen segment saves.
+  bindChoice(group, key, shown, stored = (chosen) => chosen) {
+    if (!group) return;
+    bindSegmented(group);
+    (this._choices ||= new Map()).set(key, { group, shown });
+    group.value = shown(state.get(key));
+    group.addEventListener("change", () => {
+      state.set(key, stored(group.value));
+    });
+  }
+
+  showChoice(key, value) {
+    const choice = this._choices?.get(key);
+    if (choice) choice.group.value = choice.shown(value);
+  }
+
   bindSimpleToggle(el, key, trueValue, onUse = null) {
     if (!el) return;
     // A boolean `trueValue` only marks the setting as boolean: on means true.
@@ -3425,16 +3455,9 @@ export class SettingsManager {
     }
 
     el.addEventListener("change", () => {
-      const val = typeof trueValue === "boolean"
-        ? el.checked
-        : el.checked
-        ? trueValue
-        : key === "clockFormat"
-        ? "12"
-        : "digital";
       const saved = key === "tempUnit"
         ? state.set(key, el.checked ? "imperial" : "metric")
-        : state.set(key, val);
+        : state.set(key, el.checked);
       if (saved) onUse?.();
     });
   }
@@ -5154,33 +5177,16 @@ export class SettingsManager {
     const schedule = this.getRandomBackgroundSchedule();
 
     if (this.els.randomBgFreeze) {
-      if (mode === "freeze") {
-        this.els.randomBgFreeze.textContent = "Unfreeze";
-        this.els.randomBgFreeze.style.color = "var(--accent-color)";
-        this.els.randomBgFreeze.style.borderColor = "var(--accent-color)";
-        this.els.randomBgFreeze.classList.remove("hidden");
-      } else if (mode === "random") {
-        this.els.randomBgFreeze.textContent = "Freeze";
-        this.els.randomBgFreeze.style.color = "";
-        this.els.randomBgFreeze.style.borderColor = "";
-        this.els.randomBgFreeze.classList.remove("hidden");
-      } else {
-        this.els.randomBgFreeze.textContent = "Freeze";
-        this.els.randomBgFreeze.style.color = "";
-        this.els.randomBgFreeze.style.borderColor = "";
-        this.els.randomBgFreeze.classList.add("hidden");
-      }
+      const frozen = mode === "freeze";
+      this.els.randomBgFreeze.textContent = frozen ? "Unfreeze" : "Freeze";
+      this.els.randomBgFreeze.classList.toggle("is-selected", frozen);
+      this.els.randomBgFreeze.classList.toggle(
+        "hidden",
+        !frozen && mode !== "random",
+      );
     }
 
-    if (this.els.randomBgRnd) {
-      this.els.randomBgRnd.classList.toggle("hidden", mode === "random");
-      this.els.randomBgRnd.style.color = mode === "random"
-        ? "var(--accent-color)"
-        : "";
-      this.els.randomBgRnd.style.borderColor = mode === "random"
-        ? "var(--accent-color)"
-        : "";
-    }
+    this.els.randomBgRnd?.classList.toggle("hidden", mode === "random");
     if (this.els.randomBgSchedule) {
       this.els.randomBgSchedule.value = schedule;
       this.els.randomBgSchedule.classList.toggle("hidden", mode !== "random");
@@ -5189,6 +5195,15 @@ export class SettingsManager {
       this.els.randomBgUpdatedSticker.hidden =
         state.get("randomBgScheduleBadgeDismissed") === true;
     }
+  }
+
+  // Dims a row as a whole, and says so, so that its control is not dimmed a
+  // second time.
+  dimRow(control, dimmed) {
+    const row = control.closest(".setting-row");
+    if (!row) return;
+    row.style.opacity = dimmed ? "0.5" : "1";
+    row.classList.toggle("is-dimmed", dimmed);
   }
 
   updateAutoThemeGlowState() {
@@ -5210,20 +5225,17 @@ export class SettingsManager {
 
     if (this.els.autoThemeToggle) {
       this.els.autoThemeToggle.disabled = autoThemeDisabled;
-      const parentRow = this.els.autoThemeToggle.closest(".setting-row");
-      if (parentRow) parentRow.style.opacity = autoThemeDisabled ? "0.5" : "1";
+      this.dimRow(this.els.autoThemeToggle, autoThemeDisabled);
     }
 
     if (this.els.glowToggle) {
       this.els.glowToggle.disabled = glowDisabled;
-      const parentRow = this.els.glowToggle.closest(".setting-row");
-      if (parentRow) parentRow.style.opacity = glowDisabled ? "0.5" : "1";
+      this.dimRow(this.els.glowToggle, glowDisabled);
     }
 
     if (this.els.transparencyToggle) {
       this.els.transparencyToggle.disabled = glassDisabled;
-      const parentRow = this.els.transparencyToggle.closest(".setting-row");
-      if (parentRow) parentRow.style.opacity = glassDisabled ? "0.5" : "1";
+      this.dimRow(this.els.transparencyToggle, glassDisabled);
     }
 
     const advancedColorsContainer = document.getElementById(

@@ -707,6 +707,48 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   margin-bottom: 1rem;
 }
 
+/* The title, with a button in each corner */
+.mini-title {
+  position: relative;
+  margin-bottom: 1rem;
+  text-align: center;
+}
+#settings-popup .mini-title h2 {
+  display: inline-block;
+  margin: 0;
+}
+#info-btn,
+#open-full-settings-btn {
+  position: absolute;
+  top: 0;
+  --control-height: 32px;
+  --control-icon-ink: var(--accent-color);
+}
+#info-btn {
+  left: 0;
+}
+#open-full-settings-btn {
+  right: 0;
+}
+
+.mini-updates-row {
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+.mini-updates-row > .ydd-button {
+  width: 100%;
+  gap: 8px;
+}
+/* The theme swatches take the row's full width, under their label. */
+.mini-themes-row {
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 0.5rem;
+}
+.setting-row.mini-themes-row > .label {
+  margin-bottom: 4px;
+}
+
 /* Settings controls */
 .settings-content {
   flex-grow: 1;
@@ -762,6 +804,9 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   font-size: 0.75rem;
   margin-top: 1rem;
   padding-top: 1rem;
+}
+.settings-footer a {
+  color: inherit;
 }
 .settings-tabs {
   display: flex;
@@ -857,52 +902,22 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   flex: 0 0 auto;
 }
 
-.mini-bg-actions #upload-bg-button,
-.mini-bg-actions #remove-bg-button,
-.mini-bg-actions #random-bg-freeze-btn,
-.mini-bg-actions #random-bg-rnd-btn {
-  width: 68px !important;
-  flex: 0 0 68px !important;
-  padding: 0.4rem 0.25rem !important;
-  font-size: 0.75rem;
+/* A button keeps its width while its words change. The two upload buttons
+   stay narrow enough to leave their label on one line. */
+.mini-custom-bg-actions .ydd-button {
+  min-width: 4.25rem;
+  padding: 0 0.4rem;
 }
-
-.mini-bg-actions #random-bg-schedule-select {
-  width: 100px !important;
-  flex: 0 0 100px !important;
-  padding: 0.4rem 0.2rem !important;
-  font-size: 0.75rem;
-  border: 1px solid var(--form-control-border) !important;
-  border-radius: 8px !important;
-  background-color: var(--bg-interactive) !important;
-  color: var(--accent-color) !important;
+.mini-random-bg-actions .ydd-button {
+  min-width: 4.75rem;
+}
+.ydd-button.mini-location-save {
+  min-width: 4rem;
 }
 
 .mini-random-bg-label {
   align-self: flex-start;
   white-space: nowrap;
-}
-
-#edit-keys-btn,
-#edit-link-direction-btn,
-#upload-bg-button,
-#remove-bg-button,
-#random-bg-freeze-btn,
-#random-bg-rnd-btn {
-  width: 85px !important;
-  flex: 0 0 85px !important;
-  padding: 0.5rem 0 !important;
-  text-align: center;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  box-sizing: border-box;
-}
-#random-bg-schedule-select {
-  width: 125px !important;
-  flex: 0 0 125px !important;
-  padding: 0.5rem 0.25rem !important;
-  box-sizing: border-box;
 }
 
 .api-key-section {
@@ -917,26 +932,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   display: flex;
   gap: 0.5rem;
 }
-#custom-location-input {
-  flex-grow: 1;
-  border: 1px solid var(--form-control-border);
-  background-color: var(--form-control-bg);
-  color: var(--form-control-text);
-  padding: 0.5rem;
-  border-radius: 8px;
-  outline: none;
-}
-#custom-location-input::placeholder {
-  color: var(--form-control-placeholder);
-}
-
-#save-location-btn,
-#detect-location-btn {
-  flex-grow: 0;
-  padding: 0.5rem 0.75rem;
-  min-width: 40px;
-}
-
 .about-section {
   display: flex;
   flex-direction: column;
@@ -1081,14 +1076,6 @@ body.gradient-mode-active .settings-dropdown option {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
-}
-.mini-news-controls .settings-button {
-  white-space: nowrap;
-  padding: 0.35rem 0.55rem;
-  font-size: 0.75rem;
-}
-.mini-search-suggestion-select {
-  border-radius: 7px !important;
 }
 .mini-new-sticker {
   width: 3.2rem;

@@ -358,13 +358,6 @@ body.gradient-light .shortcut-editor-item .icon-container:hover .icon {
   max-width: 480px;
 }
 
-body.gradient-mode-active.gradient-dark #custom-location-input::placeholder {
-  color: #ffffff;
-}
-body.gradient-mode-active:not(.gradient-dark) #custom-location-input::placeholder {
-  color: #000000;
-}
-
 /* Responsive shortcuts */
 /* Beside the corner buttons, the bar stops short of them. */
 @media (max-width: 920px) {

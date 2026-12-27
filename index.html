@@ -449,12 +449,13 @@
     <!-- Mini settings -->
     <div id="settings-popup" class="popup-container" role="dialog"
       aria-labelledby="settings-popup-title" aria-hidden="true" inert>
-      <div style="position: relative; text-align: center; margin-bottom: 1rem">
+      <div class="mini-title">
         <button
+          type="button"
           id="info-btn"
+          class="ydd-button ydd-button--icon"
           aria-label="Open tips and tricks"
           title="Tips &amp; Tricks"
-          style="position: absolute; left: 0; top: 0"
         >
           <svg
             height="24"
@@ -468,13 +469,13 @@
             />
           </svg>
         </button>
-        <h2 id="settings-popup-title"
-          style="margin: 0; display: inline-block">Mini Settings</h2>
+        <h2 id="settings-popup-title">Mini Settings</h2>
         <button
+          type="button"
           id="open-full-settings-btn"
+          class="ydd-button ydd-button--icon"
           aria-label="Open full settings"
           title="Open Full Settings"
-          style="position: absolute; right: 0; top: 0"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -508,33 +509,60 @@
           aria-labelledby="quick-tab">
           <div class="setting-row">
             <div class="label">
-              <span>Analog Clock</span><small>Use the analog clock.</small>
+              <span id="mini-clock-type-label">Clock Style</span>
+              <small>Digital or analog clock.</small>
             </div>
-            <label class="toggle-switch">
-              <input autocomplete="off" type="checkbox" id="clock-type-toggle"
-                aria-label="Use analog clock" />
-              <span class="slider"></span>
-            </label>
+            <div id="mini-clock-type" class="ydd-segmented ydd-segmented--compact"
+              role="radiogroup" aria-labelledby="mini-clock-type-label">
+              <label>
+                <input autocomplete="off" type="radio" name="mini-clock-type"
+                  id="mini-clock-type-digital" value="digital" />
+                <span>Digital</span>
+              </label>
+              <label>
+                <input autocomplete="off" type="radio" name="mini-clock-type"
+                  id="mini-clock-type-analog" value="analog" />
+                <span>Analog</span>
+              </label>
+            </div>
           </div>
           <div class="setting-row" id="clock-format-row">
             <div class="label">
-              <span>Clock Format</span><small>Toggle for 24-hour format.</small>
+              <span id="mini-clock-format-label">Clock Format</span>
+              <small>Hours shown by the clock.</small>
             </div>
-            <label class="toggle-switch">
-              <input autocomplete="off" type="checkbox" id="clock-format-toggle"
-                aria-label="Use 24-hour clock format" />
-              <span class="slider"></span>
-            </label>
+            <div id="mini-clock-format" class="ydd-segmented ydd-segmented--compact"
+              role="radiogroup" aria-labelledby="mini-clock-format-label">
+              <label>
+                <input autocomplete="off" type="radio" name="mini-clock-format"
+                  id="mini-clock-format-12" value="12" />
+                <span>12-hour</span>
+              </label>
+              <label>
+                <input autocomplete="off" type="radio" name="mini-clock-format"
+                  id="mini-clock-format-24" value="24" />
+                <span>24-hour</span>
+              </label>
+            </div>
           </div>
           <div class="setting-row">
             <div class="label">
-              <span>Temperature Display</span><small>Switch between Min-Max and Feels like.</small>
+              <span id="mini-temp-display-label">Temperature Display</span>
+              <small>Shown under the temperature.</small>
             </div>
-            <label class="toggle-switch">
-              <input autocomplete="off" type="checkbox" id="temp-display-toggle"
-                aria-label="Show daily minimum and maximum temperatures" />
-              <span class="slider"></span>
-            </label>
+            <div id="mini-temp-display" class="ydd-segmented ydd-segmented--compact"
+              role="radiogroup" aria-labelledby="mini-temp-display-label">
+              <label>
+                <input autocomplete="off" type="radio" name="mini-temp-display"
+                  id="mini-temp-display-true" value="true" />
+                <span>Min&ndash;Max</span>
+              </label>
+              <label>
+                <input autocomplete="off" type="radio" name="mini-temp-display"
+                  id="mini-temp-display-false" value="false" />
+                <span>Feels like</span>
+              </label>
+            </div>
           </div>
           <div class="api-key-section">
             <div class="label">
@@ -558,29 +586,25 @@
                 </span>
               </span>
             </div>
-            <div class="api-key-input-wrapper" style="display: flex; gap: 8px">
+            <div class="api-key-input-wrapper ydd-field-group">
               <input autocomplete="off"
                 type="text"
                 id="custom-location-input"
+                class="ydd-field ydd-field--compact"
                 aria-label="Weather location"
                 placeholder="Enter city name..."
-                style="flex: 1"
               />
-              <button id="save-location-btn" class="settings-button"
+              <button type="button" id="save-location-btn"
+                class="ydd-button ydd-button--compact mini-location-save"
                 aria-label="Save weather location">
                 Save
               </button>
               <button
+                type="button"
                 id="settings-gps-btn"
                 aria-label="Detect my location"
-                class="settings-button"
+                class="ydd-button ydd-button--compact"
                 title="Detect My Location"
-                style="
-                  padding: 0 12px;
-                  display: flex;
-                  align-items: center;
-                  justify-content: center;
-                "
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18">
                   <g fill="none" fill-rule="evenodd">
@@ -616,8 +640,7 @@
               </span>
             </div>
             <select autocomplete="off" id="search-suggestion-mode-select"
-              aria-label="Search suggestion mode" class="settings-dropdown"
-              style="padding: 5px; border-radius: 5px; background: var(--bg-interactive); color: var(--text-primary); border: none;">
+              aria-label="Search suggestion mode" class="ydd-select ydd-select--compact">
               <option value="history-only">History Only</option>
               <option value="history-online">History + Online</option>
             </select>
@@ -646,13 +669,13 @@
               <small>Enable or configure news feeds.</small>
             </div>
             <div class="mini-news-controls">
-              <label class="toggle-switch" title="Enable news feeds">
+              <label class="ydd-switch" title="Enable news feeds">
                 <input autocomplete="off" type="checkbox" id="news-enabled-toggle"
                   aria-label="Enable news feeds" />
                 <span class="slider"></span>
               </label>
-              <button id="configure-news-btn"
-                class="settings-button">Configure</button>
+              <button type="button" id="configure-news-btn"
+                class="ydd-button ydd-button--compact">Configure</button>
             </div>
           </div>
           <div class="setting-row">
@@ -663,14 +686,7 @@
             <select autocomplete="off"
               id="widget-control-select"
               aria-label="Widget visibility"
-              class="settings-dropdown"
-              style="
-                padding: 5px;
-                border-radius: 5px;
-                background: var(--bg-interactive);
-                color: var(--text-primary);
-                border: none;
-              "
+              class="ydd-select ydd-select--compact"
             >
               <option value="all">All Visible</option>
               <option value="search-only">Search Only</option>
@@ -690,14 +706,7 @@
             <select autocomplete="off"
               id="shortcuts-position-select"
               aria-label="Shortcuts bar position"
-              class="settings-dropdown"
-              style="
-                padding: 5px;
-                border-radius: 5px;
-                background: var(--bg-interactive);
-                color: var(--text-primary);
-                border: none;
-              "
+              class="ydd-select ydd-select--compact"
             >
               <option value="bottom">Bottom</option>
               <option value="top">Top</option>
@@ -706,18 +715,11 @@
               <option value="hide">Hide</option>
             </select>
           </div>
-          <div class="setting-row"
-            style="margin-top: 0.5rem; justify-content: center;">
+          <div class="setting-row mini-updates-row">
             <button
+              type="button"
               id="check-for-updates-btn"
-              class="settings-button"
-              style="
-                width: 100%;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 8px;
-              "
+              class="ydd-button ydd-button--compact"
             >
               <svg
                 stroke="currentColor"
@@ -742,7 +744,7 @@
           <div class="setting-row">
             <div class="label">
               <span class="mini-dark-mode-label">
-                Dark / Light
+                Dark Mode
                 <span id="dark-mode-updated-sticker" class="fs-updated-sticker">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 36" role="img" aria-label="Updated">
                     <title>Updated</title>
@@ -753,7 +755,7 @@
                 </span>
               </span><small>Toggle the selected theme's appearance.</small>
             </div>
-            <label class="toggle-switch">
+            <label class="ydd-switch">
               <input autocomplete="off" type="checkbox" id="dark-mode-toggle"
                 aria-label="Toggle selected theme appearance" />
               <span class="slider"></span>
@@ -764,12 +766,14 @@
               <span>Custom BG</span><small>Upload your custom wallpaper.</small>
             </div>
             <div class="mini-bg-actions mini-custom-bg-actions">
-              <button id="upload-bg-button" class="settings-button"
-                aria-label="Upload custom background">Upload</button>
+              <button type="button" id="remove-bg-button"
+                class="ydd-button ydd-button--compact hidden"
+                aria-label="Remove custom background">Remove</button>
               <input autocomplete="off" type="file" id="bg-file-input" accept="image/*"
                 class="hidden" aria-label="Choose background image" />
-              <button id="remove-bg-button" class="settings-button hidden"
-                aria-label="Remove custom background">Remove</button>
+              <button type="button" id="upload-bg-button"
+                class="ydd-button ydd-button--compact"
+                aria-label="Upload custom background">Upload</button>
             </div>
           </div>
           <div class="setting-row">
@@ -796,10 +800,12 @@
               <small>Picsum wallpaper features.</small>
             </div>
             <div class="mini-bg-actions mini-random-bg-actions">
-              <button id="random-bg-rnd-btn" class="settings-button"
+              <button type="button" id="random-bg-rnd-btn"
+                class="ydd-button ydd-button--compact"
                 title="Get new random wallpaper"
                 aria-label="Get a new random background">New BG</button>
-              <button id="random-bg-freeze-btn" class="settings-button hidden"
+              <button type="button" id="random-bg-freeze-btn"
+                class="ydd-button ydd-button--compact hidden"
                 title="Freeze random background"
                 aria-label="Freeze random background">Freeze</button>
             </div>
@@ -808,7 +814,7 @@
             <div class="label">
               <span>Glow Effect</span><small>Toggle clock glow &amp; pulsing.</small>
             </div>
-            <label class="toggle-switch">
+            <label class="ydd-switch">
               <input autocomplete="off" type="checkbox" id="glow-effect-toggle"
                 aria-label="Enable glow effect" />
               <span class="slider"></span>
@@ -837,7 +843,7 @@
               </span>
               <small>Add a transparent glass effect to dashboard surfaces.</small>
             </div>
-            <label class="toggle-switch">
+            <label class="ydd-switch">
               <input autocomplete="off" type="checkbox" id="transparency-toggle"
                 aria-label="Enable Glassmorphism effect" />
               <span class="slider"></span>
@@ -857,9 +863,8 @@
                 </span>
               </span><small>Choose the dashboard font.</small>
             </div>
-            <select autocomplete="off" id="font-family-select" class="settings-dropdown"
-              aria-label="Choose dashboard font"
-              style="padding: 5px; border-radius: 5px; background: var(--bg-interactive); color: var(--text-primary); border: none;">
+            <select autocomplete="off" id="font-family-select" class="ydd-select ydd-select--compact"
+              aria-label="Choose dashboard font">
               <option value="outfit">Outfit</option>
               <option value="lexend">Lexend</option>
               <option value="inter">Inter</option>
@@ -870,9 +875,8 @@
               <option value="roboto-mono">Roboto Mono</option>
             </select>
           </div>
-          <div class="setting-row"
-            style="flex-direction: column; align-items: stretch; margin-top: 0.5rem;">
-            <div class="label" style="margin-bottom: 4px;">
+          <div class="setting-row mini-themes-row">
+            <div class="label">
               <span>Themes &amp; Presets</span><small>Click to apply theme or saved preset.</small>
             </div>
             <div id="mini-themes-grid" class="mini-themes-grid"></div>
@@ -888,7 +892,6 @@
           <a
             href="https://open-meteo.com/"
             target="_blank"
-            style="color: inherit"
             >Open-Meteo.com</a
           >
         </p>

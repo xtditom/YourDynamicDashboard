@@ -19,7 +19,7 @@
    Each falls back to the theme's existing variable. No state changes a
    control's size or position: only a switch's thumb moves, and only sideways.
 
-   In use: full settings. */
+   In use: full and mini settings. */
 
 :where(.ydd-button, .ydd-select, .ydd-segmented, .ydd-field, .ydd-switch, .ydd-check) {
   --_ink: var(--control-ink, var(--form-control-text));
@@ -615,7 +615,7 @@ textarea.ydd-field {
 }
 
 /* A disabled setting row is already dimmed as a whole. */
-.setting-row.disabled
+.setting-row:is(.disabled, .is-dimmed)
   :is(
     .ydd-button,
     .ydd-select,
