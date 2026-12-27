@@ -623,6 +623,13 @@ textarea.ydd-field {
   cursor: not-allowed;
 }
 
+/* Busy but still focusable (src/controls.js): looks as a disabled one does. */
+.ydd-button[aria-busy="true"]:not(:disabled),
+.ydd-field[aria-busy="true"]:not(:disabled) {
+  opacity: 0.45;
+  cursor: progress;
+}
+
 /* Waiting, not unavailable: the spinner stays at full strength. */
 .ydd-button.is-loading:disabled {
   opacity: 1;

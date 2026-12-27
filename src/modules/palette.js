@@ -993,7 +993,7 @@ export class CommandPalette {
         <div class="info-item" style="background: rgba(0, 0, 0, 0.15); padding: 1.2rem; border-radius: 8px;">
           <strong style="display: block; color: var(--text-primary); margin-bottom: 0.25rem; font-size: 0.95rem;">⌨️ Key Bindings</strong>
           <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
-            • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Ctrl + K</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Cmd + K</code>: Toggle Palette anywhere<br>
+            • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Ctrl + K</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Cmd + K</code>: Toggle Palette (works over Full Settings, not over other dialogs)<br>
             • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Arrow Up / Down</code>: Navigate commands list<br>
             • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Enter</code>: Execute selected command<br>
             • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Escape</code>: Close active panel or modal

@@ -25,6 +25,15 @@ function likeDropdown(group, inputs) {
   return group;
 }
 
+// Marks a field or button as busy without disabling it, which would drop
+// keyboard focus. It stays usable, so the caller refuses a second submission.
+export function setBusy(control, busy) {
+  if (!control) return;
+  control.setAttribute("aria-busy", String(busy));
+  if (control.tagName === "INPUT") control.readOnly = busy;
+  else control.setAttribute("aria-disabled", String(busy));
+}
+
 // For a group that is already in the page.
 export function bindSegmented(group) {
   return likeDropdown(group, [...group.querySelectorAll("input")]);

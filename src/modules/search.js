@@ -1,4 +1,5 @@
 import { moveItem } from "../items.js";
+import { setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import {
@@ -2598,6 +2599,7 @@ export class Search {
       event.preventDefault();
       if (isSubmitting || !validateFields()) return;
       isSubmitting = true;
+      setBusy(addButton, true);
       try {
         const current = state.get("customSearchEngines") || [];
         if (!isEditing && current.length >= MAX_CUSTOM_SEARCH_ENGINES) {
@@ -2683,6 +2685,7 @@ export class Search {
           "The search engine could not be saved.";
       } finally {
         isSubmitting = false;
+        setBusy(addButton, false);
       }
     });
 

@@ -58,7 +58,7 @@ import {
   syncSuggestionModeSelect,
   validateCustomSuggestionRelay,
 } from "./suggestions.js";
-import { createSegmented } from "../controls.js";
+import { createSegmented, setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
 
 // Modal configuration
@@ -1723,10 +1723,7 @@ export class FullSettingsModal {
       this._searchLocation();
     });
     this.els.fsLocInput.addEventListener("keydown", (e) => {
-      // Read-only while a search is running.
-      if (e.key === "Enter" && !this.els.fsLocInput.readOnly) {
-        this._searchLocation();
-      }
+      if (e.key === "Enter") this._searchLocation();
     });
     this.els.fsLocGps.addEventListener("click", () => {
       const sm = this._sm();
@@ -2936,6 +2933,8 @@ export class FullSettingsModal {
   }
 
   async _searchLocation() {
+    // One search at a time.
+    if (this.els.fsLocInput.readOnly) return;
     const city = this.els.fsLocInput.value.trim();
     if (!city) return;
     this._sm()?.recordWeatherLocationSaveUse?.();
@@ -2943,8 +2942,8 @@ export class FullSettingsModal {
     this._locationController?.abort();
     const controller = new AbortController();
     this._locationController = controller;
-    // Not disabled: that would take keyboard focus away from the field.
-    this.els.fsLocInput.readOnly = true;
+    setBusy(this.els.fsLocInput, true);
+    setBusy(this.els.fsLocSave, true);
     this.els.fsLocSave.textContent = "...";
     try {
       const results = getGeocodingResults(
@@ -2988,7 +2987,8 @@ export class FullSettingsModal {
       }
     } finally {
       if (requestId === this._locationRequestId) {
-        this.els.fsLocInput.readOnly = false;
+        setBusy(this.els.fsLocInput, false);
+        setBusy(this.els.fsLocSave, false);
         if (this.els.fsLocSave && this.els.fsLocSave.textContent === "...") {
           this.els.fsLocSave.textContent = "Save";
         }

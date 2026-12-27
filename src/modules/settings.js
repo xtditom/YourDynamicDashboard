@@ -8,7 +8,7 @@ import {
   withoutSavedTheme,
 } from "../items.js";
 import { redrawWhenUnused, trackUserInput } from "../fields.js";
-import { bindSegmented } from "../controls.js";
+import { bindSegmented, setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
 import { applyFontFamily, syncFontSelect } from "./fontLoader.js";
 import {
@@ -3041,6 +3041,8 @@ export class SettingsManager {
 
   // Location services
   async searchLocation() {
+    // One search at a time.
+    if (this.els.locInput.readOnly) return;
     const city = this.els.locInput.value.trim();
     if (!city) return;
     this.recordWeatherLocationSaveUse();
@@ -3049,8 +3051,8 @@ export class SettingsManager {
     this._locationController?.abort();
     const controller = new AbortController();
     this._locationController = controller;
-    // Not disabled: that would take keyboard focus away from the field.
-    this.els.locInput.readOnly = true;
+    setBusy(this.els.locInput, true);
+    setBusy(this.els.locSave, true);
     if (this.els.locSave) this.els.locSave.textContent = "...";
     try {
       const results = getGeocodingResults(
@@ -3094,7 +3096,8 @@ export class SettingsManager {
       }
     } finally {
       if (requestId === this._locationRequestId) {
-        this.els.locInput.readOnly = false;
+        setBusy(this.els.locInput, false);
+        setBusy(this.els.locSave, false);
         if (this.els.locSave && this.els.locSave.textContent === "...") {
           this.els.locSave.textContent = "Save";
         }
@@ -3460,10 +3463,7 @@ export class SettingsManager {
   setupMiscListeners() {
     if (this.els.locInput) {
       this.els.locInput.addEventListener("keydown", (e) => {
-        // Read-only while a search is running.
-        if (e.key === "Enter" && !this.els.locInput.readOnly) {
-          this.searchLocation();
-        }
+        if (e.key === "Enter") this.searchLocation();
       });
     }
     if (this.els.locSave) {

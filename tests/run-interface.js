@@ -1724,9 +1724,12 @@ async function stubCitySearch(directory) {
        const log = JSON.parse(localStorage.getItem("__searches") || "[]");
        localStorage.setItem("__searches", JSON.stringify([...log, String(url)]));
        const name = new URL(url).searchParams.get("name");
-       return Promise.resolve(
-         new Response(JSON.stringify({ results: CITIES[name] || [] })),
-       );
+       const reply = () =>
+         new Response(JSON.stringify({ results: CITIES[name] || [] }));
+       const delay = Number(localStorage.getItem("__searchDelay"));
+       return delay
+         ? new Promise((done) => setTimeout(() => done(reply()), delay))
+         : Promise.resolve(reply());
      };`,
   );
   const page = join(directory, "index.html");
@@ -2314,6 +2317,117 @@ async function dialogs(browser) {
     await key("Escape", undefined, 700);
     await see("Escape returns to the City field",
       { confirms: 0, settings: true, focus: "fs-location-input" });
+  }
+
+  // While a search or an "Add anyway" question is under way, the control looks
+  // busy, keeps the keyboard and sends nothing twice.
+  // For each element: aria-busy, disabled and how strongly it is drawn.
+  const looks = (...selectors) =>
+    browser.run(
+      `return ${JSON.stringify(selectors)}.map((selector) => {
+         const el = document.querySelector(selector);
+         return [el.getAttribute("aria-busy"), el.disabled,
+           getComputedStyle(el).opacity].join(" ");
+       }).join(", ");`,
+    );
+  const BUSY = "true false 0.45";
+  const FREE = "false false 1";
+
+  if (flags.prepare) {
+    const sent = async () =>
+      ((await stored(browser, "__searches")) || []).length;
+    const asked = async () => (await modalView(browser)).confirms;
+    for (
+      const [place, shortcut, field, save] of [
+        [
+          "Full Settings",
+          "s",
+          "#fs-location-input",
+          "#full-settings-modal .fs-location-save",
+        ],
+        ["Mini Settings", "m", "#custom-location-input", "#save-location-btn"],
+      ]
+    ) {
+      await open(browser, base({ __searchDelay: 2500 }));
+      await key(shortcut);
+      await focusOn(browser, field);
+      await typeText(browser, "London");
+      await key("Enter", undefined, 200);
+      const waiting = await looks(field, save);
+      if (flags.shots) await shot(browser, `busy-${shortcut}-city`);
+      await key("Enter", undefined, 100);
+      await browser.run(`${q(save)}.click();`);
+      const held = await focused(browser);
+      check(
+        `dialogs: ${place}: a running search looks busy and keeps the field`,
+        waiting === `${BUSY}, ${BUSY}` && held === field.slice(1),
+        `${waiting}; ${held}`,
+      );
+      await waitFor("the matches", async () => (await asked()) === 1);
+      check(
+        `dialogs: ${place}: Enter and Save send no second search`,
+        (await sent()) === 1 && (await asked()) === 1,
+        `${await sent()} sent`,
+      );
+      await key("Escape", undefined, 700);
+      const after = await looks(field, save);
+      await key("Enter", undefined, 200);
+      check(
+        `dialogs: ${place}: then another search can be sent`,
+        after === `${FREE}, ${FREE}` && (await sent()) === 2,
+        `${after}; ${await sent()} sent`,
+      );
+    }
+  }
+
+  const ADD = ".ydd-add-tool-overlay [type=submit]";
+  for (
+    const [what, openForm] of [
+      ["AI tool", async () => {
+        await key("a");
+        await click(browser, "#tool-edit-button");
+        await click(browser, "#tool-add-button");
+      }],
+      ["search engine", async () => {
+        await browser.run(
+          `(window.wrappedJSObject || window).YD_Search
+             .openCustomSearchEngineModal();`,
+        );
+        await sleep(500);
+      }],
+    ]
+  ) {
+    await open(browser, base());
+    await openForm();
+    await browser.run(
+      `const [name, link] = document.querySelectorAll(
+         ".ydd-add-tool-overlay .ydd-add-tool-field .ydd-field");
+       for (const [field, value] of [
+         [name, "Zzz"], [link, "https://zzz-nothing.invalid/x?k=1"],
+       ]) {
+         field.value = value;
+         field.dispatchEvent(new Event("input", { bubbles: true }));
+       }`,
+    );
+    await focusOn(browser, ADD);
+    await key("Enter", undefined, 700);
+    const waiting = await looks(ADD);
+    if (flags.shots) await shot(browser, `busy-add-${what.split(" ")[0]}`);
+    await browser.run(
+      `document.querySelector(".ydd-add-tool-overlay form").requestSubmit();`,
+    );
+    await sleep(500);
+    const now = await modalView(browser);
+    check(
+      `dialogs: ${what}: Add looks busy while it asks, and asks once`,
+      waiting === BUSY && now.confirms === 1 && now.focus === "Cancel",
+      `${waiting}; ${JSON.stringify(now)}`,
+    );
+    await key("Escape", undefined, 700);
+    const after = await looks(ADD);
+    await see(`${what}: answering no returns to Add`,
+      { confirms: 0, add: true, focus: "Add" });
+    check(`dialogs: ${what}: Add is free again`, after === FREE, after);
   }
 
   // Removing what opened the dialog: focus stays in the settings.

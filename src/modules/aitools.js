@@ -1,4 +1,5 @@
 import { AI_TOOLS, CONFIG, SOCIAL_LINKS } from "../config.js";
+import { setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import {
@@ -890,6 +891,7 @@ export class AiTools {
       if (!validateFields()) return;
 
       isSubmitting = true;
+      setBusy(addButton, true);
       try {
         const toolsKey = isSocial ? "customSocialLinks" : "customAiTools";
         const orderKey = isSocial ? "socialToolsOrder" : "aiToolsOrder";
@@ -980,6 +982,7 @@ export class AiTools {
         closeModal();
       } finally {
         isSubmitting = false;
+        setBusy(addButton, false);
       }
     });
 
