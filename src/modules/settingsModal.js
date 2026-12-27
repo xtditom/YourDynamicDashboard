@@ -592,7 +592,7 @@ export class FullSettingsModal {
     return row;
   }
 
-  _toggle(id, className = "toggle-switch") {
+  _toggle(id, className = "ydd-switch") {
     const label = this._el("label", { className });
     const input = this._el("input", { type: "checkbox", id });
     const slider = this._el("span", { className: "slider" });
@@ -617,20 +617,8 @@ export class FullSettingsModal {
     return this._el("div", { className: "settings-divider" });
   }
 
-  _dropdown(id, options, className = "settings-dropdown") {
-    const sel = this._el("select", {
-      id,
-      className,
-      ...(className === "settings-dropdown" && {
-        style: {
-          padding: "5px",
-          borderRadius: "5px",
-          background: "var(--bg-interactive)",
-          color: "var(--text-primary)",
-          border: "none",
-        },
-      }),
-    });
+  _dropdown(id, options) {
+    const sel = this._el("select", { id, className: "ydd-select" });
     options.forEach(([val, text]) => {
       sel.appendChild(this._el("option", { value: val, textContent: text }));
     });
@@ -751,9 +739,6 @@ export class FullSettingsModal {
   buildGeneralPane() {
     const pane = this._el("div");
 
-    // General is on the shared controls (css/controls.css); the other panes
-    // move once its look is approved.
-    const toggle = (id) => this._toggle(id, "ydd-switch");
     const clockChoice = createSegmented("fs-clock-type", [
       ["digital", "Digital"],
       ["analog", "Analog"],
@@ -762,11 +747,11 @@ export class FullSettingsModal {
       ["12", "12-hour"],
       ["24", "24-hour"],
     ]);
-    const secondsToggle = toggle("fs-hide-seconds-toggle");
-    const dateToggle = toggle("fs-date-toggle");
-    const greetToggle = toggle("fs-hide-greetings-toggle");
-    const editableToggle = toggle("fs-editable-text-toggle");
-    const disableAnimationsToggle = toggle("fs-disable-animations-toggle");
+    const secondsToggle = this._toggle("fs-hide-seconds-toggle");
+    const dateToggle = this._toggle("fs-date-toggle");
+    const greetToggle = this._toggle("fs-hide-greetings-toggle");
+    const editableToggle = this._toggle("fs-editable-text-toggle");
+    const disableAnimationsToggle = this._toggle("fs-disable-animations-toggle");
 
     this.els.fsClockType = clockChoice;
     this.els.fsClockFormat = formatChoice;
@@ -785,7 +770,7 @@ export class FullSettingsModal {
       ["search-quote", "Search & Quote"],
       ["weather-quote", "Weather & Quote"],
       ["nothing", "Nothing"],
-    ], "ydd-select");
+    ]);
     this.els.fsWidgetControl = widgetSelect;
 
     const formatRow = this._row(
@@ -934,7 +919,7 @@ export class FullSettingsModal {
       ["history-only", "History Only"],
       ["history-online", "History + Online"],
       ["history-custom", "History + Custom"],
-    ], "ydd-select");
+    ]);
     this.els.fsSearchSuggestionMode = suggestionModeSelect;
     suggestionModeSelect.addEventListener(
       "focus",
@@ -1150,7 +1135,8 @@ export class FullSettingsModal {
     );
 
     const uploadBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button",
       id: "fs-upload-bg",
       textContent: "Upload",
     });
@@ -1161,7 +1147,8 @@ export class FullSettingsModal {
       id: "fs-bg-file-input",
     });
     const removeBtn = this._el("button", {
-      className: "settings-button hidden",
+      type: "button",
+      className: "ydd-button hidden",
       id: "fs-remove-bg",
       textContent: "Remove",
     });
@@ -1170,15 +1157,18 @@ export class FullSettingsModal {
     this.els.fsRemoveBg = removeBtn;
 
     const bgControls = this._el("div", { className: "background-controls" });
-    bgControls.append(uploadBtn, bgFileInput, removeBtn);
+    // Upload keeps its place when Remove appears.
+    bgControls.append(removeBtn, bgFileInput, uploadBtn);
 
     const freezeBtn = this._el("button", {
-      className: "settings-button hidden",
+      type: "button",
+      className: "ydd-button hidden",
       id: "fs-freeze-btn",
       textContent: "Freeze",
     });
     const rndBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button",
       id: "fs-rnd-btn",
       textContent: "Random",
     });
@@ -1209,7 +1199,9 @@ export class FullSettingsModal {
     this.els.fsFreezeBtn = freezeBtn;
     this.els.fsRndBtn = rndBtn;
     this.els.fsRandomBgSchedule = scheduleSelect;
-    const rndControls = this._el("div", { className: "background-controls" });
+    const rndControls = this._el("div", {
+      className: "background-controls fs-random-controls",
+    });
     rndControls.append(freezeBtn, rndBtn, scheduleSelect);
 
     const blurSelect = this._dropdown("fs-blur-select", [
@@ -1245,7 +1237,8 @@ export class FullSettingsModal {
     pane.appendChild(this._section("Gradient Theme Presets", [gradientGrid]));
 
     const saveBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button fs-save-theme",
       textContent: "Save Current Theme",
     });
     this.els.fsSaveThemeBtn = saveBtn;
@@ -1253,21 +1246,16 @@ export class FullSettingsModal {
     this.els.fsSavedThemes = savedGrid;
     pane.appendChild(
       this._section("Saved Presets", [
-        this._el(
-          "div",
-          {
-            className: "setting-row",
-            style: { background: "transparent", padding: "0 0 10px 0" },
-          },
-          [saveBtn],
-        ),
+        this._el("div", { className: "setting-row fs-save-theme-row" }, [
+          saveBtn,
+        ]),
         savedGrid,
       ]),
     );
 
     const generateThemeBtn = this._el("button", {
       type: "button",
-      className: "settings-button fs-generate-theme-btn",
+      className: "ydd-button fs-generate-theme-btn",
       textContent: "Generate a Theme",
     });
     this.els.fsThemeGeneratorNewSticker = null;
@@ -1404,12 +1392,16 @@ export class FullSettingsModal {
     const inputsDiv = this._el("div", { className: "add-shortcut-inputs" });
     const nameInput = this._el("input", {
       type: "text",
+      className: "ydd-field ydd-field--compact",
+      "aria-label": "New shortcut name",
       placeholder: "Name (e.g., Google)",
       maxlength: "35",
       required: "",
     });
     const urlInput = this._el("input", {
       type: "text",
+      className: "ydd-field ydd-field--compact",
+      "aria-label": "New shortcut URL",
       placeholder: "URL (e.g., https://google.com)",
       maxlength: "2048",
       required: "",
@@ -1419,7 +1411,7 @@ export class FullSettingsModal {
     form.appendChild(
       this._el("button", {
         type: "submit",
-        className: "settings-button",
+        className: "ydd-button fs-shortcut-add",
         textContent: "Add Shortcut",
       }),
     );
@@ -1437,11 +1429,13 @@ export class FullSettingsModal {
     const pane = this._el("div");
 
     const backupBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button",
       textContent: "Backup",
     });
     const restoreBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button",
       textContent: "Restore",
     });
     const restoreInput = this._el("input", {
@@ -1450,7 +1444,8 @@ export class FullSettingsModal {
       className: "hidden",
     });
     const resetBtn = this._el("button", {
-      className: "settings-button danger",
+      type: "button",
+      className: "ydd-button ydd-button--danger",
       textContent: "Reset All",
     });
     this.els.fsBackup = backupBtn;
@@ -1465,12 +1460,12 @@ export class FullSettingsModal {
     const recoveryLabel = this._el("span");
     const recoveryDownload = this._el("button", {
       type: "button",
-      className: "settings-button",
+      className: "ydd-button",
       textContent: "Download",
     });
     const recoveryDelete = this._el("button", {
       type: "button",
-      className: "settings-button danger-hover",
+      className: "ydd-button ydd-button--danger-hover",
       textContent: "Delete",
     });
     const recoveryControls = this._el("div", {
@@ -1532,12 +1527,13 @@ export class FullSettingsModal {
 
     const keyContainer = this._el("div", { className: "fs-key-grid" });
     const keyNoteContainer = this._el("div");
+    // Keeps its space, so nothing moves when there is something to reset.
     const resetKeys = this._el("button", {
       type: "button",
-      className: "settings-button danger",
+      id: "fs-reset-keys",
+      className: "ydd-button ydd-button--danger is-invisible",
       textContent: "Reset Keyboard Shortcuts",
     });
-    resetKeys.hidden = true;
     this.els.fsKeyList = keyContainer;
     this.els.fsKeyNoteContainer = keyNoteContainer;
     this.els.fsResetKeys = resetKeys;
@@ -1550,20 +1546,22 @@ export class FullSettingsModal {
     );
 
     const updateBtn = this._el("button", {
-      className: "icon-button",
+      type: "button",
+      className: "ydd-button",
     }, [
       createUpdatesIcon(),
       this._el("span", { textContent: "Check for Updates" }),
     ]);
     const ghBtn = this._el("button", {
-      className: "icon-button",
+      type: "button",
+      className: "ydd-button",
     }, [
       createGithubIcon(),
       this._el("span", { textContent: "GitHub" }),
     ]);
     const ppLink = this._el("a", {
       href: "privacy-policy.html",
-      className: "icon-button",
+      className: "ydd-button",
       rel: "noopener noreferrer",
     }, [
       createPrivacyIcon(),
@@ -2434,7 +2432,7 @@ export class FullSettingsModal {
     const enabledToggle = this._toggle("fs-news-enabled-toggle");
     this.els.fsNewsEnabled = enabledToggle.input;
     const refreshButton = this._el("button", {
-      className: "settings-button fs-news-refresh-button",
+      className: "ydd-button fs-news-refresh-button",
       textContent: "Refresh",
       type: "button",
     });
@@ -2562,10 +2560,10 @@ export class FullSettingsModal {
         minutes,
       ) => [String(minutes), `${minutes} minutes`]),
     );
-    const position = this._dropdown("fs-news-position", [["top", "Top"], [
-      "bottom",
-      "Bottom",
-    ]]);
+    const position = createSegmented("fs-news-position", [
+      ["top", "Top"],
+      ["bottom", "Bottom"],
+    ]);
     this.els.fsNewsInterval = interval;
     this.els.fsNewsPosition = position;
     this.els.fsNewsPositionHelp = this._el("small", {
@@ -3233,12 +3231,6 @@ export class FullSettingsModal {
     if (this.els.fsGenerateThemeBtn) {
       const generatorDisabled = disabled || this._generateThemeCooldown;
       this.els.fsGenerateThemeBtn.disabled = generatorDisabled;
-      this.els.fsGenerateThemeBtn.style.pointerEvents = generatorDisabled
-        ? "none"
-        : "auto";
-      this.els.fsGenerateThemeBtn.style.cursor = generatorDisabled
-        ? "not-allowed"
-        : "pointer";
       this.els.fsGenerateThemeBtn.setAttribute(
         "aria-disabled",
         String(generatorDisabled),
@@ -3384,19 +3376,13 @@ export class FullSettingsModal {
       this.els.fsRemoveBg.classList.toggle("hidden", !hasBg);
     }
     if (this.els.fsFreezeBtn) {
-      if (mode === "freeze") {
-        this.els.fsFreezeBtn.textContent = "Unfreeze";
-        this.els.fsFreezeBtn.style.color = "var(--accent-color)";
-        this.els.fsFreezeBtn.classList.remove("hidden");
-      } else if (mode === "random") {
-        this.els.fsFreezeBtn.textContent = "Freeze";
-        this.els.fsFreezeBtn.style.color = "";
-        this.els.fsFreezeBtn.classList.remove("hidden");
-      } else {
-        this.els.fsFreezeBtn.textContent = "Freeze";
-        this.els.fsFreezeBtn.style.color = "";
-        this.els.fsFreezeBtn.classList.add("hidden");
-      }
+      const frozen = mode === "freeze";
+      this.els.fsFreezeBtn.textContent = frozen ? "Unfreeze" : "Freeze";
+      this.els.fsFreezeBtn.classList.toggle("is-selected", frozen);
+      this.els.fsFreezeBtn.classList.toggle(
+        "hidden",
+        !frozen && mode !== "random",
+      );
     }
     if (this.els.fsBlurRow) {
       this.els.fsBlurRow.classList.toggle("hidden", !hasBg);
@@ -3458,7 +3444,7 @@ export class FullSettingsModal {
       const inputsDiv = this._el("div", { className: "inputs" });
       const nameInput = this._el("input", {
         type: "text",
-        className: "name-input",
+        className: "ydd-field ydd-field--compact name-input",
         value: s.name,
         placeholder: "Name",
         maxlength: "35",
@@ -3466,7 +3452,7 @@ export class FullSettingsModal {
       });
       const urlInput = this._el("input", {
         type: "text",
-        className: "url-input",
+        className: "ydd-field ydd-field--compact url-input",
         value: s.url,
         placeholder: "URL",
         maxlength: "2048",
@@ -3507,21 +3493,22 @@ export class FullSettingsModal {
       urlInput.addEventListener("blur", triggerSave);
 
       const actionsDiv = this._el("div", { className: "actions" });
-      const resetIconBtn = this._el("button", {
-        type: "button",
-        className: "action-btn reset",
-        title: "Reset Custom Icon",
-      }, [createResetIcon()]);
+      const resetIconBtn = this._createResetIconButton(
+        "Reset Custom Icon",
+        () => {
+          const sm = this._sm();
+          if (!sm) return;
+          sm.updateShortcut(id, ...typed(), null, true);
+          this._renderShortcutEditor();
+        },
+      );
       resetIconBtn.setAttribute("aria-label", `Reset ${s.name} custom icon`);
-      resetIconBtn.hidden = !s.customIcon;
-      resetIconBtn.addEventListener("click", () => {
-        const sm = this._sm();
-        if (!sm) return;
-        sm.updateShortcut(id, ...typed(), null, true);
-        this._renderShortcutEditor();
-      });
+      // Keeps its space, so Delete stays where it is.
+      resetIconBtn.classList.toggle("is-invisible", !s.customIcon);
       const delBtn = this._el("button", {
-        className: "action-btn delete",
+        type: "button",
+        className:
+          "ydd-button ydd-button--icon ydd-button--compact ydd-button--danger-hover action-btn delete",
         title: "Delete",
         "aria-label": `Delete ${s.name} shortcut`,
       });
@@ -3560,7 +3547,7 @@ export class FullSettingsModal {
               letter?.remove();
               img.style.display = img.style.visibility = "";
               img.src = dataUrl;
-              resetIconBtn.hidden = false;
+              resetIconBtn.classList.remove("is-invisible");
             }
           };
           tempImg.onerror = () =>
@@ -3601,11 +3588,30 @@ export class FullSettingsModal {
   _createResetIconButton(title, onClick) {
     const button = this._el("button", {
       type: "button",
-      className: "action-btn reset",
+      className:
+        "ydd-button ydd-button--icon ydd-button--compact action-btn reset",
       title,
     }, [createResetIcon()]);
     button.addEventListener("click", onClick);
     return button;
+  }
+
+  // The key and link lists are drawn again after every change. The control that
+  // had the keyboard gets it back; a reset button that has just gone hands it
+  // to its row.
+  _holdFocus(container) {
+    const active = document.activeElement;
+    const id = active && container.contains(active) ? active.id : "";
+    const visible = Boolean(id) && active.matches(":focus-visible");
+    return () => {
+      if (!id) return;
+      let target = document.getElementById(id);
+      if (target?.classList.contains("is-invisible")) {
+        target = target.closest(".key-row")
+          ?.querySelector("input:checked, input[type=checkbox]");
+      }
+      target?.focus({ preventScroll: true, focusVisible: visible });
+    };
   }
 
   async _resetKeyBinding(action) {
@@ -3678,6 +3684,7 @@ export class FullSettingsModal {
   _renderKeyEditor() {
     const container = this.els.fsKeyList;
     if (!container) return;
+    const restoreFocus = this._holdFocus(container);
     container.replaceChildren();
     if (this.els.fsKeyNoteContainer) {
       this.els.fsKeyNoteContainer.replaceChildren();
@@ -3699,7 +3706,7 @@ export class FullSettingsModal {
         current.enabled !== baseline.enabled
       );
     });
-    if (this.els.fsResetKeys) this.els.fsResetKeys.hidden = !hasChanges;
+    this.els.fsResetKeys?.classList.toggle("is-invisible", !hasChanges);
 
     Object.entries(labels).forEach(([action, labelText]) => {
       let data = map[action];
@@ -3736,7 +3743,8 @@ export class FullSettingsModal {
         `Reset ${labelText}`,
         () => this._resetKeyBinding(action),
       );
-      resetButton.hidden = !changed;
+      resetButton.id = `fs-key-reset-${action}`;
+      resetButton.classList.toggle("is-invisible", !changed);
 
       if (data.fixed) {
         const status = this._el("span", {
@@ -3840,12 +3848,12 @@ export class FullSettingsModal {
         controls.appendChild(btn);
       }
 
-      const toggleLabel = this._el("label", {
-        className: "toggle-switch mini",
-      });
-      const checkbox = this._el("input", { type: "checkbox" });
+      const { wrapper: toggleLabel, input: checkbox } = this._toggle(
+        `fs-key-${action}`,
+        "ydd-switch ydd-switch--mini",
+      );
+      checkbox.setAttribute("aria-label", `${labelText} shortcut`);
       checkbox.checked = data.enabled;
-      toggleLabel.append(checkbox, this._el("span", { className: "slider" }));
       checkbox.addEventListener("change", () => {
         state.update("keyMap", (map) => ({
           ...map,
@@ -3884,12 +3892,14 @@ export class FullSettingsModal {
     if (this.els.fsKeyNoteContainer) {
       this.els.fsKeyNoteContainer.appendChild(note);
     } else container.appendChild(note);
+    restoreFocus();
   }
 
   // Link target editor
   _renderLinkDirectionEditor() {
     const container = this.els.fsLinkDirList;
     if (!container) return;
+    const restoreFocus = this._holdFocus(container);
     container.replaceChildren();
 
     let targets = state.get("linkTargets");
@@ -3908,7 +3918,6 @@ export class FullSettingsModal {
     const defaults = CONFIG.defaults.linkTargets;
 
     Object.entries(labels).forEach(([key, labelText]) => {
-      const isNewTab = (targets[key] || "_blank") === "_blank";
       const resetButton = this._createResetIconButton(
         `Reset ${labelText}`,
         () => {
@@ -3919,36 +3928,41 @@ export class FullSettingsModal {
           this._renderLinkDirectionEditor();
         },
       );
-      resetButton.hidden = targets[key] === defaults[key];
-      const row = this._el("div", { className: "key-row" });
-      row.appendChild(this._el("span", { textContent: labelText }));
-
-      const controls = this._el("div", { className: "key-controls" });
-      controls.appendChild(
-        this._el("span", {
-          textContent: isNewTab ? "New Tab" : "Same Tab",
-          style: { marginRight: "10px", fontSize: "0.9em", opacity: "0.8" },
-        }),
+      resetButton.id = `fs-link-reset-${key}`;
+      resetButton.classList.toggle(
+        "is-invisible",
+        targets[key] === defaults[key],
       );
-
-      const toggleLabel = this._el("label", {
-        className: "toggle-switch mini",
+      const row = this._el("div", { className: "key-row" });
+      const name = this._el("span", {
+        id: `fs-link-${key}-label`,
+        textContent: labelText,
       });
-      const checkbox = this._el("input", { type: "checkbox" });
-      checkbox.checked = isNewTab;
-      toggleLabel.append(checkbox, this._el("span", { className: "slider" }));
-      checkbox.addEventListener("change", () => {
+      row.appendChild(name);
+
+      const choice = createSegmented(`fs-link-${key}`, [
+        ["_blank", "New tab"],
+        ["_self", "Same tab"],
+      ]);
+      choice.classList.add("ydd-segmented--compact");
+      choice.setAttribute("aria-labelledby", name.id);
+      choice.value = (targets[key] || "_blank") === "_blank"
+        ? "_blank"
+        : "_self";
+      choice.addEventListener("change", () => {
         state.update("linkTargets", (stored) => ({
           ...stored,
-          [key]: checkbox.checked ? "_blank" : "_self",
+          [key]: choice.value,
         }));
         this._renderLinkDirectionEditor();
       });
-      controls.appendChild(toggleLabel);
-      controls.appendChild(resetButton);
+
+      const controls = this._el("div", { className: "key-controls" });
+      controls.append(choice, resetButton);
       row.appendChild(controls);
       container.appendChild(row);
     });
+    restoreFocus();
   }
 }
 // [src/modules/settingsModal.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)

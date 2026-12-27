@@ -637,7 +637,7 @@ body.transparency-active .ydd-custom-modal-overlay {
   padding: 0.5rem;
   border-bottom: 1px solid var(--bg-interactive);
 }
-.key-row span {
+.key-row > span {
   font-weight: 500;
   color: var(--text-primary);
 }
@@ -1118,7 +1118,8 @@ body.force-white-text:not(.has-custom-bg) .modal-box p,
 body.force-white-text:not(.has-custom-bg) .modal-box .modal-subtitle,
 body.force-white-text:not(.has-custom-bg) .info-item strong,
 body.force-white-text:not(.has-custom-bg) .info-item p,
-body.force-white-text:not(.has-custom-bg) .key-row span {
+body.force-white-text:not(.has-custom-bg) .key-row > span,
+body.force-white-text:not(.has-custom-bg) .key-row .key-fixed-status {
   color: #000000 !important;
 }
 

@@ -314,6 +314,47 @@ export async function checkTabs(browser, only = "") {
     return missed.length === 0 || `did not follow: ${missed.join(", ")}`;
   });
 
+  await check("news position and link directions follow from one tab to the other", async () => {
+    for (const tab of [first, second]) {
+      await openSettings(tab);
+      await run(tab, `byId("open-full-settings-btn")?.click();`);
+    }
+    // Choose in one tab, as a press on a segment does.
+    const choose = (tab, id, value) =>
+      run(
+        tab,
+        `byId(${JSON.stringify(`${id}-${value}`)}).checked = true;
+         byId(${JSON.stringify(`${id}-${value}`)})
+           .dispatchEvent(new Event("change", { bubbles: true }));`,
+      );
+    const missed = [];
+    const link = (tab, value) =>
+      until(
+        tab,
+        `return byId("fs-link-ai").value === ${JSON.stringify(value)} &&
+           JSON.parse(localStorage.getItem("linkTargets")).ai ===
+             ${JSON.stringify(value)} &&
+           byId("fs-link-reset-ai").classList.contains("is-invisible") ===
+             ${value === "_blank"};`,
+      );
+    for (const value of ["_self", "_blank"]) {
+      await choose(first, "fs-link-ai", value);
+      if (!await link(second, value)) missed.push(`link ${value}`);
+    }
+    for (const value of ["top", "bottom"]) {
+      await choose(first, "fs-news-position", value);
+      const followed = await until(
+        second,
+        `return byId("fs-news-position").value === ${JSON.stringify(value)} &&
+           localStorage.getItem("newsPosition") ===
+             ${JSON.stringify(JSON.stringify(value))};`,
+      );
+      if (!followed) missed.push(`news position ${value}`);
+    }
+    for (const tab of [first, second]) await closeSettings(tab);
+    return missed.length === 0 || `did not follow: ${missed.join(", ")}`;
+  });
+
   await check("world clocks follow from one tab to the other", async () => {
     const dialog = `document.querySelector(".ydd-list-modal")`;
     const press = (tab, selector) =>

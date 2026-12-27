@@ -551,7 +551,9 @@ body.gradient-mode-active #quote-author {
   opacity: 0;
   transition: opacity 0.2s;
 }
-.saved-preset-button:hover .delete-preset {
+.saved-preset-button:hover .delete-preset,
+.saved-preset-button:focus-visible .delete-preset,
+.saved-preset-button .delete-preset:focus-visible {
   opacity: 1;
 }
 
@@ -614,17 +616,13 @@ html.ydd-custom-bg-pending .fs-news-choice-check {
 }
 
 /* Wallpaper control contrast */
-body.has-custom-bg .settings-button,
-body.has-custom-bg #add-shortcut-form button,
-body.has-custom-bg #fs-add-shortcut-form button {
+body.has-custom-bg .settings-button {
   background-color: var(--form-control-bg) !important;
   color: var(--form-control-text) !important;
   border-color: var(--form-control-border) !important;
 }
 
-body.has-custom-bg .settings-button:hover,
-body.has-custom-bg #add-shortcut-form button:hover,
-body.has-custom-bg #fs-add-shortcut-form button:hover {
+body.has-custom-bg .settings-button:hover {
   background-color: rgba(20, 36, 60, 0.84) !important;
 }
 

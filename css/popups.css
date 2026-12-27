@@ -946,30 +946,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   display: flex;
   gap: 0.5rem;
 }
-.icon-button {
-  flex-grow: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  background-color: var(--bg-interactive);
-  color: var(--text-secondary);
-  border: none;
-  border-radius: 12px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  text-decoration: none;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
-}
-.icon-button:hover {
-  background-color: var(--bg-interactive-hover);
-  color: var(--text-primary);
-}
-
 .color-picker {
   -webkit-appearance: none;
   -moz-appearance: none;

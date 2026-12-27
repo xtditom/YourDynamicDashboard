@@ -228,14 +228,27 @@
   gap: 0.75rem;
 }
 
-.fs-generate-theme-btn {
+.ydd-button.fs-generate-theme-btn {
+  position: relative;
   width: 100%;
   font-weight: 700;
 }
 
-.fs-generate-theme-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
+.setting-row.fs-save-theme-row {
+  padding: 0 0 10px;
+  background: transparent;
+}
+.fs-save-theme-row > .ydd-button {
+  flex: 1 1 auto;
+}
+
+/* Random and its schedule take turns in one slot, so Freeze stays put. */
+.fs-random-controls > .ydd-select,
+.fs-random-controls > #fs-rnd-btn {
+  width: 10.5rem;
+}
+.fs-random-controls > #fs-freeze-btn {
+  min-width: 6rem;
 }
 
 /* Color picker grid */
@@ -268,21 +281,14 @@
   background: var(--bg-interactive);
   border-radius: 3px;
 }
-.fs-key-grid .action-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
-  font-size: 1rem;
-  line-height: 1;
+.ydd-button.action-btn {
+  --control-icon-ink: var(--text-secondary);
 }
-.fs-key-grid .action-btn:hover {
-  color: var(--accent-color);
-  transform: scale(1.1);
+
+.ydd-button.fs-shortcut-add {
+  width: 100%;
+  max-width: 480px;
+  font-weight: 600;
 }
 
 /* "Save" keeps its width while it reads "..." or "Saved". */
@@ -382,10 +388,6 @@
   white-space: nowrap;
 }
 
-.fs-generate-theme-btn {
-  position: relative;
-}
-
 .fs-generate-new-sticker {
   position: absolute;
   top: 50%;
@@ -414,11 +416,18 @@
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+.fs-backup-controls > .ydd-button {
+  flex: 1 1 auto;
+}
 
 /* About section */
 .fs-about-row {
   display: flex;
   gap: 0.5rem;
+}
+.fs-about-row > .ydd-button {
+  flex: 1 1 0;
+  gap: 0.75rem;
 }
 
 /* Footer */
@@ -570,9 +579,7 @@
   box-shadow: 0 0 0 1px var(--accent-color);
 }
 
-.fs-news-choice:has(input:disabled),
-.fs-news-pane .settings-dropdown:disabled,
-.fs-news-pane .toggle-switch:has(input:disabled) {
+.fs-news-choice:has(input:disabled) {
   cursor: not-allowed;
 }
 
@@ -597,8 +604,17 @@
   pointer-events: none;
 }
 
-.fs-news-pane .toggle-switch:has(input:disabled) {
-  pointer-events: none;
+/* The row or section is dimmed as a whole; its controls are not dimmed twice. */
+.fs-news-refresh-row:has(.fs-news-refresh-button:disabled) .ydd-button:disabled,
+.fs-news-headline-opacity-row.is-disabled .ydd-select:disabled,
+.fs-news-pane.is-disabled
+  :is(.fs-news-display-section, .fs-news-updates-section)
+  :is(
+    .ydd-select:disabled,
+    .ydd-segmented,
+    .ydd-switch input:disabled + .slider
+  ) {
+  opacity: 1;
 }
 
 .fs-news-help,
@@ -643,18 +659,13 @@
   display: flex;
   max-width: 250px;
   flex-direction: column;
+  align-items: flex-end;
   gap: 0.25rem;
   text-align: right;
 }
 
-.fs-news-refresh-button {
-  flex: 0 0 auto;
+.ydd-button.fs-news-refresh-button {
   min-width: 6.5rem;
-}
-
-.fs-news-refresh-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.35;
 }
 
 /* Light gradient settings surface */

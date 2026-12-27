@@ -19,7 +19,7 @@
    Each falls back to the theme's existing variable. No state changes a
    control's size or position: only a switch's thumb moves, and only sideways.
 
-   In use: full settings, General. */
+   In use: full settings. */
 
 :where(.ydd-button, .ydd-select, .ydd-segmented, .ydd-field, .ydd-switch, .ydd-check) {
   --_ink: var(--control-ink, var(--form-control-text));
@@ -106,6 +106,16 @@
   gap: 0.4rem;
   padding: 0 0.9rem;
   white-space: nowrap;
+  text-decoration: none;
+}
+
+.ydd-button[hidden] {
+  display: none;
+}
+
+/* Not shown, with its space kept, so its neighbours stay where they are */
+.ydd-button.is-invisible {
+  visibility: hidden;
 }
 
 .ydd-button:hover:not(:disabled),
@@ -135,18 +145,19 @@
   background-color: color-mix(in srgb, var(--_accent), #000000 22%);
 }
 
-/* A button that stays selected */
-.ydd-button[aria-pressed="true"] {
+/* A button that stays selected. `is-selected` is for one whose label says the
+   state, where aria-pressed would say it twice. */
+.ydd-button:is([aria-pressed="true"], .is-selected) {
   border-color: var(--_selected);
   background-color: var(--_selected);
   color: var(--_selected-ink);
 }
 
-.ydd-button[aria-pressed="true"]:hover:not(:disabled) {
+.ydd-button:is([aria-pressed="true"], .is-selected):hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--_selected), var(--_selected-ink) 12%);
 }
 
-.ydd-button[aria-pressed="true"]:active:not(:disabled) {
+.ydd-button:is([aria-pressed="true"], .is-selected):active:not(:disabled) {
   background-color: color-mix(in srgb, var(--_selected), var(--_selected-ink) 22%);
 }
 
@@ -597,6 +608,12 @@ textarea.ydd-field {
   cursor: not-allowed;
 }
 
+/* Waiting, not unavailable: the spinner stays at full strength. */
+.ydd-button.is-loading:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
 /* A disabled setting row is already dimmed as a whole. */
 .setting-row.disabled
   :is(
@@ -625,7 +642,7 @@ textarea.ydd-field {
   }
 
   .ydd-segmented input:checked + span,
-  .ydd-button[aria-pressed="true"],
+  .ydd-button:is([aria-pressed="true"], .is-selected),
   .ydd-check:checked {
     forced-color-adjust: none;
     background-color: Highlight;

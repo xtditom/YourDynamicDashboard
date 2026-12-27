@@ -149,58 +149,16 @@ body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) textarea[p
   background: #c7c7c7 !important;
 }
 
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button {
-  background-color: #c7c7c7 !important;
-}
-
 body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input):not(.ydd-field),
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder]:not(.ydd-field),
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button {
+body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder]:not(.ydd-field) {
   background: #b7c7bb !important;
   background: color-mix(in srgb, #c7c7c7 70%, #90c69e 30%) !important;
 }
 
 body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input):not(.ydd-field),
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder]:not(.ydd-field),
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button {
+body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder]:not(.ydd-field) {
   background: #ceccd8 !important;
   background: color-mix(in srgb, #c7c7c7 70%, #ded6ff 30%) !important;
-}
-
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover,
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button:hover,
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button:hover,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover {
-  background-color: #b8b8b8 !important;
-}
-
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button:hover {
-  background: #9ca99f !important;
-  background: color-mix(in srgb, #b7c7bb 85%, #000000 15%) !important;
-}
-
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button:hover,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button:hover {
-  background: #afadb8 !important;
-  background: color-mix(in srgb, #ceccd8 85%, #000000 15%) !important;
 }
 
 /* Light preset settings contrast */
