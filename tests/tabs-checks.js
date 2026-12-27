@@ -279,6 +279,41 @@ export async function checkTabs(browser, only = "") {
       `followed ${followed}, both ${both}, deleted ${deleted}`;
   });
 
+  await check("general settings choices follow from one tab to the other", async () => {
+    // Setting, its group, what is chosen, what is then stored.
+    const choices = [
+      ["clockType", "fs-clock-type", "analog", "analog"],
+      ["clockType", "fs-clock-type", "digital", "digital"],
+      ["clockFormat", "fs-clock-format", "24", "24"],
+      ["tempUnit", "fs-temp-unit", "imperial", "imperial"],
+      ["tempDisplayMode", "fs-temp-display", "true", true],
+      ["tempDisplayMode", "fs-temp-display", "false", false],
+      ["quoteSource", "fs-quote-source", "both", "both"],
+    ];
+    for (const tab of [first, second]) {
+      await openSettings(tab);
+      await run(tab, `byId("open-full-settings-btn")?.click();`);
+    }
+    const missed = [];
+    for (const [key, id, value, stored] of choices) {
+      await run(
+        first,
+        `byId(${JSON.stringify(id)}).value = ${JSON.stringify(value)};
+         byId(${JSON.stringify(id)}).dispatchEvent(new Event("change"));`,
+      );
+      const followed = await until(
+        second,
+        `return byId(${JSON.stringify(id)}).value ===
+           ${JSON.stringify(value)} &&
+           localStorage.getItem(${JSON.stringify(key)}) ===
+           ${JSON.stringify(JSON.stringify(stored))};`,
+      );
+      if (!followed) missed.push(`${key}=${value}`);
+    }
+    for (const tab of [first, second]) await closeSettings(tab);
+    return missed.length === 0 || `did not follow: ${missed.join(", ")}`;
+  });
+
   await check("world clocks follow from one tab to the other", async () => {
     const dialog = `document.querySelector(".ydd-list-modal")`;
     const press = (tab, selector) =>

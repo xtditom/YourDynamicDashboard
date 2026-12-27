@@ -468,7 +468,7 @@ async function clock(browser) {
     /(AM|PM)$/.test(now.text) && Math.abs(now.offset) <= 1.5,
     JSON.stringify(now));
 
-  await click(browser, "#fs-clock-type-toggle + .slider");
+  await click(browser, "#fs-clock-type-analog + span");
   now = await clockState(browser);
   check("clock: analog, the second dot is hidden",
     !now.digital && !now.dot, JSON.stringify(now));
@@ -1278,7 +1278,9 @@ const quoteState = async (browser) =>
          count: section?.querySelector(".fs-manage-quotes")
            .closest(".setting-row").querySelector("small").textContent,
          note: shown(section?.querySelector(".settings-note")),
-         fields: section?.querySelectorAll("input, textarea").length,
+         // The source is a choice of radios; this counts fields to type in.
+         fields: section?.querySelectorAll("input:not([type=radio]), textarea")
+           .length,
          settings: shown(document.querySelector("#full-settings-modal")),
          behind: document.querySelector("#full-settings-overlay")?.inert,
          open: Boolean(dialog?.closest(".is-open")),

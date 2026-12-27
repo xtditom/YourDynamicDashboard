@@ -47,6 +47,11 @@ export class KeyboardManager {
       }
       return;
     }
+    // A dropdown takes letters to pick an option, so they are not shortcuts.
+    if (tag === "SELECT") {
+      if (e.key === "Escape") this.closeAllPopups();
+      return;
+    }
 
     const map = state.get("keyMap");
 

@@ -1126,12 +1126,6 @@ body.gradient-mode-active .settings-dropdown option {
   flex: 1;
   min-width: 0;
 }
-.fs-suggestion-proxy-control input::placeholder {
-  opacity: 0.5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .fs-search-suggestion-label {
   display: inline-flex;
   align-items: center;

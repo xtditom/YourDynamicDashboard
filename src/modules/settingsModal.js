@@ -58,6 +58,7 @@ import {
   syncSuggestionModeSelect,
   validateCustomSuggestionRelay,
 } from "./suggestions.js";
+import { createSegmented } from "../controls.js";
 
 // Modal configuration
 const KEY_LABELS = Object.freeze({
@@ -600,30 +601,6 @@ export class FullSettingsModal {
     return { wrapper: label, input };
   }
 
-  // Two or three choices side by side (css/controls.css). They are radio
-  // buttons, so Tab reaches the chosen one and the arrow keys change it.
-  _segmented(id, options) {
-    const inputs = options.map(([value]) =>
-      this._el("input", {
-        type: "radio",
-        name: id,
-        id: `${id}-${value}`,
-        value,
-      })
-    );
-    const wrapper = this._el(
-      "div",
-      { id, className: "ydd-segmented", role: "radiogroup" },
-      options.map(([, text], i) =>
-        this._el("label", {}, [
-          inputs[i],
-          this._el("span", { textContent: text }),
-        ])
-      ),
-    );
-    return { wrapper, inputs };
-  }
-
   _section(title, children = []) {
     const sec = this._el("div", { className: "fs-section" });
     const heading = this._el("h3", { className: "fs-section-title" });
@@ -774,11 +751,14 @@ export class FullSettingsModal {
   buildGeneralPane() {
     const pane = this._el("div");
 
-    // "Clock & Display" is the first section on the shared controls
-    // (css/controls.css); the others move once their look is approved.
+    // General is on the shared controls (css/controls.css); the other panes
+    // move once its look is approved.
     const toggle = (id) => this._toggle(id, "ydd-switch");
-    const clockToggle = toggle("fs-clock-type-toggle");
-    const formatChoice = this._segmented("fs-clock-format", [
+    const clockChoice = createSegmented("fs-clock-type", [
+      ["digital", "Digital"],
+      ["analog", "Analog"],
+    ]);
+    const formatChoice = createSegmented("fs-clock-format", [
       ["12", "12-hour"],
       ["24", "24-hour"],
     ]);
@@ -788,8 +768,8 @@ export class FullSettingsModal {
     const editableToggle = toggle("fs-editable-text-toggle");
     const disableAnimationsToggle = toggle("fs-disable-animations-toggle");
 
-    this.els.fsClockType = clockToggle.input;
-    [this.els.fsClockFormat12, this.els.fsClockFormat24] = formatChoice.inputs;
+    this.els.fsClockType = clockChoice;
+    this.els.fsClockFormat = formatChoice;
     this.els.fsHideSeconds = secondsToggle.input;
     this.els.fsDateToggle = dateToggle.input;
     this.els.fsHideGreetings = greetToggle.input;
@@ -811,7 +791,7 @@ export class FullSettingsModal {
     const formatRow = this._row(
       "Clock Format",
       "Hours shown by the clock.",
-      formatChoice.wrapper,
+      formatChoice,
     );
     this.els.fsClockFormatRow = formatRow;
 
@@ -846,7 +826,7 @@ export class FullSettingsModal {
 
     pane.appendChild(
       this._section("Clock & Display", [
-        this._row("Analog Clock", "Use the analog clock.", clockToggle.wrapper),
+        this._row("Clock Style", "Digital or analog clock.", clockChoice),
         formatRow,
         this._row(
           "Hide Seconds",
@@ -877,23 +857,20 @@ export class FullSettingsModal {
     const locInput = this._el("input", {
       type: "text",
       id: "fs-location-input",
-      className: "fs-location-input",
+      className: "ydd-field",
       placeholder: "Enter city name...",
-      style: { flex: "3 1 0" },
+      "aria-label": "Weather location",
     });
     const locSave = this._el("button", {
-      className: "settings-button fs-location-action",
+      type: "button",
+      className: "ydd-button fs-location-save",
       textContent: "Save",
     });
     const locGps = this._el("button", {
-      className: "settings-button fs-location-action",
+      type: "button",
+      className: "ydd-button",
       title: "Detect My Location",
-      style: {
-        padding: "0 12px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      },
+      "aria-label": "Detect My Location",
     }, [createLocationIcon()]);
 
     this.els.fsLocInput = locInput;
@@ -917,26 +894,30 @@ export class FullSettingsModal {
     locRow.appendChild(
       this._el("div", { className: "label" }, [weatherLocationLabel]),
     );
-    const locWrapper = this._el("div", {
-      style: { display: "flex", gap: "8px" },
-    });
+    const locWrapper = this._el("div", { className: "ydd-field-group" });
     locWrapper.append(locInput, locSave, locGps);
     locRow.appendChild(locWrapper);
 
-    const tempToggle = this._toggle("fs-temp-unit-toggle");
-    const tempDisplay = this._toggle("fs-temp-display-toggle");
-    this.els.fsTempUnit = tempToggle.input;
-    this.els.fsTempDisplay = tempDisplay.input;
+    const tempUnit = createSegmented("fs-temp-unit", [
+      ["metric", "\u00b0C"],
+      ["imperial", "\u00b0F"],
+    ]);
+    const tempDisplay = createSegmented("fs-temp-display", [
+      ["true", "Min\u2013Max"],
+      ["false", "Feels like"],
+    ]);
+    this.els.fsTempUnit = tempUnit;
+    this.els.fsTempDisplay = tempDisplay;
 
     const tempUnitRow = this._row(
       "Temperature Unit",
-      "Toggle for Fahrenheit.",
-      tempToggle.wrapper,
+      "Unit for temperatures.",
+      tempUnit,
     );
     const tempDisplayRow = this._row(
       "Temperature Display",
-      "Switch between Min-Max and Feels like.",
-      tempDisplay.wrapper,
+      "Shown under the temperature.",
+      tempDisplay,
     );
     this.els.fsTempUnitRow = tempUnitRow;
     this.els.fsTempDisplayRow = tempDisplayRow;
@@ -953,7 +934,7 @@ export class FullSettingsModal {
       ["history-only", "History Only"],
       ["history-online", "History + Online"],
       ["history-custom", "History + Custom"],
-    ]);
+    ], "ydd-select");
     this.els.fsSearchSuggestionMode = suggestionModeSelect;
     suggestionModeSelect.addEventListener(
       "focus",
@@ -982,7 +963,7 @@ export class FullSettingsModal {
       // old address put back here would be saved over the current one.
       id: "fs-suggestion-relay-url",
       autocomplete: "off",
-      className: "fs-location-input",
+      className: "ydd-field",
       type: "url",
       placeholder:
         "https://ydd-search-suggestions.yddbyxtditom.workers.dev/suggest",
@@ -1014,15 +995,15 @@ export class FullSettingsModal {
 
   // Quote settings
   _buildQuotesSection() {
-    const sourceSelect = this._dropdown("fs-quote-source", [
+    const sourceChoice = createSegmented("fs-quote-source", [
       ["builtin", "Built-in"],
       ["mine", "Mine"],
       ["both", "Both"],
     ]);
-    this.els.fsQuoteSource = sourceSelect;
+    this.els.fsQuoteSource = sourceChoice;
     const manageButton = this._el("button", {
       type: "button",
-      className: "settings-button fs-manage-button fs-manage-quotes",
+      className: "ydd-button fs-manage-button fs-manage-quotes",
       "aria-haspopup": "dialog",
       textContent: "Manage Quotes",
     });
@@ -1039,7 +1020,7 @@ export class FullSettingsModal {
       this._row(
         "Quote Source",
         "Choose which quotes the card shows.",
-        sourceSelect,
+        sourceChoice,
       ),
       countRow,
       fallbackNote,
@@ -1653,22 +1634,22 @@ export class FullSettingsModal {
     const openBtn = document.getElementById("open-full-settings-btn");
     if (openBtn) openBtn.addEventListener("click", () => this.open());
 
-    this._bindToggle(this.els.fsClockType, "clockType", "analog");
-    this._clockFormatInputs().forEach((input) => {
-      input.addEventListener("change", () => {
-        if (input.checked) state.set("clockFormat", input.value);
-      });
-    });
-    this._bindToggle(this.els.fsHideSeconds, "hideSeconds", true);
-    this._bindToggle(this.els.fsDateToggle, "showDate", true);
-    this._bindToggle(this.els.fsHideGreetings, "hideGreetings", true);
+    this._bindChoice(this.els.fsClockType, "clockType");
+    this._bindChoice(this.els.fsClockFormat, "clockFormat");
+    this._bindToggle(this.els.fsHideSeconds, "hideSeconds");
+    this._bindToggle(this.els.fsDateToggle, "showDate");
+    this._bindToggle(this.els.fsHideGreetings, "hideGreetings");
     this._bindHideToggle(this.els.fsEditableText, "showEditableText");
     this.els.fsDisableAnimations.addEventListener("change", () => {
       state.set("disableAnimations", this.els.fsDisableAnimations.checked);
       this._recordDisableAnimationsToggle();
     });
-    this._bindToggle(this.els.fsTempUnit, "tempUnit", "imperial");
-    this._bindToggle(this.els.fsTempDisplay, "tempDisplayMode", true);
+    this._bindChoice(this.els.fsTempUnit, "tempUnit");
+    this._bindChoice(
+      this.els.fsTempDisplay,
+      "tempDisplayMode",
+      (value) => value === "true",
+    );
 
     this.els.fsWidgetControl.addEventListener(
       "change",
@@ -1682,8 +1663,8 @@ export class FullSettingsModal {
       "click",
       () => this._openListManager(WORLD_CLOCK_LIST, this.els.fsManageClocks),
     );
-    this.els.fsQuoteSource.addEventListener("change", (event) => {
-      state.set("quoteSource", event.target.value);
+    this.els.fsQuoteSource.addEventListener("change", () => {
+      state.set("quoteSource", this.els.fsQuoteSource.value);
       this._syncQuoteSettings();
     });
     this.els.fsSearchSuggestionMode.addEventListener(
@@ -2000,37 +1981,34 @@ export class FullSettingsModal {
     });
   }
 
-  _clockFormatInputs() {
-    return [this.els.fsClockFormat12, this.els.fsClockFormat24];
+  // Stored values as the choices show them; anything else shows the default.
+  _showChoice(key, value) {
+    const shown = {
+      clockType: [this.els.fsClockType, value === "analog" ? value : "digital"],
+      clockFormat: [this.els.fsClockFormat, value === "24" ? value : "12"],
+      tempUnit: [
+        this.els.fsTempUnit,
+        value === "imperial" ? value : "metric",
+      ],
+      tempDisplayMode: [this.els.fsTempDisplay, String(value === true)],
+    }[key];
+    if (shown) shown[0].value = shown[1];
+    // The analog clock has no hour format to choose.
+    if (key === "clockType" && this.els.fsClockFormatRow) {
+      const analog = value === "analog";
+      this.els.fsClockFormatRow.classList.toggle("disabled", analog);
+      this.els.fsClockFormat.disabled = analog;
+    }
   }
 
-  _showClockFormat(format) {
-    const shown = format === "24" ? "24" : "12";
-    this._clockFormatInputs().forEach((input) => {
-      input.checked = input.value === shown;
+  _bindChoice(group, key, stored = (value) => value) {
+    group.addEventListener("change", () => {
+      state.set(key, stored(group.value));
     });
   }
 
-  // The analog clock has no hour format to choose.
-  _lockClockFormat(locked) {
-    this.els.fsClockFormatRow.classList.toggle("disabled", locked);
-    this._clockFormatInputs().forEach((input) => {
-      input.disabled = locked;
-    });
-  }
-
-  _bindToggle(input, key, trueValue) {
-    input.addEventListener("change", () => {
-      if (typeof trueValue === "boolean") {
-        state.set(key, input.checked);
-      } else {
-        if (key === "tempUnit") {
-          state.set(key, input.checked ? "imperial" : "metric");
-        } else {
-          state.set(key, input.checked ? trueValue : "digital");
-        }
-      }
-    });
+  _bindToggle(input, key) {
+    input.addEventListener("change", () => state.set(key, input.checked));
   }
 
   _bindHideToggle(input, key) {
@@ -2269,8 +2247,8 @@ export class FullSettingsModal {
   }
 
   _syncToggle(key, value) {
+    this._showChoice(key, value);
     const map = {
-      clockType: { el: this.els.fsClockType, check: value === "analog" },
       hideSeconds: { el: this.els.fsHideSeconds, check: value === true },
       showDate: { el: this.els.fsDateToggle, check: value === true },
       hideGreetings: { el: this.els.fsHideGreetings, check: value === true },
@@ -2279,8 +2257,6 @@ export class FullSettingsModal {
         el: this.els.fsDisableAnimations,
         check: value === true,
       },
-      tempUnit: { el: this.els.fsTempUnit, check: value === "imperial" },
-      tempDisplayMode: { el: this.els.fsTempDisplay, check: value === true },
       darkMode: {
         el: this.els.fsDark,
         check: this.isDefaultThemeModeAvailable() && value === true,
@@ -2297,7 +2273,6 @@ export class FullSettingsModal {
     if (map[key]) {
       map[key].el.checked = map[key].check;
     }
-    if (key === "clockFormat") this._showClockFormat(value);
     if (key === "fontFamily" && this.els.fsFontFamily) {
       syncFontSelect(this.els.fsFontFamily, value);
     }
@@ -2311,26 +2286,19 @@ export class FullSettingsModal {
     if (key === "yd_city" && this.els.fsLocInput) {
       this.els.fsLocInput.value = value || "";
     }
-
-    if (key === "clockType") {
-      if (this.els.fsClockFormatRow) {
-        this._lockClockFormat(value === "analog");
-      }
-    }
   }
 
   // Modal population
   populateAll() {
-    this.els.fsClockType.checked = state.get("clockType") === "analog";
-    this._showClockFormat(state.get("clockFormat"));
+    ["clockFormat", "clockType", "tempUnit", "tempDisplayMode"].forEach(
+      (key) => this._showChoice(key, state.get(key)),
+    );
     this.els.fsHideSeconds.checked = state.get("hideSeconds") === true;
     this.els.fsDateToggle.checked = state.get("showDate") === true;
     this.els.fsHideGreetings.checked = state.get("hideGreetings") === true;
     this.els.fsEditableText.checked = state.get("showEditableText") === false;
     this.els.fsDisableAnimations.checked =
       state.get("disableAnimations") === true;
-    this.els.fsTempUnit.checked = state.get("tempUnit") === "imperial";
-    this.els.fsTempDisplay.checked = state.get("tempDisplayMode") === true;
     this.els.fsDark.checked = state.get("darkMode") === true;
     this.els.fsAutoTheme.checked = state.get("autoTheme") === true;
     this.els.fsGlow.checked = state.get("glowEffect") === true;
@@ -2357,8 +2325,6 @@ export class FullSettingsModal {
     this.els.fsLocInput.value = state.get("yd_city") || "";
     this.els.fsBlurSelect.value = state.get("bgBlurIntensity") || "0";
     this.els.fsRandomBgSchedule.value = state.get("randomBgSchedule") || "1m";
-
-    this._lockClockFormat(state.get("clockType") === "analog");
 
     this._syncColorPickers();
 

@@ -165,9 +165,8 @@
     transform: scale(0.85);
     transform-origin: right center;
   }
-  .ydd-button,
-  .ydd-select,
-  .ydd-segmented {
+  /* :where() lets a size modifier keep its own height. */
+  :where(.ydd-button, .ydd-select, .ydd-segmented, .ydd-field) {
     --control-height: 28px;
   }
 

@@ -252,11 +252,6 @@
   gap: 0.5rem;
 }
 
-/* A button in a setting row that opens another dialog */
-.setting-row .fs-manage-button {
-  flex: 0 0 auto;
-}
-
 /* Key editor & link direction in full modal */
 .fs-key-grid {
   display: flex;
@@ -290,22 +285,9 @@
   transform: scale(1.1);
 }
 
-.fs-location-input {
-  min-width: 0;
-  border: 1px solid var(--form-control-border);
-  border-radius: 8px;
-  outline: none;
-  background-color: var(--form-control-bg);
-  color: var(--form-control-text);
-  padding: 0.5rem;
-  font: inherit;
-}
-.fs-location-input::placeholder {
-  color: var(--form-control-placeholder);
-}
-.fs-location-action {
-  min-width: 0;
-  flex: 1 1 0;
+/* "Save" keeps its width while it reads "..." or "Saved". */
+.ydd-button.fs-location-save {
+  min-width: 4.5rem;
 }
 
 .background-loading-spinner {

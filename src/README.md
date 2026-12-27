@@ -11,6 +11,7 @@ This folder contains the application's core JavaScript and shared runtime servic
 - `recovery.js` keeps the originals of stored data that could not be used as it was, and offers them for download.
 - `themeRecovery.js` ignores colour-picker values the user did not choose, and offers a way out of an all-black theme.
 - `secondStorage.js` handles larger IndexedDB-backed data such as backgrounds.
+- `controls.js` adds what CSS cannot to the shared controls: the segmented choice and the mouse-opened dropdown mark.
 - `theme-init.js`, `keywords.js`, and `utils.js` provide startup, search, and shared utility behavior.
 - `modules/` contains the individual dashboard features.
 

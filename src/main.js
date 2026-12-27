@@ -23,6 +23,7 @@ import { newItemId } from "./items.js";
 import { isYddStorageKey } from "./storageKeys.js";
 import { isThemeRecoveryPending } from "./themeRecovery.js";
 import { isAppearanceKey } from "./appearance.js";
+import { trackDropdownFocus } from "./controls.js";
 
 // Startup migration
 function initializeGlowDefault() {
@@ -275,6 +276,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Core module startup
   initialize("Interaction Policy", () => installInteractionPolicy(document));
+  initialize("Controls", () => trackDropdownFocus());
   initialize("Zen Mode", () => new ZenModeController());
   initialize("Clock", () => new Clock());
   initialize("Search", () => new Search());

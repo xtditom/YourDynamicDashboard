@@ -1,5 +1,5 @@
-/* Shared controls: buttons, switches, selects, segmented controls, checkboxes
-   and text fields.
+/* Shared controls: buttons, switches, selects, segmented controls, checkboxes,
+   text fields and field groups.
 
    One soft solid look and one set of states for all of them. A theme or a
    wallpaper changes a control only by setting the variables below
@@ -13,11 +13,13 @@
      --control-selected                              a chosen segment or button
      --control-focus                                 the focus ring
      --control-menu-fill, --control-menu-ink         a select's open list
+     --control-placeholder                           a field's placeholder
+     --control-danger-ink                            invalid edge and message
 
    Each falls back to the theme's existing variable. No state changes a
    control's size or position: only a switch's thumb moves, and only sideways.
 
-   In use: full settings, General, "Clock & Display". */
+   In use: full settings, General. */
 
 :where(.ydd-button, .ydd-select, .ydd-segmented, .ydd-field, .ydd-switch, .ydd-check) {
   --_ink: var(--control-ink, var(--form-control-text));
@@ -44,6 +46,7 @@
   --_selected: var(--control-selected, var(--_ink));
   --_selected-ink: var(--_fill);
   --_focus: var(--control-focus, var(--text-primary));
+  --_danger: var(--control-danger-ink, #ff9d9d);
 }
 
 /* The thumb, tick or selected text follows the colour it sits on: white on a
@@ -63,6 +66,16 @@
     );
     --_on-mark: oklch(
       from var(--_on) clamp(0.18, (0.66 - l) * 1000, 1) 0 0 / 1
+    );
+  }
+
+  /* A field's text goes halfway on to white or black, the way its ink already
+     leans, so a placeholder can be weaker than it and still reach 4.5:1. */
+  :where(.ydd-field) {
+    --_field-ink: color-mix(
+      in srgb,
+      var(--_ink),
+      oklch(from var(--_ink) clamp(0, (l - 0.55) * 1000, 1) 0 0 / 1) 50%
     );
   }
 }
@@ -145,6 +158,11 @@
   font-size: 0.78rem;
 }
 
+.ydd-button--pill {
+  --control-radius: 999px;
+  padding: 0 1.2rem;
+}
+
 /* Icon only: nothing drawn until it is pointed at */
 .ydd-button--icon {
   width: var(--control-height, 34px);
@@ -219,6 +237,21 @@
   color: var(--control-menu-ink, var(--form-control-text));
 }
 
+/* The arrow points up while the list is open. A rule of its own: a browser
+   without `:open` drops only this, and the arrow stays down. */
+.ydd-select:open {
+  background-image:
+    linear-gradient(135deg, transparent 50%, var(--_ink) 50%),
+    linear-gradient(45deg, var(--_ink) 50%, transparent 50%);
+}
+
+.ydd-select--compact {
+  --control-height: 28px;
+  --control-radius: 6px;
+  padding-left: 0.6rem;
+  font-size: 0.78rem;
+}
+
 /* Segmented controls: two or three choices, as radio buttons side by side */
 .ydd-segmented {
   display: inline-flex;
@@ -278,6 +311,16 @@
 
 .ydd-segmented input:disabled {
   cursor: not-allowed;
+}
+
+.ydd-segmented--compact {
+  --control-height: 28px;
+  --control-radius: 6px;
+  font-size: 0.78rem;
+}
+
+.ydd-segmented--compact span {
+  padding: 0 0.5rem;
 }
 
 /* Switches. The input stays in the tab order under the drawn track; the thumb
@@ -415,36 +458,132 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--_focus) 20%, transparent);
 }
 
-/* Text fields */
+/* Text fields. A browser counts a clicked text field as reached by keyboard,
+   so an offset ring would show on every click: the edge takes the focus colour
+   instead. */
 .ydd-field {
   min-width: 0;
-  height: 34px;
+  height: var(--control-height, 34px);
   padding: 0 0.75rem;
   border: 1px solid var(--_edge);
-  border-radius: 8px;
+  border-radius: var(--control-radius, 8px);
   background-color: var(--_fill);
-  color: var(--_ink);
+  color: var(--_field-ink, var(--_ink));
   font-family: inherit;
   font-size: 0.85rem;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .ydd-field::placeholder {
-  color: var(--control-placeholder, var(--form-control-placeholder));
+  color: var(
+    --control-placeholder,
+    color-mix(in srgb, var(--_field-ink, var(--_ink)) 74%, var(--_fill))
+  );
+  opacity: 1;
+  text-overflow: ellipsis;
 }
 
-.ydd-field:hover:not(:disabled) {
+.ydd-field:hover:not(:disabled, :read-only, :focus, [aria-invalid="true"]) {
   border-color: color-mix(in srgb, var(--_edge), var(--_ink) 30%);
+}
+
+.ydd-field:focus,
+.ydd-field:focus-visible {
+  border-color: var(--_focus);
+  box-shadow: inset 0 0 0 1px var(--_focus);
+  /* Drawn by forced colours, where the inner line is not. */
+  outline: 2px solid transparent;
+  outline-offset: -1px;
+  text-overflow: clip;
+}
+
+.ydd-field[aria-invalid="true"] {
+  border-color: var(--_danger);
+}
+
+.ydd-field[aria-invalid="true"]:focus {
+  box-shadow: inset 0 0 0 1px var(--_danger);
+}
+
+.ydd-field-message {
+  color: var(--control-danger-ink, #ff9d9d);
+  font-size: 0.75rem;
+}
+
+/* Read-only text stays at full strength; only the fill steps back. */
+.ydd-field:read-only:not(:disabled) {
+  background-color: color-mix(in srgb, var(--_fill) 45%, transparent);
+  cursor: default;
+}
+
+/* Sizes and shapes */
+.ydd-field--compact {
+  --control-height: 28px;
+  --control-radius: 6px;
+  padding: 0 0.6rem;
+  font-size: 0.8rem;
+}
+
+.ydd-field--large {
+  --control-height: 40px;
+  --control-radius: 10px;
+  font-size: 0.95rem;
+}
+
+textarea.ydd-field {
+  height: auto;
+  min-height: 4.5rem;
+  padding: 0.5rem 0.75rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+/* No box of its own, inside something that already draws one */
+.ydd-field--bare:not(:focus) {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+/* A field with its buttons: the field takes the free width and gives it up
+   first, the buttons keep theirs, and all share one height. */
+.ydd-field-group {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+.ydd-field-group > .ydd-field {
+  flex: 1 1 0;
 }
 
 /* One focus ring for every control */
 .ydd-button:focus-visible,
 .ydd-select:focus-visible,
+/* After a key, for a browser that keeps no ring on a clicked dropdown */
+.ydd-select[data-keys]:focus,
 .ydd-segmented:has(input:focus-visible),
-.ydd-field:focus-visible,
 .ydd-check:focus-visible,
 .ydd-switch input:focus-visible + .slider {
   outline: 2px solid var(--_focus);
   outline-offset: 2px;
+}
+
+/* A focused dropdown shows by its edge however it was reached. */
+.ydd-select:focus:not(:disabled) {
+  border-color: var(--_focus);
+}
+
+/* Opened with the mouse: no ring (src/controls.js marks it). Never hidden under
+   forced colours. */
+@media (forced-colors: none) {
+  .ydd-select[data-pointer]:focus-visible {
+    outline: none;
+  }
 }
 
 /* Disabled */
@@ -464,9 +603,73 @@
     .ydd-button,
     .ydd-select,
     .ydd-segmented,
+    .ydd-field,
     .ydd-switch input:disabled + .slider
   ) {
   opacity: 1;
+}
+
+/* Windows contrast themes: the browser's own dropdown and arrow, since drawn
+   images are dropped, and system colours for what fills alone would show. */
+@media (forced-colors: active) {
+  .ydd-select,
+  .ydd-select:open {
+    -webkit-appearance: auto;
+    appearance: auto;
+    padding-right: 0.5rem;
+    background-image: none;
+  }
+
+  .ydd-field:focus {
+    outline-color: Highlight;
+  }
+
+  .ydd-segmented input:checked + span,
+  .ydd-button[aria-pressed="true"],
+  .ydd-check:checked {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .ydd-check:checked {
+    border-color: Highlight;
+  }
+
+  .ydd-check:checked::after {
+    border-color: HighlightText;
+  }
+
+  .ydd-switch .slider {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background-color: Canvas;
+  }
+
+  .ydd-switch .slider::before {
+    background-color: CanvasText;
+  }
+
+  .ydd-switch .slider::after {
+    background-color: Canvas;
+  }
+
+  .ydd-switch input:checked + .slider {
+    border-color: Highlight;
+    background-color: Highlight;
+  }
+
+  .ydd-switch input:checked + .slider::before {
+    background-color: HighlightText;
+  }
+
+  .ydd-switch input:checked + .slider::after {
+    background-color: Highlight;
+  }
+
+  .ydd-switch input:focus-visible + .slider {
+    outline-color: CanvasText;
+  }
 }
 
 /* [css/controls.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
