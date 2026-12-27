@@ -688,8 +688,9 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   width: 100%;
   gap: 8px;
 }
-/* The theme swatches take the row's full width, under their label. */
-.mini-themes-row {
+/* The theme swatches take the row's full width, under their label. Two classes,
+   to win over `.setting-row` further down. */
+.setting-row.mini-themes-row {
   flex-direction: column;
   align-items: stretch;
   margin-top: 0.5rem;
@@ -1025,7 +1026,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   padding: 0;
   box-sizing: border-box;
-  outline: none;
 }
 .mini-theme-swatch:hover {
   transform: scale(1.05);

@@ -422,6 +422,17 @@ body.gradient-mode-active .ydd-add-tool-modal {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
+/* These dialogs are dark on a light gradient, so what is inside them, controls
+   included, takes dark values. */
+body.gradient-mode-active.gradient-light .ydd-add-tool-modal {
+  --form-control-bg: #34353d;
+  --form-control-text: #ffffff;
+  --control-fill: #34353d;
+  --control-off: #3f4350;
+  --control-danger-ink: #ffb4b4;
+  --text-primary: #ffffff;
+  --text-secondary: rgba(255, 255, 255, 0.72);
+}
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal h2,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal p,
@@ -886,7 +897,9 @@ body.force-white-text:not(.has-custom-bg) .popup-container,
 body.force-white-text:not(.has-custom-bg) .popup-container h2,
 body.force-white-text:not(.has-custom-bg) .popup-container h3,
 body.force-white-text:not(.has-custom-bg) .popup-container label,
-body.force-white-text:not(.has-custom-bg) .popup-container span,
+/* A control's own words take the control's colour. */
+body.force-white-text:not(.has-custom-bg)
+  .popup-container span:not(:where(.ydd-segmented span, .ydd-button span)),
 body.force-white-text:not(.has-custom-bg) .popup-container .settings-header,
 body.force-white-text:not(.has-custom-bg) .popup-container .settings-note p,
 body.force-white-text:not(.has-custom-bg) .popup-container li,

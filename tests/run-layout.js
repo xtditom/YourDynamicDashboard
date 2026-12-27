@@ -596,9 +596,11 @@ const reach = (selector) => `
     getComputedStyle(el).visibility !== "hidden" &&
     getComputedStyle(el).opacity !== "0");
   // A disabled control is not meant to be clicked. Nothing else may ignore the
-  // pointer.
+  // pointer. A segmented control is disabled when every choice in it is.
   const disabled = (el) => el.matches(":disabled") ||
-    Boolean(el.querySelector(":scope > input:disabled"));
+    Boolean(el.querySelector(":scope > input:disabled")) ||
+    (el.matches(".ydd-segmented") &&
+      [...el.querySelectorAll("input")].every((input) => input.disabled));
   const controls = found.filter((el) => !disabled(el));
   const called = (el) => el.id || el.getAttribute("aria-label") ||
     el.textContent.trim().slice(0, 20) || el.className;

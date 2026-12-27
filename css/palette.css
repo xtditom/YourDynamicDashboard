@@ -144,6 +144,14 @@ body.gradient-dark.transparency-active .cp-modal {
   color: var(--text-placeholder);
 }
 
+/* The field has no ring of its own: a thin edge shows where typing goes, as on
+   the search bar. */
+.cp-search-wrapper:has(#cp-search-input:focus) {
+  border-radius: 6px;
+  outline: 1px solid color-mix(in srgb, var(--text-primary) 40%, transparent);
+  outline-offset: 5px;
+}
+
 .cp-esc-badge {
   appearance: none;
   font-size: 0.72rem;

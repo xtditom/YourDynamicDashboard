@@ -414,6 +414,16 @@ body[data-theme-id="theme-3"][data-theme="light"]:not(.has-custom-bg) {
   --control-on-rim: 100%;
 }
 
+/* Theme 2 has switches on a mid-tone panel in places: a stronger rim when dark,
+   and a darker off edge when light, keep their outline at 3:1. */
+body[data-theme-id="theme-2"][data-theme="dark"]:not(.has-custom-bg) {
+  --control-on-rim: 100%;
+}
+
+body[data-theme-id="theme-2"][data-theme="light"]:not(.has-custom-bg) {
+  --control-off-edge: #5c4206;
+}
+
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) {
   --control-fill: rgba(255, 255, 255, 0.94);
   --control-off: #6b7188;

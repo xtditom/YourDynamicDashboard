@@ -467,6 +467,8 @@
   border: solid transparent;
   border-width: 0 2px 2px 0;
   transform: translateY(-1px) rotate(45deg);
+  /* Forced colours paint a transparent border, so the tick is hidden too. */
+  visibility: hidden;
 }
 
 .ydd-check:checked {
@@ -475,6 +477,7 @@
 
 .ydd-check:checked::after {
   border-color: var(--_on-mark);
+  visibility: visible;
 }
 
 .ydd-check:hover:not(:disabled) {
