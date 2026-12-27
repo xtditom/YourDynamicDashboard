@@ -120,45 +120,11 @@ body.has-custom-bg.gradient-mode-active.gradient-light #full-settings-modal {
   backdrop-filter: blur(5px) !important;
 }
 
-/* Custom-background toggle overrides */
-body.has-custom-bg.gradient-mode-active.gradient-light .toggle-switch input:checked + .slider,
-html.ydd-custom-bg-pending body.gradient-mode-active.gradient-light .toggle-switch input:checked + .slider {
-  background-color: #ffffff !important;
-  border-color: #ffffff !important;
-}
-
-body.has-custom-bg.gradient-mode-active.gradient-light .toggle-switch input:checked + .slider::before,
-html.ydd-custom-bg-pending body.gradient-mode-active.gradient-light .toggle-switch input:checked + .slider::before {
-  background-color: #000000 !important;
-}
-
 /* Dashboard asset controls */
 .ydd-asset-image {
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
-}
-
-/* Light preset control surfaces */
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input):not(.ydd-field),
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder]:not(.ydd-field),
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input):not(.ydd-field),
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder]:not(.ydd-field),
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input):not(.ydd-field),
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder]:not(.ydd-field) {
-  background: #c7c7c7 !important;
-}
-
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input):not(.ydd-field),
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder]:not(.ydd-field) {
-  background: #b7c7bb !important;
-  background: color-mix(in srgb, #c7c7c7 70%, #90c69e 30%) !important;
-}
-
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input):not(.ydd-field),
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder]:not(.ydd-field) {
-  background: #ceccd8 !important;
-  background: color-mix(in srgb, #c7c7c7 70%, #ded6ff 30%) !important;
 }
 
 /* Light preset settings contrast */

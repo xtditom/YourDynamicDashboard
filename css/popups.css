@@ -811,33 +811,7 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   border-radius: 8px;
   margin-bottom: 0rem;
 }
-.settings-button {
-  background-color: var(--bg-interactive);
-  color: var(--accent-color);
-  border: 1px solid var(--form-control-border);
-  padding: 0.5rem 1rem;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background-color 0.2s;
-  flex-grow: 1;
-}
-.settings-button:hover {
-  background-color: var(--bg-interactive-hover);
-}
-.settings-button.danger {
-  background-color: #e53e3e;
-  color: #fff;
-}
-.settings-button.danger:hover {
-  background-color: #c53030;
-}
-.settings-button.danger-hover:hover {
-  background-color: #e53e3e !important;
-  color: #ffffff !important;
-  border-color: #e53e3e !important;
-}
-.background-controls,
-.backup-controls {
+.background-controls {
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
@@ -881,15 +855,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   display: flex;
   gap: 0.5rem;
 }
-.about-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.about-row {
-  display: flex;
-  gap: 0.5rem;
-}
 .color-picker {
   -webkit-appearance: none;
   -moz-appearance: none;
@@ -908,89 +873,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   border-radius: 50%;
   border: 2px solid var(--border-color);
 }
-.toggle-switch {
-  position: relative;
-  display: inline-block;
-  width: 50px;
-  height: 28px;
-}
-.toggle-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-.slider {
-  position: absolute;
-  cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: var(--switch-bg);
-  border: 1px solid var(--switch-border);
-  transition: 0.4s;
-  border-radius: 28px;
-}
-.slider:before {
-  position: absolute;
-  content: "";
-  height: 20px;
-  width: 20px;
-  left: 4px;
-  bottom: 4px;
-  background-color: var(--switch-thumb);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  transition: 0.4s;
-  border-radius: 50%;
-}
-input:checked + .slider {
-  background-color: var(--switch-active-bg);
-}
-
-input:checked + .slider:before {
-  transform: translateX(22px);
-}
-
-body.gradient-dark .toggle-switch .slider:before {
-  background-color: var(--switch-thumb) !important;
-}
-
-body.has-custom-bg .toggle-switch .slider:before {
-  background-color: var(--switch-thumb) !important;
-}
-
-body.has-custom-bg .toggle-switch input:checked + .slider {
-  background-color: #ffffff !important;
-  border-color: #ffffff !important;
-}
-
-/* Light popup control overrides */
-body.force-white-text .toggle-switch .slider:before,
-body.force-white-text .toggle-switch input:checked + .slider:before {
-  background-color: var(--switch-thumb) !important;
-}
-
-body.has-custom-bg .toggle-switch input:checked + .slider:before {
-  background-color: #000000 !important;
-}
-
-.settings-dropdown {
-  background-color: var(--form-control-bg) !important;
-  color: var(--form-control-text) !important;
-  border: 1px solid var(--form-control-border) !important;
-}
-
-.settings-dropdown option {
-  background-color: var(--bg-secondary);
-  color: var(--text-primary);
-}
-
-body.has-custom-bg .settings-dropdown option,
-body.gradient-mode-active .settings-dropdown option {
-  background-color: #000000;
-  color: #ffffff;
-}
-
 .apps-footer {
   display: grid;
   grid-template-columns: minmax(36px, 1fr) auto minmax(36px, 1fr);
@@ -1037,11 +919,6 @@ body.gradient-mode-active .settings-dropdown option {
 .fs-suggestion-proxy-control input {
   flex: 1;
   min-width: 0;
-}
-.fs-search-suggestion-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
 }
 @media (max-width: 700px) {
   .fs-suggestion-proxy-control {

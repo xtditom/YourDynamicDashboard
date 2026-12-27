@@ -590,8 +590,8 @@ const reach = (selector) => `
   }
   const found = [...panel.querySelectorAll(
     "button, input:not([type=hidden]):not([type=file]), select, textarea, " +
-    "a[href], .toggle-switch, .ydd-switch, .ydd-segmented, .todo-item, .app-item, .ai-tool-item",
-  )].filter((el) => !el.matches(".toggle-switch input, .ydd-switch input, .ydd-segmented input") &&
+    "a[href], .ydd-switch, .ydd-segmented, .todo-item, .app-item, .ai-tool-item",
+  )].filter((el) => !el.matches(".ydd-switch input, .ydd-segmented input") &&
     el.getClientRects().length && el.getBoundingClientRect().width > 0 &&
     getComputedStyle(el).visibility !== "hidden" &&
     getComputedStyle(el).opacity !== "0");

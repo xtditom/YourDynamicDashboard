@@ -87,8 +87,7 @@
 
   .popup-container,
   .modal-box,
-  .sh-modal,
-  .v2-1-modal {
+  .sh-modal {
     width: calc(100vw - 2rem) !important;
     max-width: 360px !important;
     padding: 1rem !important;
@@ -131,8 +130,7 @@
 
   .popup-container h2,
   .modal-box h2,
-  .sh-modal h3,
-  .v2-1-modal h1 {
+  .sh-modal h3 {
     font-size: 1.15rem !important;
     margin-bottom: 0.5rem !important;
   }
@@ -144,11 +142,6 @@
   .setting-row .label span {
     font-size: 0.85rem !important;
   }
-  .settings-button,
-  .sh-clear-btn {
-    padding: 0.4rem 0.6rem !important;
-    font-size: 0.8rem !important;
-  }
   .todo-item {
     padding: 0.4rem !important;
     font-size: 0.85rem !important;
@@ -156,10 +149,6 @@
   .settings-header {
     font-size: 0.8rem !important;
     margin-bottom: 0 !important;
-  }
-  .toggle-switch {
-    transform: scale(0.85);
-    transform-origin: right center;
   }
   /* :where() lets a size modifier keep its own height. */
   :where(.ydd-button, .ydd-select, .ydd-segmented, .ydd-field) {
@@ -228,9 +217,9 @@
     justify-content: space-between;
     gap: 5px;
   }
-  .sh-auto-delete-select {
-    font-size: 0.75rem !important;
-    padding: 2px 4px !important;
+  /* On a line of its own, close spans it, so its sign stays in the middle. */
+  .sh-modal-header > .ydd-button.sh-close-btn {
+    width: auto;
   }
 
   #search-dropdown,
@@ -300,8 +289,7 @@
   }
   .popup-container,
   .modal-box,
-  .sh-modal,
-  .v2-1-modal {
+  .sh-modal {
     max-height: 85vh !important;
   }
 }

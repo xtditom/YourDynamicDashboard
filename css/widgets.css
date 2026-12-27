@@ -628,24 +628,6 @@ html.disable-animations #search-dropdown.closing {
   word-break: break-word;
 }
 
-#history-modal-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 1rem;
-  color: var(--text-primary);
-  opacity: 0.65;
-  padding: 0 4px;
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
-  line-height: 1;
-}
-#history-modal-btn:hover {
-  opacity: 1;
-  transform: scale(1.2);
-}
-
 /* Search history quick dropdown */
 #sh-quick-dropdown {
   position: fixed;

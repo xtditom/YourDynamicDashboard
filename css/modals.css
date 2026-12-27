@@ -1,6 +1,5 @@
 /* Modals and shortcut keys */
-#info-modal-overlay,
-#night-mode-modal-overlay {
+#info-modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
@@ -15,8 +14,7 @@
   visibility: visible;
   transition: opacity 0.3s ease, visibility 0s linear 0s;
 }
-#info-modal-overlay.hidden,
-#night-mode-modal-overlay.hidden {
+#info-modal-overlay.hidden {
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
@@ -440,14 +438,12 @@ body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-add-tool-error
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-add-tool-form-error {
   color: #ef4444 !important;
 }
-#info-modal-overlay .modal-box,
-#night-mode-modal-overlay .modal-box {
+#info-modal-overlay .modal-box {
   opacity: 0;
   transform: scale(0.96);
   transition: opacity 0.3s ease, transform 0.3s ease;
 }
-#info-modal-overlay:not(.hidden) .modal-box,
-#night-mode-modal-overlay:not(.hidden) .modal-box {
+#info-modal-overlay:not(.hidden) .modal-box {
   opacity: 1;
   transform: scale(1);
 }
@@ -480,7 +476,6 @@ body.gradient-dark.transparency-active #full-settings-modal {
 }
 
 body.transparency-active #info-modal-overlay,
-body.transparency-active #night-mode-modal-overlay,
 body.transparency-active #full-settings-overlay,
 body.transparency-active #sh-modal-overlay,
 body.transparency-active #welcome-modal-overlay {
@@ -615,32 +610,6 @@ body.transparency-active .ydd-custom-modal-overlay {
     opacity: 1;
   }
 }
-.modal-footer {
-  margin-top: 1.5rem;
-  text-align: center;
-}
-#edit-keys-btn {
-  flex-grow: 0 !important;
-  width: auto !important;
-  min-width: 80px;
-  padding: 0.4rem 1rem;
-  margin-left: auto;
-}
-.toggle-switch.mini {
-  width: 36px;
-  height: 20px;
-  min-width: 36px;
-}
-.toggle-switch.mini .slider:before {
-  height: 14px;
-  width: 14px;
-  left: 3px;
-  bottom: 3px;
-}
-.toggle-switch.mini input:checked + .slider:before {
-  transform: translateX(16px);
-}
-
 html.zen-mode-preload .corner-button,
 html.zen-mode-preload #shortcuts-container,
 html.zen-mode-preload #news-feed-container,
@@ -946,7 +915,6 @@ html.high-bg-blur body.has-custom-bg .popup-container,
 html.high-bg-blur body.has-custom-bg .corner-button,
 html.high-bg-blur body.has-custom-bg .shortcut-icon,
 html.high-bg-blur body.has-custom-bg #search-dropdown,
-html.high-bg-blur body.has-custom-bg .settings-dropdown,
 html.high-bg-blur body.has-custom-bg .dropdown-item {
   backdrop-filter: blur(3px) !important;
   -webkit-backdrop-filter: blur(3px) !important;
