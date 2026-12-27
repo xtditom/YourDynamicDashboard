@@ -12,6 +12,7 @@ This folder contains the application's core JavaScript and shared runtime servic
 - `themeRecovery.js` ignores colour-picker values the user did not choose, and offers a way out of an all-black theme.
 - `secondStorage.js` handles larger IndexedDB-backed data such as backgrounds.
 - `controls.js` adds what CSS cannot to the shared controls: the segmented choice and the mouse-opened dropdown mark.
+- `modalLayers.js` gives the newest open dialog the keyboard. A new dialog registers with it instead of handling Escape and Tab itself.
 - `theme-init.js`, `keywords.js`, and `utils.js` provide startup, search, and shared utility behavior.
 - `modules/` contains the individual dashboard features.
 

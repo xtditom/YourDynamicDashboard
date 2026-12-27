@@ -1,3 +1,4 @@
+import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import {
   AI_TOOLS,
@@ -594,29 +595,6 @@ export class CommandPalette {
     });
 
     this.els.escapeBtn.addEventListener("click", () => this.close());
-    this.els.overlay.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        this.close();
-        return;
-      }
-      if (e.key === "Tab") {
-        const focusable = this.els.overlay.querySelectorAll(
-          "button, input, [tabindex]:not([tabindex='-1'])",
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    });
 
     this.els.input.addEventListener("input", (e) => {
       this.filter(e.target.value);
@@ -665,6 +643,10 @@ export class CommandPalette {
 
   open() {
     window.__settingsManagerInstance?.refreshAppearance?.();
+    this._release ??= openModalLayer(this.els.overlay, {
+      dismiss: () => this.close(),
+      shortcuts: ["palette"],
+    });
     this.isOpen = true;
     this.els.overlay.classList.remove("hidden");
     this.els.overlay.inert = false;
@@ -684,6 +666,8 @@ export class CommandPalette {
     this.els.overlay.classList.add("hidden");
     this.els.overlay.inert = true;
     this.els.overlay.setAttribute("aria-hidden", "true");
+    this._release?.();
+    this._release = null;
   }
 
   switchMenu(menuName) {
@@ -1005,7 +989,7 @@ export class CommandPalette {
       <h2 id="cp-help-modal-title" style="color: var(--accent-color); margin-bottom: 0.5rem; text-align: center; font-size: 1.45rem; font-weight: 700;">🎹 Command Palette Guide</h2>
       <p class="modal-subtitle" style="text-align: center; color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 1.5rem;">Productivity Engine & Bang Shortcuts Guide</p>
       
-      <div class="info-content" style="display: flex; flex-direction: column; gap: 1rem; max-height: 480px; overflow-y: auto;">
+      <div class="info-content" tabindex="0" aria-label="Command palette guide text" role="group" style="display: flex; flex-direction: column; gap: 1rem; max-height: 480px; overflow-y: auto;">
         <div class="info-item" style="background: rgba(0, 0, 0, 0.15); padding: 1.2rem; border-radius: 8px;">
           <strong style="display: block; color: var(--text-primary); margin-bottom: 0.25rem; font-size: 0.95rem;">⌨️ Key Bindings</strong>
           <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
@@ -1039,39 +1023,24 @@ export class CommandPalette {
     `;
 
     overlay.appendChild(modal);
+    const release = openModalLayer(modal, { dismiss: () => closeHandler() });
     document.body.appendChild(overlay);
+    let isClosing = false;
     window.requestAnimationFrame(() => {
       overlay.classList.add("is-open");
       modal.classList.add("is-open");
+      if (!isClosing) {
+        modal.querySelector("#cp-help-modal-close")?.focus({
+          preventScroll: true,
+        });
+      }
     });
 
-    const escHandler = (e) => {
-      if (e.key === "Escape") {
-        closeHandler();
-        return;
-      }
-      if (e.key === "Tab") {
-        const focusable = overlay.querySelectorAll(
-          "button, a[href], input, select, textarea",
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    let isClosing = false;
     let closeTimer = null;
     const closeHandler = (immediate = false) => {
       if (isClosing && !immediate) return;
       isClosing = true;
-      document.removeEventListener("keydown", escHandler);
+      release();
       overlay.classList.remove("is-open");
       overlay.classList.add("closing");
       const finishClose = () => {
@@ -1094,7 +1063,6 @@ export class CommandPalette {
       .querySelector("#cp-help-modal-close")
       .addEventListener("click", closeHandler);
     overlay.addEventListener("click", closeHandler);
-    document.addEventListener("keydown", escHandler);
   }
 
   getShortcutLabel(action) {

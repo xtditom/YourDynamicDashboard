@@ -1,3 +1,4 @@
+import { openModalLayer } from "./modalLayers.js";
 import { canRequestIcon } from "./validators.js";
 
 // Notifications
@@ -255,6 +256,7 @@ export async function chooseGeocodingResult(results, query, title) {
   const buttons = results.slice(0, 5).map((result, index) => ({
     text: `${index + 1}. ${formatLocationResult(result)}`,
     value: index,
+    focus: index === 0,
   }));
   buttons.push({
     text: "Cancel",
@@ -350,18 +352,27 @@ export function showCustomModal(
     const btnContainer = document.createElement("div");
     btnContainer.className = "ydd-dialog-actions";
 
+    // The first answer counts: the dialog still takes clicks while it fades.
+    let closed = false;
     const cleanup = (result) => {
-      document.removeEventListener("keydown", dialogKeyHandler);
+      if (closed) return;
+      closed = true;
       overlay.style.opacity = "0";
       box.style.opacity = "0";
       box.style.transform = "scale(0.9)";
       setTimeout(() => {
+        // Before the caller goes on, since it may open the next dialog at once.
+        release();
         if (document.body.contains(overlay)) {
           document.body.removeChild(overlay);
         }
         resolve(result);
       }, 300);
     };
+
+    // Focus starts on an answer that is safe to give by accident: Cancel, or
+    // the button marked `focus`. With neither, it starts on the dialog itself.
+    let startOn = null;
 
     if (customButtons && Array.isArray(customButtons)) {
       customButtons.forEach((btnData) => {
@@ -370,6 +381,7 @@ export function showCustomModal(
         btn.className = dialogButtonClass(btnData.variant);
         if (btnData.width) btn.style.width = btnData.width;
         btn.textContent = btnData.text;
+        if (btnData.focus || btnData.value === "cancel") startOn ??= btn;
         if (btnData.value === "cancel" && checkboxInput) {
           btn.disabled = checkboxInput.checked;
           checkboxInput.addEventListener("change", () => {
@@ -397,6 +409,7 @@ export function showCustomModal(
       okBtn.textContent = isConfirm ? "Yes" : "OK";
       okBtn.addEventListener("click", () => cleanup(true));
       btnContainer.appendChild(okBtn);
+      startOn = okBtn;
 
       if (isConfirm) {
         const cancelBtn = document.createElement("button");
@@ -406,6 +419,7 @@ export function showCustomModal(
         cancelBtn.textContent = "Cancel";
         cancelBtn.addEventListener("click", () => cleanup(false));
         btnContainer.appendChild(cancelBtn);
+        startOn = cancelBtn;
       }
     }
 
@@ -414,6 +428,9 @@ export function showCustomModal(
     if (checkboxRow) box.appendChild(checkboxRow);
     box.appendChild(btnContainer);
     overlay.appendChild(box);
+    const release = openModalLayer(box, {
+      dismiss: () => cleanup(isConfirm ? false : null),
+    });
     document.body.appendChild(overlay);
     playNotificationSound();
 
@@ -424,29 +441,8 @@ export function showCustomModal(
     void box.offsetWidth;
     box.style.opacity = "1";
     box.style.transform = "scale(1)";
-    const dialogKeyHandler = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        cleanup(isConfirm ? false : null);
-        return;
-      }
-      if (event.key === "Tab") {
-        const focusable = box.querySelectorAll(
-          "button, input, select, textarea, a[href]",
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", dialogKeyHandler);
+    if (!startOn) box.tabIndex = -1;
+    (startOn ?? box).focus({ preventScroll: true });
   });
 }
 
@@ -505,6 +501,7 @@ export function showCustomPrompt(message, defaultValue = "", options = {}) {
     box.appendChild(input);
     box.appendChild(btnContainer);
     overlay.appendChild(box);
+    const release = openModalLayer(box, { dismiss: () => cleanup(null) });
     document.body.appendChild(overlay);
     playNotificationSound();
 
@@ -516,12 +513,15 @@ export function showCustomPrompt(message, defaultValue = "", options = {}) {
     box.style.opacity = "1";
     box.style.transform = "scale(1)";
 
+    let closed = false;
     const cleanup = (result) => {
-      document.removeEventListener("keydown", promptKeyHandler);
+      if (closed) return;
+      closed = true;
       overlay.style.opacity = "0";
       box.style.opacity = "0";
       box.style.transform = "scale(0.9)";
       setTimeout(() => {
+        release();
         if (document.body.contains(overlay)) {
           document.body.removeChild(overlay);
         }
@@ -533,42 +533,17 @@ export function showCustomPrompt(message, defaultValue = "", options = {}) {
     cancelBtn.addEventListener("click", () => cleanup(null));
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") cleanup(input.value);
-      if (e.key === "Escape") cleanup(null);
     });
-    const promptKeyHandler = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        cleanup(null);
-        return;
-      }
-      if (event.key === "Tab") {
-        const focusable = box.querySelectorAll(
-          "input, button, a[href], select, textarea",
-        );
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", promptKeyHandler);
 
-    if (options.autoFocus === true) {
-      const focusInput = () => {
-        if (!document.body.contains(input)) return;
-        input.focus({ preventScroll: true });
-        if (options.selectAll === true && input.value) input.select();
-      };
-      if (typeof window.requestAnimationFrame === "function") {
-        window.requestAnimationFrame(focusInput);
-      } else {
-        setTimeout(focusInput, 0);
-      }
+    const focusInput = () => {
+      if (closed || !document.body.contains(input)) return;
+      input.focus({ preventScroll: true });
+      if (options.selectAll === true && input.value) input.select();
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(focusInput);
+    } else {
+      setTimeout(focusInput, 0);
     }
   });
 }

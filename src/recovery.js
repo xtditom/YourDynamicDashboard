@@ -169,6 +169,7 @@ function offerDownload(message, download) {
           value: download,
           width: "120px",
           variant: "primary",
+          focus: true,
         },
         { text: "Close", value: null, width: "120px" },
       ])

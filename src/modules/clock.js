@@ -241,7 +241,6 @@ export class Clock {
       currentName,
       {
         maxLength: MAX_USER_NAME_LENGTH,
-        autoFocus: true,
         selectAll: currentName.length > 0,
       },
     );

@@ -1,4 +1,5 @@
 import { moveItem } from "../items.js";
+import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import {
   CONFIG,
@@ -1036,16 +1037,20 @@ export class Search {
     modal.appendChild(filterRow);
     modal.appendChild(listContainer);
     overlay.appendChild(modal);
+    const release = openModalLayer(modal, { dismiss: () => closeOverlay() });
     document.body.appendChild(overlay);
-    window.requestAnimationFrame(() => overlay.classList.add("is-open"));
-
     let isClosing = false;
+    window.requestAnimationFrame(() => {
+      overlay.classList.add("is-open");
+      if (!isClosing) filterInput.focus({ preventScroll: true });
+    });
+
     let closeTimer = null;
     const closeOverlay = (immediate = false) => {
       if (isClosing && !immediate) return;
       isClosing = true;
       clearTimeout(filterTimer);
-      document.removeEventListener("keydown", escHandler);
+      release();
       overlay.classList.add("closing");
       const finishClose = () => {
         closeTimer = null;
@@ -1061,32 +1066,9 @@ export class Search {
         closeTimer = window.setTimeout(finishClose, 250);
       }
     };
-    const escHandler = (e) => {
-      if (e.key === "Escape") {
-        closeOverlay();
-        return;
-      }
-      if (e.key === "Tab") {
-        const focusable = overlay.querySelectorAll(
-          "button, input, select, [tabindex]:not([tabindex='-1'])",
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
     this._historyModalClose = closeOverlay;
     closeBtn.addEventListener("click", closeOverlay);
     overlay.addEventListener("click", closeOverlay);
-    document.addEventListener("keydown", escHandler);
   }
 
   closeHistoryModal(immediate = false) {
@@ -1722,6 +1704,7 @@ export class Search {
       {
         text: "Try again",
         value: "retry",
+        focus: true,
         width: "120px",
         variant: "primary",
       },
@@ -2513,7 +2496,7 @@ export class Search {
     const closeModal = (immediate = false) => {
       if (closing) return;
       closing = true;
-      document.removeEventListener("keydown", keyHandler, true);
+      release();
       overlay.classList.remove("is-open");
       const remove = () => {
         if (overlay.isConnected) overlay.remove();
@@ -2524,27 +2507,7 @@ export class Search {
       if (immediate) remove();
       else window.setTimeout(remove, 220);
     };
-    const keyHandler = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeModal();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = modal.querySelectorAll(
-        "button, input, [tabindex]:not([tabindex='-1'])",
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
+    const release = openModalLayer(modal, { dismiss: () => closeModal() });
 
     this.customSearchModal = {
       overlay,
@@ -2635,7 +2598,6 @@ export class Search {
       event.preventDefault();
       if (isSubmitting || !validateFields()) return;
       isSubmitting = true;
-      addButton.disabled = true;
       try {
         const current = state.get("customSearchEngines") || [];
         if (!isEditing && current.length >= MAX_CUSTOM_SEARCH_ENGINES) {
@@ -2721,13 +2683,12 @@ export class Search {
           "The search engine could not be saved.";
       } finally {
         isSubmitting = false;
-        addButton.disabled = false;
       }
     });
 
-    document.addEventListener("keydown", keyHandler, true);
     window.requestAnimationFrame(() => {
       overlay.classList.add("is-open");
+      if (!closing) nameField.input.focus({ preventScroll: true });
     });
   }
 

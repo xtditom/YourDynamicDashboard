@@ -3,8 +3,9 @@
 // uploads, custom quotes in their dialog and on the card, world clocks in
 // their dialog and under the date, focus and
 // Escape in the settings popup, the tab lists, the color painted before the
-// modules load, fallback letters and a theme preset with full storage. Runs in
-// headless Edge or Firefox with a throwaway profile.
+// modules load, fallback letters, a theme preset with full storage, and what
+// the keyboard reaches with dialogs open. Runs in headless Edge or Firefox with
+// a throwaway profile.
 //
 //   node tests/run-interface.js [edge] [firefox]
 //   options: --ref=<commit>   an older build, to compare with
@@ -2161,6 +2162,258 @@ async function manageClocks(browser) {
   await sleep(200);
 }
 
+// Modal dialogs and the keyboard: where focus goes, what Tab, Escape and Enter
+// reach, and what stays behind.
+const PLACES = {
+  confirm: ".ydd-custom-modal-overlay",
+  add: ".ydd-add-tool-overlay",
+  palette: "#cp-modal-overlay",
+  history: "#sh-modal-overlay",
+  info: "#info-modal-overlay",
+  welcome: "#welcome-modal-overlay",
+  settings: "#full-settings-overlay",
+  popup: ".popup-container",
+};
+
+// What has focus, where it is, and what is open.
+const modalView = async (browser) =>
+  JSON.parse(
+    await browser.run(
+      `const el = document.activeElement;
+       const at = !el || el === document.body ? null : el;
+       const shown = (id) => {
+         const box = document.getElementById(id);
+         return Boolean(box) && !box.classList.contains("hidden") &&
+           !box.classList.contains("closing");
+       };
+       const places = ${JSON.stringify(PLACES)};
+       return JSON.stringify({
+         focus: at ? at.id || at.getAttribute("aria-label") ||
+           at.textContent.trim().slice(0, 30) || at.tagName : "body",
+         in: Object.keys(places).find((name) => at?.closest(places[name])) ||
+           "page",
+         confirms: document.querySelectorAll(places.confirm).length,
+         add: Boolean(document.querySelector(".ydd-add-tool-overlay.is-open")),
+         settings: shown("full-settings-overlay"),
+         palette: shown("cp-modal-overlay"),
+         history: shown("sh-modal-overlay"),
+         info: shown("info-modal-overlay"),
+         welcome: shown("welcome-modal-overlay"),
+         popups: [...document.querySelectorAll(".popup-container.visible")]
+           .map((popup) => popup.id).join(),
+       });`,
+    ),
+  );
+
+async function dialogs(browser) {
+  // Longer than a dialog takes to fade out.
+  const key = async (name, options, wait = 500) => {
+    await browser.key(name, options);
+    await sleep(wait);
+  };
+  const see = async (what, expected) => {
+    const now = await modalView(browser);
+    check(
+      `dialogs: ${what}`,
+      Object.entries(expected).every(([name, value]) => now[name] === value),
+      JSON.stringify(now),
+    );
+  };
+  // Tab, then Shift+Tab, past both ends of the dialog.
+  const staysIn = async (what, place, stops) => {
+    const seen = [];
+    for (const shift of [false, true]) {
+      for (let press = 0; press <= stops; press++) {
+        await key("Tab", { shift }, 80);
+        seen.push((await modalView(browser)).in);
+      }
+    }
+    check(`dialogs: ${what}: Tab and Shift+Tab stay inside`,
+      seen.every((each) => each === place), seen.join());
+  };
+  const palette = (command) =>
+    browser.run(
+      `(window.wrappedJSObject || window).YD_CommandPalette.open();
+       const field = document.getElementById("cp-search-input");
+       field.value = ${JSON.stringify(command)};
+       field.dispatchEvent(new Event("input", { bubbles: true }));`,
+    );
+  const RESET = "#fs-tab-data .fs-backup-controls .ydd-button--danger";
+
+  await open(browser, base());
+  await key("s");
+  await see("Full Settings takes focus", { in: "settings", settings: true });
+
+  // A destructive confirm over Full Settings.
+  await click(browser, "#fs-tab-data-button");
+  await focusOn(browser, RESET);
+  await key("Enter");
+  await see("Reset All asks, starting on Cancel",
+    { confirms: 1, focus: "Cancel" });
+  await staysIn("Reset All", "confirm", 2);
+  await key("t");
+  await key("s");
+  await see("dashboard keys do nothing under it",
+    { confirms: 1, settings: true, popups: "" });
+  await key("Escape");
+  await see("Escape closes only the confirm, focus back on Reset All",
+    { confirms: 0, settings: true, focus: "Reset All" });
+  await key("Enter");
+  await key("Enter");
+  await see("a second Enter cancels; no second dialog",
+    { confirms: 0, settings: true, focus: "Reset All" });
+  await key("Enter", { repeats: 4 });
+  await see("a held Enter opens one dialog and answers nothing",
+    { confirms: 1, focus: "Cancel" });
+  await key("Enter", { repeats: 4 }, 900);
+  await see("a held Enter on Cancel does not reopen it",
+    { confirms: 0, settings: true, focus: "Reset All" });
+  check("dialogs: nothing was reset",
+    (await stored(browser, "userName")) === "Alex");
+
+  // Escape ends a key capture first.
+  await click(browser, "#fs-tab-data .key-btn");
+  await key("Escape");
+  await see("Escape ends a key capture and keeps the settings",
+    { settings: true, in: "settings" });
+  check("dialogs: the capture ended", await browser.run(
+    `return !document.querySelector(".key-btn.listening");`,
+  ));
+
+  // The command palette and the information dialog over Full Settings.
+  await palette("");
+  await sleep(400);
+  await see("the palette takes focus", { palette: true, in: "palette" });
+  await key("Escape");
+  await see("Escape closes the palette only",
+    { palette: false, settings: true, in: "settings" });
+  await palette("Help & Info");
+  await key("Enter", undefined, 900);
+  await see("the information dialog takes focus",
+    { info: true, in: "info" });
+  check("dialogs: it is above Full Settings", await browser.run(
+    `return Boolean(document.elementFromPoint(innerWidth / 2, innerHeight / 2)
+       .closest("#info-modal-overlay"));`,
+  ));
+  await key("Escape");
+  await see("Escape closes it only",
+    { info: false, settings: true, in: "settings" });
+  await key("Escape");
+  await see("the next Escape closes Full Settings", { settings: false });
+
+  // The city search, answered by the test copy.
+  if (flags.prepare) {
+    await open(browser, base());
+    await key("s");
+    await focusOn(browser, "#fs-location-input");
+    await typeText(browser, "London");
+    await key("Enter", undefined, 900);
+    await see("city matches start on the first",
+      { confirms: 1, in: "confirm" });
+    await staysIn("city matches", "confirm", 6);
+    await key("Escape", undefined, 700);
+    await see("Escape returns to the City field",
+      { confirms: 0, settings: true, focus: "fs-location-input" });
+  }
+
+  // Removing what opened the dialog: focus stays in the settings.
+  await open(browser, base({
+    "ydd_recovery:userShortcuts": [{ savedAt: null, value: "zzz" }],
+  }));
+  await key("s");
+  await click(browser, "#fs-tab-data-button");
+  await focusOn(browser,
+    "#fs-tab-data .fs-backup-controls .ydd-button--danger-hover");
+  await key("Enter");
+  await see("deleting recovered data starts on Cancel",
+    { confirms: 1, focus: "Cancel" });
+  await key("Tab", { shift: true });
+  await key("Enter", undefined, 700);
+  await see("its button gone, focus stays in the settings",
+    { confirms: 0, settings: true, in: "settings" });
+  check("dialogs: the recovered data is deleted", await browser.run(
+    `return localStorage.getItem("ydd_recovery:userShortcuts") === null;`,
+  ));
+
+  // A confirm over an add dialog over a popup.
+  await open(browser, base());
+  await key("a");
+  await click(browser, "#tool-edit-button");
+  await click(browser, "#tool-add-button");
+  await see("the AI tool dialog takes focus",
+    { add: true, in: "add", popups: "ai-tools-popup" });
+  await typeText(browser, "Zzz");
+  await key("Tab");
+  await typeText(browser, "https://zzz-nothing.invalid/x");
+  await key("Enter", undefined, 700);
+  await see("an unknown link asks above it, starting on Cancel",
+    { confirms: 1, add: true, focus: "Cancel" });
+  await staysIn("that confirm", "confirm", 2);
+  await key("t");
+  await see("To-Do stays closed", { popups: "ai-tools-popup" });
+  await key("Escape", undefined, 700);
+  await see("Escape closes the confirm only",
+    { confirms: 0, add: true, in: "add", popups: "ai-tools-popup" });
+  await key("Escape");
+  await see("then the add dialog, focus back on Add",
+    { add: false, popups: "ai-tools-popup", focus: "tool-add-button" });
+  await key("Escape");
+  await see("then the popup", { popups: "" });
+
+  await open(browser, base());
+  await key("g");
+  await click(browser, "#apps-edit-button");
+  await click(browser, "#apps-add-button");
+  await staysIn("the app dialog", "add", 6);
+  await key("Escape");
+  await see("Escape leaves the Apps popup open",
+    { add: false, popups: "apps-popup", focus: "apps-add-button" });
+
+  // Search history, and its confirm.
+  await open(browser, base({
+    searchHistory: [
+      { query: "alpha", timestamp: Date.now(), engineId: "google" },
+    ],
+  }));
+  await palette("Search History");
+  await key("Enter", undefined, 900);
+  await see("search history opens on its filter",
+    { history: true, focus: "sh-filter-input" });
+  await click(browser, "#sh-modal-overlay .sh-clear-btn");
+  await see("Clear All asks, starting on Cancel",
+    { confirms: 1, focus: "Cancel" });
+  await key("Escape", undefined, 700);
+  await see("Escape closes the confirm only",
+    { confirms: 0, history: true, focus: "Clear All" });
+  check("dialogs: the history is kept",
+    (await stored(browser, "searchHistory")).length === 1);
+  await key("Escape");
+  await see("then the history", { history: false });
+
+  // The information dialog from the settings popup.
+  await open(browser, base());
+  await key("m");
+  await click(browser, "#info-btn");
+  await staysIn("the information dialog", "info", 1);
+  await key("t");
+  await key("Escape");
+  await see("Escape closes it and keeps the popup",
+    { info: false, popups: "settings-popup", focus: "info-btn" });
+
+  // The welcome dialog of a new installation.
+  const fresh = base();
+  delete fresh["welcomeShown_v3.0.0"];
+  await open(browser, fresh);
+  await see("the welcome dialog takes focus",
+    { welcome: true, focus: "welcome-modal" });
+  await staysIn("the welcome dialog", "welcome", 4);
+  await key("t");
+  await see("To-Do stays closed under it", { welcome: true, popups: "" });
+  await key("Escape");
+  await see("Escape closes it", { welcome: false, popups: "" });
+  await browser.run(`window.localStorage.clear();`);
+}
+
 const themes = await themeStorages();
 if ("live" in flags) flags.live = true;
 else if (!flags.ref) flags.prepare = stubCitySearch;
@@ -2176,6 +2429,7 @@ const GROUPS = {
   prepaint: (browser) => prepaint(browser, themes),
   letters: (browser) => letters(browser, themes),
   storage: fullStorage,
+  dialogs,
 };
 
 for (const browserName of wanted.length ? wanted : ["edge"]) {

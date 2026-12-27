@@ -1,4 +1,5 @@
 import { state } from "./state.js";
+import { openModalLayer } from "./modalLayers.js";
 import { applyFontFamily } from "./modules/fontLoader.js";
 import { installInteractionPolicy } from "./modules/interactionPolicy.js";
 import { Clock } from "./modules/clock.js";
@@ -450,41 +451,22 @@ function manageWelcomePopup() {
   const versionKey = "welcomeShown_v3.0.0";
   const alreadyShown = localStorage.getItem(versionKey);
   overlay.inert = true;
+  let release = null;
   const closeWelcome = () => {
     overlay.classList.add("hidden");
     overlay.setAttribute("aria-hidden", "true");
     overlay.inert = true;
-    document.removeEventListener("keydown", onKeyDown);
+    release?.();
     localStorage.setItem(versionKey, "true");
-  };
-  const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeWelcome();
-      return;
-    }
-    if (event.key === "Tab") {
-      const focusable = overlay.querySelectorAll(
-        "button, a[href], input, select, textarea",
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
   };
 
   if (!alreadyShown && state.get("zenMode") !== true) {
     overlay.classList.remove("hidden");
     overlay.setAttribute("aria-hidden", "false");
     overlay.inert = false;
-    document.addEventListener("keydown", onKeyDown);
+    const dialog = document.getElementById("welcome-modal");
+    release = openModalLayer(dialog, { dismiss: closeWelcome });
+    dialog?.focus({ preventScroll: true });
   }
 
   overlay

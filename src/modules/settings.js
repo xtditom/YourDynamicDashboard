@@ -9,6 +9,7 @@ import {
 } from "../items.js";
 import { redrawWhenUnused, trackUserInput } from "../fields.js";
 import { bindSegmented } from "../controls.js";
+import { openModalLayer } from "../modalLayers.js";
 import { applyFontFamily, syncFontSelect } from "./fontLoader.js";
 import {
   bindTabKeys,
@@ -1153,7 +1154,7 @@ export class SettingsManager {
     this._locationRequestId = 0;
     this._locationController = null;
     this._gpsRequestId = 0;
-    this._infoKeyHandler = null;
+    this._releaseInfo = null;
     window.addEventListener(
       "pagehide",
       () => {
@@ -2334,27 +2335,10 @@ export class SettingsManager {
     this.els.infoOverlay.classList.remove("hidden");
     this.els.infoOverlay.inert = false;
     this.els.infoOverlay.setAttribute("aria-hidden", "false");
-    this._infoKeyHandler = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        this.closeInfoModal();
-      } else if (event.key === "Tab") {
-        const focusable = this.els.infoOverlay.querySelectorAll(
-          "button, a[href], input, select, textarea",
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", this._infoKeyHandler);
+    this._releaseInfo = openModalLayer(this.els.infoOverlay, {
+      dismiss: () => this.closeInfoModal(),
+    });
+    this.els.infoClose?.focus({ preventScroll: true });
   }
 
   closeInfoModal() {
@@ -2362,10 +2346,7 @@ export class SettingsManager {
     this.els.infoOverlay.classList.add("hidden");
     this.els.infoOverlay.inert = true;
     this.els.infoOverlay.setAttribute("aria-hidden", "true");
-    if (this._infoKeyHandler) {
-      document.removeEventListener("keydown", this._infoKeyHandler);
-      this._infoKeyHandler = null;
-    }
+    this._releaseInfo?.();
   }
 
   saveCurrentTheme() {
@@ -2572,6 +2553,7 @@ export class SettingsManager {
           {
             text: "No",
             value: "no",
+            focus: true,
             width: "110px",
           },
         ],
@@ -3067,7 +3049,8 @@ export class SettingsManager {
     this._locationController?.abort();
     const controller = new AbortController();
     this._locationController = controller;
-    this.els.locInput.disabled = true;
+    // Not disabled: that would take keyboard focus away from the field.
+    this.els.locInput.readOnly = true;
     if (this.els.locSave) this.els.locSave.textContent = "...";
     try {
       const results = getGeocodingResults(
@@ -3111,7 +3094,7 @@ export class SettingsManager {
       }
     } finally {
       if (requestId === this._locationRequestId) {
-        this.els.locInput.disabled = false;
+        this.els.locInput.readOnly = false;
         if (this.els.locSave && this.els.locSave.textContent === "...") {
           this.els.locSave.textContent = "Save";
         }
@@ -3477,7 +3460,10 @@ export class SettingsManager {
   setupMiscListeners() {
     if (this.els.locInput) {
       this.els.locInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") this.searchLocation();
+        // Read-only while a search is running.
+        if (e.key === "Enter" && !this.els.locInput.readOnly) {
+          this.searchLocation();
+        }
       });
     }
     if (this.els.locSave) {
@@ -3760,6 +3746,7 @@ export class SettingsManager {
           {
             text: "Cancel",
             value: () => "cancel",
+            focus: true,
             width: "120px",
           },
         ],
@@ -5072,6 +5059,7 @@ export class SettingsManager {
         {
           text: "Download previous data",
           variant: "primary",
+          focus: true,
           value: () => downloadJson("ydd-previous-data.json", data),
         },
         { text: "Close", value: null, width: "120px" },

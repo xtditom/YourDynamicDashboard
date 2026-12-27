@@ -1,4 +1,5 @@
 import { CONFIG, GOOGLE_APPS } from "../config.js";
+import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import {
   createHoverPauseTimer,
@@ -891,6 +892,7 @@ export class AppGrid {
     let iconData = app?.icon?.startsWith("data:image/") ? app.icon : null;
     let iconChanged = false;
     let closing = false;
+    const release = openModalLayer(modal, { dismiss: () => closeModal() });
     this.appModal = {
       overlay,
       close: (immediate = false) => closeModal(immediate),
@@ -949,7 +951,7 @@ export class AppGrid {
     const closeModal = (immediate = false) => {
       if (closing) return;
       closing = true;
-      document.removeEventListener("keydown", keyHandler, true);
+      release();
       overlay.classList.remove("is-open");
       const remove = () => {
         overlay.remove();
@@ -958,28 +960,6 @@ export class AppGrid {
       if (immediate) remove();
       else window.setTimeout(remove, 220);
     };
-    const keyHandler = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeModal();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = modal.querySelectorAll(
-        "button, input, [tabindex]:not([tabindex='-1'])",
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
     nameField.input.addEventListener("input", () => {
       updateCount(nameField);
       setFieldError(
@@ -1108,9 +1088,9 @@ export class AppGrid {
       }
     });
 
-    document.addEventListener("keydown", keyHandler, true);
     window.requestAnimationFrame(() => {
       overlay.classList.add("is-open");
+      if (!closing) nameField.input.focus({ preventScroll: true });
     });
   }
 

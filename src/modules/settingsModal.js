@@ -59,6 +59,7 @@ import {
   validateCustomSuggestionRelay,
 } from "./suggestions.js";
 import { createSegmented } from "../controls.js";
+import { openModalLayer } from "../modalLayers.js";
 
 // Modal configuration
 const KEY_LABELS = Object.freeze({
@@ -529,7 +530,6 @@ export class FullSettingsModal {
 
     this._onMouseMove = this._handleDragMove.bind(this);
     this._onMouseUp = this._handleDragEnd.bind(this);
-    this._onDialogKeyDown = this._handleDialogKeyDown.bind(this);
 
     this.build();
     this.bindCoreEvents();
@@ -1583,7 +1583,6 @@ export class FullSettingsModal {
   // Core events
   bindCoreEvents() {
     this.els.closeBtn.addEventListener("click", () => this.close());
-    this.overlay.addEventListener("keydown", this._onDialogKeyDown, true);
     this.overlay.addEventListener("click", (e) => {
       if (e.target === this.overlay) this.close();
     });
@@ -1724,7 +1723,10 @@ export class FullSettingsModal {
       this._searchLocation();
     });
     this.els.fsLocInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") this._searchLocation();
+      // Read-only while a search is running.
+      if (e.key === "Enter" && !this.els.fsLocInput.readOnly) {
+        this._searchLocation();
+      }
     });
     this.els.fsLocGps.addEventListener("click", () => {
       const sm = this._sm();
@@ -2355,9 +2357,6 @@ export class FullSettingsModal {
     state.set("fullSettingsEverOpened", true);
 
     const miniPopup = document.getElementById("settings-popup");
-    const focusWasInMiniPopup = Boolean(
-      miniPopup?.contains(document.activeElement),
-    );
     if (miniPopup) {
       miniPopup.classList.remove("visible");
       miniPopup.setAttribute("aria-hidden", "true");
@@ -2367,14 +2366,21 @@ export class FullSettingsModal {
       );
     }
 
+    this._releaseLayer = openModalLayer(this.modal, {
+      // Escape ends a key that is being captured before it closes the settings.
+      dismiss: () => {
+        if (this._activeKeyCleanup) this._activeKeyCleanup();
+        else this.close();
+      },
+      shortcuts: ["settings", "miniSettings", "palette"],
+    });
+
     this.populateAll();
     this.overlay.classList.remove("hidden");
     this.overlay.inert = false;
     this.overlay.setAttribute("aria-hidden", "false");
     this.isOpen = true;
-    if (focusWasInMiniPopup) this.modal.focus();
-    window.addEventListener("keydown", this._onDialogKeyDown, true);
-    document.addEventListener("keydown", this._onDialogKeyDown, true);
+    this.modal.focus({ preventScroll: true });
     state.set("lastSettingsView", "full");
 
     this.modal.style.transform = "";
@@ -2393,13 +2399,12 @@ export class FullSettingsModal {
     const relayToValidate = state.get("searchSuggestionProxyUrl");
     if (this._activeKeyCleanup) this._activeKeyCleanup();
     this._handleDragEnd();
-    window.removeEventListener("keydown", this._onDialogKeyDown, true);
-    document.removeEventListener("keydown", this._onDialogKeyDown, true);
     this.modal.style.transform = "";
     this.overlay.classList.add("hidden");
     this.overlay.inert = true;
     this.overlay.setAttribute("aria-hidden", "true");
     this.isOpen = false;
+    this._releaseLayer?.();
     state.set("lastSettingsView", "full");
 
     if (shouldValidateRelay) {
@@ -2888,41 +2893,6 @@ export class FullSettingsModal {
     );
   }
 
-  _handleDialogKeyDown(event) {
-    // A dialog opened from here handles its own keys.
-    if (!this.isOpen || this._childDialog) return;
-    if (event.key === "Escape" || event.key === "Esc") {
-      if (event.target?.closest?.(".ydd-custom-modal-overlay")) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.close();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const focusable = Array.from(
-      this.modal.querySelectorAll(
-        'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter((element) =>
-      element.offsetParent !== null &&
-      element.getAttribute("tabindex") !== "-1"
-    );
-    if (focusable.length === 0) {
-      event.preventDefault();
-      this.modal.focus();
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
   _handleDragStart(e) {
     if (e.target.closest(".fs-close-btn")) return;
     this.isDragging = true;
@@ -2973,7 +2943,8 @@ export class FullSettingsModal {
     this._locationController?.abort();
     const controller = new AbortController();
     this._locationController = controller;
-    this.els.fsLocInput.disabled = true;
+    // Not disabled: that would take keyboard focus away from the field.
+    this.els.fsLocInput.readOnly = true;
     this.els.fsLocSave.textContent = "...";
     try {
       const results = getGeocodingResults(
@@ -3017,7 +2988,7 @@ export class FullSettingsModal {
       }
     } finally {
       if (requestId === this._locationRequestId) {
-        this.els.fsLocInput.disabled = false;
+        this.els.fsLocInput.readOnly = false;
         if (this.els.fsLocSave && this.els.fsLocSave.textContent === "...") {
           this.els.fsLocSave.textContent = "Save";
         }

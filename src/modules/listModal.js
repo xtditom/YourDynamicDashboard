@@ -5,6 +5,7 @@
 // is shown as it is.
 
 import { indexOfItem, newItemId } from "../items.js";
+import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import { createEl } from "../utils.js";
 
@@ -384,38 +385,10 @@ export function openListModal({
     closed = true;
     stopWaiting();
     controls = [];
-    document.removeEventListener("keydown", onKeyDown, true);
+    release();
     overlay.classList.remove("is-open");
     window.setTimeout(() => overlay.remove(), 220);
     onClose?.();
-  }
-
-  function onKeyDown(event) {
-    // A notice on top of this dialog answers first.
-    if (document.querySelector(".ydd-custom-modal-overlay")) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (form.hidden) close();
-      else leaveForm();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const focusable = Array.from(
-      dialog.querySelectorAll("button:not([disabled]), input, textarea"),
-    ).filter((element) => element.getClientRects().length > 0);
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    const active = document.activeElement;
-    const outside = active === dialog || !dialog.contains(active);
-    if (event.shiftKey && (outside || active === first)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && (outside || active === last)) {
-      event.preventDefault();
-      first.focus();
-    }
   }
 
   addButton.addEventListener("click", () => showForm(null));
@@ -442,8 +415,11 @@ export function openListModal({
 
   heading.textContent = title;
   render();
+  // Escape leaves the form first, then the dialog.
+  const release = openModalLayer(dialog, {
+    dismiss: () => form.hidden ? close() : leaveForm(),
+  });
   document.body.appendChild(overlay);
-  document.addEventListener("keydown", onKeyDown, true);
   void overlay.offsetWidth;
   overlay.classList.add("is-open");
   (addButton.disabled ? closeButton : addButton).focus();

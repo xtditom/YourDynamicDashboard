@@ -238,7 +238,9 @@ async function edge(executable, work, flags) {
       await mouse("mouseReleased", toX, toY);
       await own("Input.setInterceptDrags", { enabled: false });
     },
-    async key(name, { shift = false } = {}) {
+    // With `repeats`, the key is held: it goes down again that many times,
+    // half a second after the first, before it comes up.
+    async key(name, { shift = false, repeats = 0 } = {}) {
       const [key, code, keyCode, typed] = KEYS[name] ||
         [name, `Key${name.toUpperCase()}`, name.toUpperCase().charCodeAt(0), name];
       const event = {
@@ -247,11 +249,16 @@ async function edge(executable, work, flags) {
         windowsVirtualKeyCode: keyCode,
         modifiers: shift ? 8 : 0,
       };
-      await own("Input.dispatchKeyEvent", {
+      const down = {
         ...event,
         type: typed ? "keyDown" : "rawKeyDown",
         ...(typed && { text: typed }),
-      });
+      };
+      await own("Input.dispatchKeyEvent", down);
+      for (let repeat = 0; repeat < repeats; repeat++) {
+        await sleep(repeat ? 50 : 500);
+        await own("Input.dispatchKeyEvent", { ...down, autoRepeat: true });
+      }
       await own("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
     },
     wheel: (x, y, deltaY) =>
@@ -441,9 +448,14 @@ async function firefox(executable, work, flags) {
           ],
         }],
       }),
-    key(name, { shift = false } = {}) {
+    key(name, { shift = false, repeats = 0 } = {}) {
       const value = WEBDRIVER_KEYS[name] || name;
       const press = (type, key) => ({ type, value: key });
+      // A key that goes down while it is down is a repeat.
+      const held = Array.from({ length: repeats }, (_, repeat) => [
+        { type: "pause", duration: repeat ? 50 : 500 },
+        press("keyDown", value),
+      ]).flat();
       return send("WebDriver:PerformActions", {
         actions: [{
           type: "key",
@@ -451,6 +463,7 @@ async function firefox(executable, work, flags) {
           actions: [
             ...(shift ? [press("keyDown", "\uE008")] : []),
             press("keyDown", value),
+            ...held,
             press("keyUp", value),
             ...(shift ? [press("keyUp", "\uE008")] : []),
           ],

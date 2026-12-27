@@ -80,13 +80,7 @@ async function findCity({ city }, { signal, fail }) {
       fail(`Could not find city: "${city}".`);
       return null;
     }
-    const choice = chooseGeocodingResult(results, city, "Choose a City");
-    // The list of matches, if one opened, takes the keyboard.
-    if (results.length > 1) {
-      Array.from(document.querySelectorAll(".ydd-custom-modal-overlay"))
-        .at(-1)?.querySelector("button")?.focus();
-    }
-    const place = await choice;
+    const place = await chooseGeocodingResult(results, city, "Choose a City");
     if (!place || signal.aborted) return null;
     const timeZone = place.timezone;
     if (typeof timeZone !== "string" || !formatterFor(timeZone)) {

@@ -1,4 +1,5 @@
 import { AI_TOOLS, CONFIG, SOCIAL_LINKS } from "../config.js";
+import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import {
   createLetterIcon,
@@ -751,6 +752,7 @@ export class AiTools {
     modal.append(title, subtitle, form);
     overlay.appendChild(modal);
     document.body.appendChild(overlay);
+    const release = openModalLayer(modal, { dismiss: () => closeModal() });
     this.addToolModal = {
       overlay,
       close: (immediate = false) => closeModal(immediate),
@@ -816,7 +818,7 @@ export class AiTools {
     const closeModal = (immediate = false) => {
       if (closing) return;
       closing = true;
-      document.removeEventListener("keydown", keyHandler, true);
+      release();
       overlay.classList.remove("is-open");
       const remove = () => {
         if (overlay.isConnected) overlay.remove();
@@ -825,28 +827,6 @@ export class AiTools {
       if (immediate) remove();
       else window.setTimeout(remove, 220);
     };
-    const keyHandler = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeModal();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = modal.querySelectorAll(
-        "button, input, [tabindex]:not([tabindex='-1'])",
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
     nameField.input.addEventListener("input", () => {
       updateCount(nameField);
       setFieldError(
@@ -910,7 +890,6 @@ export class AiTools {
       if (!validateFields()) return;
 
       isSubmitting = true;
-      addButton.disabled = true;
       try {
         const toolsKey = isSocial ? "customSocialLinks" : "customAiTools";
         const orderKey = isSocial ? "socialToolsOrder" : "aiToolsOrder";
@@ -1001,13 +980,12 @@ export class AiTools {
         closeModal();
       } finally {
         isSubmitting = false;
-        addButton.disabled = false;
       }
     });
 
-    document.addEventListener("keydown", keyHandler, true);
     window.requestAnimationFrame(() => {
       overlay.classList.add("is-open");
+      if (!closing) nameField.input.focus({ preventScroll: true });
     });
   }
 

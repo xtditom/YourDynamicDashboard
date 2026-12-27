@@ -9,7 +9,8 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 2000;
+  /* Above Full Settings, which the command palette can open it over. */
+  z-index: 3100;
   opacity: 1;
   visibility: visible;
   transition: opacity 0.3s ease, visibility 0s linear 0s;
@@ -64,6 +65,10 @@
   transition:
     opacity 0.3s ease,
     transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+/* It takes focus itself when none of its answers is safe to start on. */
+.modal-box.ydd-dialog:focus {
+  outline: none;
 }
 .modal-box.ydd-dialog--prompt {
   width: 400px;
@@ -1010,6 +1015,7 @@ body.transparency-active #welcome-modal-overlay {
   animation: ydd-welcome-fade-in 0.58s ease-out both;
 }
 
+#full-settings-modal:focus,
 .ydd-welcome-dialog:focus {
   outline: none;
 }

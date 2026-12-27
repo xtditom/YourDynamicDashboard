@@ -1,4 +1,5 @@
 import { state } from "../state.js";
+import { modalShortcuts } from "../modalLayers.js";
 import { COMMAND_PALETTE_SHORTCUT_USE_LIMIT } from "../config.js";
 import { isNavigableUrl } from "../validators.js";
 
@@ -17,9 +18,12 @@ export class KeyboardManager {
     if (e.repeat) return;
 
     const key = e.key.toLowerCase();
+    // With a dialog open, only the shortcuts it names still work.
+    const allowed = modalShortcuts();
 
     if ((e.ctrlKey || e.metaKey) && key === "k") {
       e.preventDefault();
+      if (allowed && !allowed.includes("palette")) return;
       if (window.YD_CommandPalette) {
         if (window.YD_CommandPalette.isOpen) {
           window.YD_CommandPalette.close();
@@ -60,6 +64,8 @@ export class KeyboardManager {
 
     const isActionEnabled = (action) =>
       map && map[action] ? map[action].enabled : true;
+
+    if (allowed && !allowed.some(isEnabled)) return;
 
     if (state.get("zenMode") && key === "z") {
       if (isActionEnabled("zen")) {
