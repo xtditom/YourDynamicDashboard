@@ -57,6 +57,8 @@ const GOOGLE_PROVIDER_ID = "google";
 const GOOGLE_AI_ICON = "google-ai.png";
 const GOOGLE_AI_QUERY_PARAMETER = "udm";
 const GOOGLE_AI_QUERY_VALUE = "50";
+// Google's documented way into AI Mode, for Open.
+const GOOGLE_AI_MODE_URL = "https://www.google.com/ai";
 const GOOGLE_AI_HINT_DURATION_MS = 8 * 1000;
 const GOOGLE_AI_HINT_MAX_SHOWS = 5;
 
@@ -197,6 +199,7 @@ export class Search {
       if (key === "hideVoiceSearch") this.updateVoiceButton();
       if (key === "googleAiSearchActive") {
         this.updateUI();
+        this.updateButtons();
         this.updateGoogleAiBadge();
       }
       if (key === "widgetControl") this.syncTypewriterVisibility();
@@ -226,6 +229,7 @@ export class Search {
         if (target) {
           this.setProvider(target.id, target.type);
           this.els.input.value = "";
+          this.updateButtons();
           this.renderSuggestionsForCurrentInput();
           return;
         }
@@ -1347,6 +1351,13 @@ export class Search {
     return state.get("googleAiSearchActive") === true;
   }
 
+  // The AI badge is on and Google is the engine in the search box.
+  _isGoogleAiSelected() {
+    return this.current.id === GOOGLE_PROVIDER_ID &&
+      this.current.type === "engines" &&
+      this._isGoogleAiActive();
+  }
+
   _markGoogleAiSearchUsed(provider = null) {
     const selectedProvider = provider ||
       this.getProvider(this.current.id, this.current.type);
@@ -1404,6 +1415,21 @@ export class Search {
   }
 
   // Voice search
+  // While it runs, the placeholder is its own: nothing else types into it.
+  _isVoiceActive() {
+    return this.isListening || this._voiceStartPending;
+  }
+
+  // A failure message stays to be read, then is erased like a suggestion and
+  // the typing goes on. With motion reduced it stays.
+  _showVoiceMessage(message) {
+    this._stopTypewriterTimers();
+    this.els.input.placeholder = message;
+    if (!prefersReducedMotion()) {
+      this.startTypewriterEffect({ holding: message });
+    }
+  }
+
   updateVoiceButton() {
     if (!this.els.voiceBtn) return;
     const hide = state.get("hideVoiceSearch") === true;
@@ -1483,6 +1509,7 @@ export class Search {
     const startId = ++this._voiceStartId;
     this._voiceStartPending = true;
     this._voicePlaceholderBeforeStart = this.els.input.placeholder;
+    this._stopTypewriterTimers();
     this.els.voiceBtn.classList.add("listening");
     this.els.voiceBtn.setAttribute("aria-label", "Cancel voice search");
     this.els.voiceBtn.setAttribute("aria-pressed", "true");
@@ -1548,15 +1575,17 @@ export class Search {
         }
       };
 
+      // Left in the box when recognition ends.
+      let failure = "";
       recognition.onnomatch = () => {
         if (this.recognition !== recognition) return;
-        this.els.input.placeholder = "Could not understand. Try again.";
+        failure = "Could not understand. Try again.";
+        this.els.input.placeholder = failure;
       };
 
       recognition.onerror = (event) => {
         if (this.recognition !== recognition) return;
-        this.finishVoiceSearch(recognition);
-        this.els.input.placeholder = "Error. Try again.";
+        this.finishVoiceSearch(recognition, "Error. Try again.");
         void this.showVoiceError(event).catch((modalError) =>
           console.error(
             "Could not show the Voice Search error dialog.",
@@ -1566,7 +1595,7 @@ export class Search {
       };
 
       recognition.onend = () => {
-        this.finishVoiceSearch(recognition);
+        this.finishVoiceSearch(recognition, failure);
       };
 
       this.recognition = recognition;
@@ -1575,8 +1604,10 @@ export class Search {
     } catch (error) {
       if (startId !== this._voiceStartId) return;
       this._voiceStartPending = false;
-      this.finishVoiceSearch(recognition);
-      this.els.input.placeholder = "Voice search unavailable. Try again.";
+      this.finishVoiceSearch(
+        recognition,
+        "Voice search unavailable. Try again.",
+      );
       void this.showVoiceError(error).catch((modalError) =>
         console.error(
           "Could not show the Voice Search error dialog.",
@@ -1599,7 +1630,7 @@ export class Search {
     }
   }
 
-  finishVoiceSearch(recognition) {
+  finishVoiceSearch(recognition, failure = "") {
     if (recognition && this.recognition !== recognition) return;
     this.recognition = null;
     this._voiceStartPending = false;
@@ -1621,14 +1652,15 @@ export class Search {
       this.els.input.placeholder = this._voicePlaceholderBeforeStart || "";
     }
     this._voicePlaceholderBeforeStart = null;
-    this.syncTypewriterVisibility();
+    if (failure) this._showVoiceMessage(failure);
+    else this.syncTypewriterVisibility();
   }
 
   async showVoiceError(error) {
     const code = error?.error || error?.name || "unknown";
     if (code === "aborted") return;
     if (code === "no-speech") {
-      this.els.input.placeholder = "No speech detected. Try again.";
+      this._showVoiceMessage("No speech detected. Try again.");
       return;
     }
 
@@ -1709,6 +1741,8 @@ export class Search {
   // and types the next. With motion reduced, one suggestion stands still.
   // `holding` starts from a suggestion that is already shown whole.
   startTypewriterEffect({ holding = "" } = {}) {
+    // Voice search starts the typing again when it ends.
+    if (this._isVoiceActive()) return;
     if (holding) this._stopTypewriterTimers();
     else this.stopTypewriterEffect();
     if (!this.isSearchVisible()) return;
@@ -1729,9 +1763,7 @@ export class Search {
         this._typewriterInterval = window.setInterval(() => {
           if (
             runId !== this._typewriterRunId ||
-            !this.isSearchVisible() ||
-            this.isListening ||
-            this._voiceStartPending
+            !this.isSearchVisible()
           ) {
             this.stopTypewriterEffect();
             return;
@@ -1756,19 +1788,13 @@ export class Search {
           runId !== this._typewriterRunId ||
           !this.isSearchVisible()
         ) return;
-        if (this.isListening || this._voiceStartPending) {
-          loop(1000);
-          return;
-        }
 
         const text = this.nextSuggestion();
         let i = 0;
         this._typewriterInterval = window.setInterval(() => {
           if (
             runId !== this._typewriterRunId ||
-            !this.isSearchVisible() ||
-            this.isListening ||
-            this._voiceStartPending
+            !this.isSearchVisible()
           ) {
             this.stopTypewriterEffect();
             return;
@@ -1800,7 +1826,7 @@ export class Search {
 
   // The whole suggestion, unless voice search is using the placeholder.
   showSuggestion() {
-    if (this.isListening || this._voiceStartPending) return;
+    if (this._isVoiceActive()) return;
     this.els.input.placeholder = this._suggestion || this.nextSuggestion();
   }
 
@@ -1810,8 +1836,7 @@ export class Search {
     if (reduced) {
       this._stopTypewriterTimers();
       if (this.isSearchVisible()) this.showSuggestion();
-    } else if (!this.isListening && !this._voiceStartPending) {
-      // While voice search runs, its end starts the typing again.
+    } else {
       this.startTypewriterEffect({
         holding: this.els.input.placeholder === this._suggestion
           ? this._suggestion
@@ -1830,7 +1855,7 @@ export class Search {
 
   stopTypewriterEffect() {
     this._stopTypewriterTimers();
-    if (this.els.input && !this.els.input.value) {
+    if (this.els.input && !this.els.input.value && !this._isVoiceActive()) {
       this.els.input.placeholder = "";
     }
   }
@@ -2734,9 +2759,7 @@ export class Search {
   updateUI() {
     const provider = this.getProvider(this.current.id, this.current.type);
     if (provider) {
-      const googleAiActive = provider.id === GOOGLE_PROVIDER_ID &&
-        this.current.type === "engines" &&
-        this._isGoogleAiActive();
+      const googleAiActive = this._isGoogleAiSelected();
       this._showCurrentProviderIcon(
         this._getProviderImage(
           provider,
@@ -2770,13 +2793,18 @@ export class Search {
       this.els.openBtn.classList.remove("hidden");
 
       if (provider) {
+        const aiMode = this._isGoogleAiSelected();
         this.els.openBtn.textContent = "Open";
-        this.els.openBtn.title = `Open ${provider.name}`;
+        this.els.openBtn.title = aiMode
+          ? "Open Google AI Mode"
+          : `Open ${provider.name}`;
         this.els.openBtn.onclick = () => {
-          const urlObj = new URL(provider.url);
+          const url = aiMode
+            ? GOOGLE_AI_MODE_URL
+            : new URL(provider.url).origin;
           const targets = state.get("linkTargets") ||
             CONFIG.defaults.linkTargets;
-          window.open(urlObj.origin, targets.searchOpen || "_blank");
+          window.open(url, targets.searchOpen || "_blank");
         };
       }
     }

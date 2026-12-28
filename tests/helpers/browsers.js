@@ -128,12 +128,21 @@ async function edge(executable, work, flags) {
   });
   const pending = new Map();
   const errors = [];
+  const origins = new Map();
   let lastId = 0;
   let dragged = null;
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(data);
+    if (message.method === "Runtime.executionContextCreated") {
+      const { id: context, origin } = message.params.context;
+      origins.set(context, origin);
+    }
     if (message.method === "Runtime.exceptionThrown") {
-      errors.push(message.params.exceptionDetails.exception?.description);
+      const { executionContextId, exception } = message.params.exceptionDetails;
+      // A web page that a check went to has errors of its own.
+      if (!origins.get(executionContextId)?.startsWith("http")) {
+        errors.push(exception?.description);
+      }
     }
     if (message.method === "Input.dragIntercepted") {
       dragged?.(message.params.data);
@@ -201,6 +210,19 @@ async function edge(executable, work, flags) {
     errors,
     run,
     go,
+    // Closes the tabs a check's clicks opened, and comes back to this one.
+    async closeOtherTabs() {
+      const { targetInfos } = await send("Target.getTargets");
+      for (const target of targetInfos) {
+        if (target.type === "page" && target.targetId !== targetId) {
+          await send("Target.closeTarget", { targetId: target.targetId })
+            .catch(() => {});
+        }
+      }
+      await own("Page.bringToFront");
+    },
+    // As `go`, from a web page too.
+    reopen: go,
     // The copy under test, for a check that adds a page to it.
     extension,
     async click(x, y) {
@@ -426,6 +448,7 @@ async function firefox(executable, work, flags) {
        triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
      });
      gBrowser.selectedTab = tab;
+     tab.setAttribute("data-under-test", "");
      return ChromeUtils.importESModule(
        "chrome://remote/content/shared/NavigableManager.sys.mjs",
      ).NavigableManager.getIdForBrowser(tab.linkedBrowser);`,
@@ -459,8 +482,45 @@ async function firefox(executable, work, flags) {
     ).join("\n"));
     await send("Marionette:SetContext", { value: "content" });
   };
+  // Runs in the browser's own window, with `tab` the one under test.
+  const inWindow = async (body) => {
+    await send("Marionette:SetContext", { value: "chrome" });
+    await run(`const { gBrowser } =
+         Services.wm.getMostRecentWindow("navigator:browser");
+       const tab = [...gBrowser.tabs]
+         .find((item) => item.hasAttribute("data-under-test"));
+       ${body}`);
+    await send("Marionette:SetContext", { value: "content" });
+  };
   return {
     version: `Firefox ${session.capabilities.browserVersion}`,
+    // Closes the tabs a check's clicks opened, and comes back to this one.
+    async closeOtherTabs() {
+      await inWindow(
+        `for (const other of [...gBrowser.tabs]) {
+           if (other !== tab) gBrowser.removeTab(other);
+         }
+         gBrowser.selectedTab = tab;`,
+      );
+      await send("WebDriver:SwitchToWindow", { handle, focus: true });
+    },
+    // As `go`, from a web page too, which may not open an extension page.
+    async reopen(file) {
+      await inWindow(
+        `tab.linkedBrowser.loadURI(
+           Services.io.newURI(${JSON.stringify(base + file)}),
+           {
+             triggeringPrincipal:
+               Services.scriptSecurityManager.getSystemPrincipal(),
+           },
+         );`,
+      );
+      await send("WebDriver:SwitchToWindow", { handle, focus: true });
+      await waitFor(file, () =>
+        run(`return location.href === ${JSON.stringify(base + file)} &&
+          document.readyState !== "loading";`));
+      await inWindow("tab.linkedBrowser.focus();");
+    },
     // The system's "reduce motion" setting, for pages already open too.
     reducedMotion: (on) =>
       setIntPrefs({ "ui.prefersReducedMotion": on ? 1 : 0 }),

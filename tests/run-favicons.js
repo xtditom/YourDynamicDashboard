@@ -1,11 +1,12 @@
-// Which icon requests headless Edge and Firefox really make, and that a Link
-// Direction change makes none. A local proxy gets
-// every request, loopback and local names included, answers it itself and logs
-// it; nothing reaches the network. Throwaway profiles only.
+// Which icon requests headless Edge and Firefox really make, that a Link
+// Direction change makes none, and which addresses search asks for. A local
+// proxy gets every request, loopback and local names included, answers it
+// itself and logs it; nothing reaches the network. Throwaway profiles only.
 //
 //   node tests/run-favicons.js [edge] [firefox]
 //   options: --ref=<commit>   an older build, as a control
 //            --only=links     the Link Direction checks only
+//            --only=search    Open, every way of searching and voice search
 //            --shots=<directory>
 //            --log=<directory>   the request log of each browser
 //            --live   no proxy: the real Google service and two public names
@@ -23,6 +24,7 @@ import { join } from "node:path";
 import { TLSSocket } from "node:tls";
 import { crc32, deflateSync } from "node:zlib";
 import { BROWSERS, otherTab, sleep, waitFor } from "./helpers/browsers.js";
+import { search, stubVoice } from "./search-checks.js";
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(
@@ -1161,13 +1163,17 @@ async function live(browser, name) {
 for (const directory of [flags.shots, flags.log]) {
   if (directory) await mkdir(directory, { recursive: true });
 }
+const searching = (browser, name) =>
+  search(browser, name, { network, check, setStorage, shots: flags.shots });
 // Each scenario has its own browser and profile: in Firefox, the first one's
 // page loads give up the publisher access that the Link Direction one needs.
 const scenarios = flags.live
   ? [live]
-  : flags.only
+  : flags.only === "links"
   ? [linkDirection]
-  : [proxied, linkDirection];
+  : flags.only === "search"
+  ? [searching]
+  : [proxied, linkDirection, searching];
 const runs = (wanted.length ? wanted : Object.keys(BROWSERS)).flatMap((name) =>
   scenarios.map((scenario) => [name, scenario])
 );
@@ -1186,7 +1192,11 @@ for (const [name, scenario] of runs) {
     browser = await config.start(config.path, work, {
       ref: flags.ref,
       proxy: proxy?.port,
-      prepare: name === "firefox" && !flags.live ? stubTopSites : undefined,
+      prepare: scenario === searching
+        ? stubVoice
+        : name === "firefox" && !flags.live
+        ? stubTopSites
+        : undefined,
     });
     console.log(`\n${browser.version}: ${flags.ref || "working copy"}`);
     await scenario(browser, name);
