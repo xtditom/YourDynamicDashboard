@@ -118,6 +118,16 @@ export async function motion(browser, tools) {
          "Reduce Motion";`,
     ),
   );
+  check(
+    "motion: its description is one line",
+    await browser.run(
+      `const note = ${q("#fs-disable-animations-toggle")}
+         .closest(".setting-row").querySelector(".label small");
+       const range = document.createRange();
+       range.selectNodeContents(note);
+       return range.getClientRects().length === 1;`,
+    ),
+  );
   await click(browser, SWITCH);
   check("motion: the switch keeps its storage key",
     (await stored(browser, "disableAnimations")) === true);

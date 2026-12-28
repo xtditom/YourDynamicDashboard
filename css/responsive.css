@@ -108,6 +108,7 @@
   #todo-popup,
   #ai-tools-popup {
     transform-origin: bottom left !important;
+    max-width: 370px !important;
   }
 
   .mini-settings-hint,
@@ -167,7 +168,6 @@
   }
   #ai-tools-popup {
     max-height: 78vh !important;
-    max-width: 370px !important;
   }
   .ai-tool-icon {
     width: 26px !important;

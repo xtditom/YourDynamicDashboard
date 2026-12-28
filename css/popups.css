@@ -116,6 +116,13 @@ body.loaded .corner-button {
   transform: translateY(0);
 }
 
+/* The two popups on the left edge are one width; responsive.css keeps them so
+   in a narrow window. */
+#todo-popup,
+#ai-tools-popup {
+  width: 360px;
+}
+
 #todo-popup {
   top: 80px;
   left: 4.5rem;
@@ -290,7 +297,6 @@ body.loaded .corner-button {
   bottom: 80px;
   left: 4.5rem;
   max-height: min(78vh, 470px);
-  width: 360px;
   transform: scale(0.85);
   transform-origin: bottom left;
 }

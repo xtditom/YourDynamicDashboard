@@ -782,7 +782,7 @@ export class FullSettingsModal {
 
     const disableAnimationsRow = this._row(
       "Reduce Motion",
-      "Stops movement and transitions. Your system's reduced motion setting does this too.",
+      "Reduces motion and respects your system preference.",
       disableAnimationsToggle.wrapper,
     );
     const disableAnimationsLabel = disableAnimationsRow.querySelector(

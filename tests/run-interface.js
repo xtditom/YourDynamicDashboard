@@ -590,6 +590,26 @@ async function todo(browser) {
         `return document.body.textContent.includes("maximum of 5");`,
       ),
   );
+
+  // One width with the other popup on this edge, down to a narrow window.
+  const widths = [];
+  for (const size of [[1366, 768], [500, 800]]) {
+    await browser.resize(...size);
+    await sleep(300);
+    widths.push(await browser.run(
+      `return ["todo-popup", "ai-tools-popup"].map((id) =>
+         document.getElementById(id).offsetWidth).join();`,
+    ));
+  }
+  await browser.resize(1366, 768);
+  check(
+    "To-Do: its popup is as wide as AI Tools & Social",
+    widths.every((pair) => {
+      const [todoWidth, toolsWidth] = pair.split(",");
+      return todoWidth === toolsWidth && Number(todoWidth) >= 360;
+    }),
+    widths.join(" then "),
+  );
 }
 
 const pinnedShown = (browser) =>
