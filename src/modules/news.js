@@ -7,6 +7,7 @@ import {
   NEWS_REFRESH_INTERVALS,
 } from "../config.js";
 import { state } from "../state.js";
+import { prefersReducedMotion } from "../motion.js";
 import { showCustomModal } from "../utils.js";
 
 // News configuration
@@ -1330,9 +1331,7 @@ export class NewsManager {
       );
       const card = document.createElement("a");
       card.className = "news-card";
-      const animationsDisabled = state.get("disableAnimations") === true ||
-        document.documentElement.classList.contains("disable-animations");
-      if (!animationsDisabled) {
+      if (!prefersReducedMotion()) {
         card.classList.add("news-card-entering");
         card.addEventListener(
           "animationend",

@@ -84,31 +84,29 @@
   outline-offset: 3px;
 }
 
-/* Reduced-motion preferences */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-/* User-controlled motion */
+/* Reduced motion: YDD's switch or the system's setting, both shown by this
+   class (src/motion.js). Animations are not removed but run once in no time,
+   so an entrance ends where it was heading and, when motion comes back, is
+   still there instead of starting over. Glows and other static looks are the
+   base styles. */
 html.disable-animations,
 html.disable-animations *,
 html.disable-animations *::before,
 html.disable-animations *::after {
-  animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;
 }
-
-/* Animation-disabled visibility */
-html.disable-animations #pinned-tasks-widget:not(.hidden) {
-  opacity: 1 !important;
+html.disable-animations,
+html.disable-animations *:not(.zen-notice-timer, .apps-edit-hint-timer),
+html.disable-animations *::before,
+html.disable-animations *::after {
+  animation-delay: 0s !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+}
+/* Countdown bars keep their time, and are shown full and still. */
+html.disable-animations .zen-notice-timer,
+html.disable-animations .apps-edit-hint-timer {
   transform: none !important;
 }
 

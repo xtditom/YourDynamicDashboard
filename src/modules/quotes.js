@@ -1,4 +1,5 @@
 import { state } from "../state.js";
+import { onMotionChange, prefersReducedMotion } from "../motion.js";
 import { CONFIG, QUOTES } from "../config.js";
 import {
   MAX_CUSTOM_QUOTES,
@@ -64,7 +65,10 @@ export class QuoteWidget {
     state.subscribe((key) => {
       if (key === "quoteSource" || key === "customQuotes") this.keepQuote();
       if (key === "widgetControl") this.applyWidgetVisibility();
-      if (key === "disableAnimations") this.applyWidgetVisibility();
+    });
+    // A quote that is fading out is swapped now.
+    onMotionChange((reduced) => {
+      if (reduced && this._quoteFadeTimer) this.finishQuoteFade();
     });
     this.applyWidgetVisibility();
   }
@@ -114,7 +118,7 @@ export class QuoteWidget {
     if (document.hidden || this.els.widget?.classList.contains("hidden")) {
       return;
     }
-    if (state.get("disableAnimations") === true) {
+    if (prefersReducedMotion()) {
       this.updateText();
       return;
     }
@@ -122,12 +126,15 @@ export class QuoteWidget {
     this.els.author.classList.add("quote-fading");
 
     clearTimeout(this._quoteFadeTimer);
-    this._quoteFadeTimer = window.setTimeout(() => {
-      this.updateText();
-      this.els.text.classList.remove("quote-fading");
-      this.els.author.classList.remove("quote-fading");
-      this._quoteFadeTimer = null;
-    }, 500);
+    this._quoteFadeTimer = window.setTimeout(() => this.finishQuoteFade(), 500);
+  }
+
+  finishQuoteFade() {
+    clearTimeout(this._quoteFadeTimer);
+    this._quoteFadeTimer = null;
+    this.updateText();
+    this.els.text.classList.remove("quote-fading");
+    this.els.author.classList.remove("quote-fading");
   }
 
   // Widget visibility and animation
@@ -178,7 +185,6 @@ export class QuoteWidget {
         break;
     }
 
-    const motionDisabled = state.get("disableAnimations") === true;
     const animate = (el, animClass, inlineDelay = null) => {
       if (!el) return;
       el.classList.remove(
@@ -188,11 +194,6 @@ export class QuoteWidget {
         "quote-dropdown-restore",
       );
       el.style.animationDelay = inlineDelay || "";
-      if (motionDisabled) {
-        el.style.opacity = "1";
-        el.style.transform = "none";
-        return;
-      }
       el.style.opacity = "";
       el.style.transform = "";
       void el.offsetWidth;

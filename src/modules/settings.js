@@ -10,6 +10,7 @@ import {
 import { redrawWhenUnused, trackUserInput } from "../fields.js";
 import { bindSegmented, setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
+import { prefersReducedMotion } from "../motion.js";
 import { applyFontFamily, syncFontSelect } from "./fontLoader.js";
 import {
   bindTabKeys,
@@ -1319,7 +1320,6 @@ export class SettingsManager {
         key === "gradientModeActive" ||
         key === "backgroundImage" ||
         key === "randomBgMode" ||
-        key === "disableAnimations" ||
         key === "randomBgScheduleBadgeDismissed" ||
         key === "normalThemeId" ||
         key === "gradientThemeId"
@@ -3281,14 +3281,13 @@ export class SettingsManager {
 
   updateWarningText() {
     const isGradient = state.get("gradientModeActive");
-    const animationsDisabled = state.get("disableAnimations") === true;
     if (this.els.themeColorNote) {
       this.els.themeColorNote.style.display = "none";
     }
 
     const glowPicker = document.getElementById("glow-color-picker");
     if (this.els.glowToggle) {
-      const glowDisabled = isGradient || animationsDisabled;
+      const glowDisabled = isGradient;
       this.els.glowToggle.disabled = glowDisabled;
       const glowRow = this.els.glowToggle.closest(".setting-row");
 
@@ -5104,13 +5103,12 @@ export class SettingsManager {
       });
       button.replaceChildren();
       const loadingIndicator = document.createElement("span");
-      const animationsDisabled = state.get("disableAnimations") === true ||
-        document.documentElement.classList.contains("disable-animations");
-      loadingIndicator.className = animationsDisabled
+      const reduced = prefersReducedMotion();
+      loadingIndicator.className = reduced
         ? "background-loading-indicator"
         : "background-loading-spinner";
       loadingIndicator.setAttribute("aria-hidden", "true");
-      if (animationsDisabled) loadingIndicator.textContent = "⌛";
+      if (reduced) loadingIndicator.textContent = "⌛";
       button.appendChild(loadingIndicator);
       button.disabled = true;
       button.classList.add("is-loading");
@@ -5197,10 +5195,9 @@ export class SettingsManager {
   updateAutoThemeGlowState() {
     const hasBg = document.body.classList.contains("has-custom-bg");
     const isGradient = document.body.classList.contains("gradient-mode-active");
-    const animationsDisabled = state.get("disableAnimations") === true;
     const autoThemeDisabled = hasBg;
     const colorControlsDisabled = hasBg;
-    const glowDisabled = colorControlsDisabled || animationsDisabled;
+    const glowDisabled = colorControlsDisabled;
     const glassDisabled = hasBg || isGradient;
 
     if (this.els.blurRow) {

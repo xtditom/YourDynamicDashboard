@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { BROWSERS, sleep, waitFor } from "./helpers/browsers.js";
 import { openTab, setupBrowser } from "./helpers/env.js";
 import { FakeElement, lazyElements } from "./helpers/dom.js";
+import { motion } from "./motion-checks.js";
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(
@@ -2544,6 +2545,8 @@ const GROUPS = {
   letters: (browser) => letters(browser, themes),
   storage: fullStorage,
   dialogs,
+  motion: (browser) =>
+    motion(browser, { base, check, click, open, press, q, shot, stored, flags }),
 };
 
 for (const browserName of wanted.length ? wanted : ["edge"]) {

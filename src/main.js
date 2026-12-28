@@ -1,4 +1,5 @@
 import { state } from "./state.js";
+import { followMotionPreference, prefersReducedMotion } from "./motion.js";
 import { openModalLayer } from "./modalLayers.js";
 import { applyFontFamily } from "./modules/fontLoader.js";
 import { installInteractionPolicy } from "./modules/interactionPolicy.js";
@@ -59,14 +60,14 @@ class SampleDarkBackground {
     this.frameId = 0;
     this.isAnimating = false;
     this.pointer = { x: -1000, y: -1000, active: false };
-    this.reduceMotion = Boolean(
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
-    );
 
     if (!this.container || !this.canvas || !this.context) return;
 
     this._onResize = () => {
-      if (this.isActive()) this.resize();
+      if (!this.isActive()) return;
+      this.resize();
+      // A resized canvas is blank until it is drawn on again.
+      if (!this.isAnimating) this.drawFrame(false);
     };
     this._onPointerMove = (event) => {
       if (!this.isActive()) return;
@@ -76,10 +77,6 @@ class SampleDarkBackground {
     };
     this._onPointerLeave = () => {
       this.pointer.active = false;
-    };
-    this._onMotionChange = (event) => {
-      this.reduceMotion = event.matches;
-      this.sync();
     };
 
     window.addEventListener("resize", this._onResize, { passive: true });
@@ -91,14 +88,7 @@ class SampleDarkBackground {
       passive: true,
     });
 
-    const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (motionQuery?.addEventListener) {
-      motionQuery.addEventListener("change", this._onMotionChange);
-    } else {
-      motionQuery?.addListener?.(this._onMotionChange);
-    }
-    this.motionQuery = motionQuery;
-
+    // Also how a change of the motion preference arrives: as a class on <html>.
     this.observer = new MutationObserver(() => this.sync());
     this.observer.observe(document.documentElement, {
       attributes: true,
@@ -128,13 +118,6 @@ class SampleDarkBackground {
     );
   }
 
-  shouldAnimate() {
-    return (
-      !this.reduceMotion &&
-      !document.documentElement.classList.contains("disable-animations")
-    );
-  }
-
   sync() {
     if (!this.container || !this.context) return;
 
@@ -144,12 +127,14 @@ class SampleDarkBackground {
 
     if (!active) {
       this.clear();
+      this.particles = [];
       return;
     }
 
-    this.resize();
-    if (this.shouldAnimate()) this.start();
-    else this.drawFrame(false);
+    // A new pattern only when the background appears or changes size.
+    if (!this.particles.length) this.resize();
+    if (prefersReducedMotion()) this.drawFrame(false);
+    else this.start();
   }
 
   makeParticle() {
@@ -261,10 +246,7 @@ class SampleDarkBackground {
 document.addEventListener("DOMContentLoaded", () => {
   initializeGlowDefault();
   applyFontFamily(state.get("fontFamily"));
-  document.documentElement.classList.toggle(
-    "disable-animations",
-    state.get("disableAnimations") === true,
-  );
+  followMotionPreference();
 
   const initialize = (name, factory) => {
     try {
@@ -363,12 +345,6 @@ document.addEventListener("DOMContentLoaded", () => {
     if (key === "showEditableText") {
       const welcomeEl = document.getElementById("welcome-text");
       if (welcomeEl) welcomeEl.classList.toggle("hidden", value === false);
-    }
-    if (key === "disableAnimations") {
-      document.documentElement.classList.toggle(
-        "disable-animations",
-        value === true,
-      );
     }
     if (key === "normalThemeId" || key === "gradientThemeId") {
       const themeId = state.get("gradientModeActive")

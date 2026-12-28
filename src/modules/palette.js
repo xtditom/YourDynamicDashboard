@@ -102,7 +102,7 @@ export class CommandPalette {
       },
       {
         id: "disable-animations",
-        name: "Toggle Disable Animations",
+        name: "Toggle Reduce Motion",
         icon: "🎞️",
         shortcut: "",
         action: () => {
@@ -115,10 +115,7 @@ export class CommandPalette {
         name: "Toggle Glow Effect",
         icon: "✨",
         shortcut: "",
-        action: () => {
-          if (state.get("disableAnimations") === true) return;
-          this.toggleBooleanState("glowEffect", false);
-        },
+        action: () => this.toggleBooleanState("glowEffect", false),
       },
       {
         id: "generate-theme",
@@ -479,7 +476,6 @@ export class CommandPalette {
         key === "backgroundImage" ||
         key === "randomBgMode" ||
         key === "savedBgUrl" ||
-        key === "disableAnimations" ||
         key === "customApps" ||
         key === "googleAppOverrides" ||
         key === "hiddenApps" ||
@@ -519,10 +515,6 @@ export class CommandPalette {
   isCommandVisible(command) {
     if (command?.id === "voice-search") {
       return state.get("hideVoiceSearch") !== true;
-    }
-
-    if (command?.id === "glow-effect") {
-      return state.get("disableAnimations") !== true;
     }
 
     if (!BACKGROUND_COMMAND_IDS.has(command?.id)) return true;

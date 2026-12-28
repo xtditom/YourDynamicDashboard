@@ -18,6 +18,13 @@ try {
   if (localStorage.getItem("zenMode") === "true") {
     document.documentElement.classList.add("zen-mode-preload");
   }
+  // Reduced motion from the first paint; src/motion.js follows it from there.
+  if (
+    localStorage.getItem("disableAnimations") === "true" ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  ) {
+    document.documentElement.classList.add("disable-animations");
+  }
 
   // Stored color readers
   var isSafeThemeColor = function (value) {

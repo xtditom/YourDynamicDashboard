@@ -276,6 +276,20 @@ async function edge(executable, work, flags) {
         deviceScaleFactor: 1,
         mobile: false,
       }),
+    // The system's "reduce motion" setting, for pages already open too.
+    reducedMotion: (on) =>
+      own("Emulation.setEmulatedMedia", {
+        features: [{
+          name: "prefers-reduced-motion",
+          value: on ? "reduce" : "no-preference",
+        }],
+      }),
+    // A device with nothing that can hover, as a touch screen.
+    noHover: (on) =>
+      own("Emulation.setTouchEmulationEnabled", {
+        enabled: on,
+        ...(on && { maxTouchPoints: 1 }),
+      }),
     async shot(file) {
       const { data } = await own("Page.captureScreenshot", {});
       await writeFile(file, data, "base64");
@@ -425,8 +439,27 @@ async function firefox(executable, work, flags) {
         document.readyState !== "loading";`));
   };
   let outer = { width: 1600, height: 1000 };
+  // Preferences of the running browser, which open pages follow.
+  const setIntPrefs = async (values) => {
+    await send("Marionette:SetContext", { value: "chrome" });
+    await run(Object.entries(values).map(([name, value]) =>
+      value === null
+        ? `Services.prefs.clearUserPref(${JSON.stringify(name)});`
+        : `Services.prefs.setIntPref(${JSON.stringify(name)}, ${value});`
+    ).join("\n"));
+    await send("Marionette:SetContext", { value: "content" });
+  };
   return {
     version: `Firefox ${session.capabilities.browserVersion}`,
+    // The system's "reduce motion" setting, for pages already open too.
+    reducedMotion: (on) =>
+      setIntPrefs({ "ui.prefersReducedMotion": on ? 1 : 0 }),
+    // A device with nothing that can hover: a coarse pointer (1) only.
+    noHover: (on) =>
+      setIntPrefs({
+        "ui.primaryPointerCapabilities": on ? 1 : null,
+        "ui.allPointerCapabilities": on ? 1 : null,
+      }),
     run,
     go,
     // The copy under test, for a check that adds a page to it.

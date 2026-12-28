@@ -354,14 +354,6 @@ html[data-font-family="lexend"] #search-input::placeholder {
 #search-dropdown.hidden {
   display: none;
 }
-html.disable-animations #search-dropdown:not(.hidden) {
-  animation: none !important;
-  opacity: 1 !important;
-  transition: none !important;
-}
-html.disable-animations #search-dropdown.closing {
-  opacity: 0 !important;
-}
 .dropdown-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

@@ -781,8 +781,8 @@ export class FullSettingsModal {
     this.els.fsClockFormatRow = formatRow;
 
     const disableAnimationsRow = this._row(
-      "Disable Animations/Transitions",
-      "Turn off all visual animations and transitions.",
+      "Reduce Motion",
+      "Stops movement and transitions. Your system's reduced motion setting does this too.",
       disableAnimationsToggle.wrapper,
     );
     const disableAnimationsLabel = disableAnimationsRow.querySelector(
@@ -2184,7 +2184,6 @@ export class FullSettingsModal {
         key === "gradientModeActive" ||
         key === "backgroundImage" ||
         key === "randomBgMode" ||
-        key === "disableAnimations" ||
         key === "randomBgScheduleBadgeDismissed" ||
         key === "randomBgSchedule" ||
         key === "normalThemeId" ||
@@ -3244,9 +3243,7 @@ export class FullSettingsModal {
       document.body.classList.contains("gradient-mode-active") ||
       state.get("gradientModeActive") === true;
     const autoThemeDisabled = hasBg;
-    const glowDisabled = hasBg ||
-      isGradient ||
-      state.get("disableAnimations") === true;
+    const glowDisabled = hasBg || isGradient;
     const glassDisabled = hasBg || isGradient;
 
     const setDisabled = (input, row, disabled) => {

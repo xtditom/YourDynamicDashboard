@@ -55,6 +55,10 @@ html[data-font-family="lexend"] #digital-clock-container {
 #clock-seconds {
   transition: opacity 1.5s ease-in-out;
   animation: digit-glow 2s infinite;
+  /* The glow while it does not pulse. */
+  text-shadow:
+    0 0 10px var(--glow-color),
+    0 0 20px var(--glow-color);
 }
 body:not(.loaded) #clock-hours,
 body:not(.loaded) #clock-minutes,
@@ -298,6 +302,7 @@ html[data-font-family="lexend"] .world-clock-time {
   height: 100%;
   overflow: visible;
   animation: analog-glow 2s infinite;
+  filter: drop-shadow(0 0 15px var(--glow-color));
 }
 
 @keyframes analog-glow {

@@ -2,6 +2,7 @@ import { moveItem } from "../items.js";
 import { setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
+import { onMotionChange, prefersReducedMotion } from "../motion.js";
 import {
   CONFIG,
   SEARCH_PROVIDERS,
@@ -106,6 +107,8 @@ export class Search {
     this._typewriterTimer = null;
     this._typewriterInterval = null;
     this._typewriterRunId = 0;
+    // The suggestion the placeholder is typing or showing.
+    this._suggestion = "";
     this._resizeHandler = () => {
       if (this._historyDropdownEl) this.renderSuggestionsForCurrentInput();
       if (this.els.dropdown?.classList.contains("search-dropdown-overlay")) {
@@ -197,13 +200,6 @@ export class Search {
         this.updateGoogleAiBadge();
       }
       if (key === "widgetControl") this.syncTypewriterVisibility();
-      if (key === "disableAnimations") {
-        if (this._isSearchOverlayOpen()) {
-          this._hideQuoteForOverlay();
-        } else {
-          this._restoreQuotesImmediately();
-        }
-      }
       if (key === "searchHistory" || key === "searchAutoDeleteDays") {
         this.pruneExpiredHistory();
       }
@@ -217,6 +213,7 @@ export class Search {
         this.updateButtons();
       }
     });
+    onMotionChange((reduced) => this.applyTypewriterMotion(reduced));
     this.pruneExpiredHistory();
 
     this.els.input.addEventListener("input", (e) => {
@@ -718,7 +715,7 @@ export class Search {
       const el = this._historyDropdownEl;
       this._historyDropdownEl = null;
 
-      if (immediate || state.get("disableAnimations") === true) {
+      if (immediate || prefersReducedMotion()) {
         el.remove();
         this._restoreQuotes();
       } else {
@@ -752,7 +749,7 @@ export class Search {
           "popup-scale-entry",
           "quote-dropdown-fade-in",
         );
-        if (state.get("disableAnimations") === true) {
+        if (prefersReducedMotion()) {
           quoteWidget.style.opacity = "1";
         } else {
           quoteWidget.style.opacity = "0";
@@ -844,25 +841,6 @@ export class Search {
     );
     quoteWidget.style.setProperty("visibility", "hidden", "important");
     quoteWidget.style.opacity = "0";
-  }
-
-  _restoreQuotesImmediately() {
-    if (!this._quoteHiddenBySearch) return;
-
-    this._quoteHiddenBySearch = false;
-    const quoteWidget = document.getElementById("quote-widget");
-    if (!quoteWidget) return;
-
-    clearTimeout(this._quoteRestoreTimer);
-    this._quoteRestoreTimer = null;
-    quoteWidget.style.removeProperty("visibility");
-    quoteWidget.style.opacity = "1";
-    quoteWidget.classList.remove(
-      "fade-up",
-      "fade-down",
-      "popup-scale-entry",
-      "quote-dropdown-fade-in",
-    );
   }
 
   // History modal
@@ -1727,14 +1705,49 @@ export class Search {
   }
 
   // UI animation
-  startTypewriterEffect() {
-    this.stopTypewriterEffect();
+  // Types a suggestion into the placeholder, leaves it to be read, erases it
+  // and types the next. With motion reduced, one suggestion stands still.
+  // `holding` starts from a suggestion that is already shown whole.
+  startTypewriterEffect({ holding = "" } = {}) {
+    if (holding) this._stopTypewriterTimers();
+    else this.stopTypewriterEffect();
     if (!this.isSearchVisible()) return;
+    if (prefersReducedMotion()) {
+      this.showSuggestion();
+      return;
+    }
 
     const typeSpeed = 50;
     const deleteSpeed = 25;
     const readDelay = 9500;
     const runId = ++this._typewriterRunId;
+
+    const hold = (text) => {
+      this._typewriterTimer = window.setTimeout(() => {
+        this._typewriterTimer = null;
+        let j = text.length;
+        this._typewriterInterval = window.setInterval(() => {
+          if (
+            runId !== this._typewriterRunId ||
+            !this.isSearchVisible() ||
+            this.isListening ||
+            this._voiceStartPending
+          ) {
+            this.stopTypewriterEffect();
+            return;
+          }
+
+          this.els.input.placeholder = text.substring(0, j) + "|";
+          j--;
+          if (j < 0) {
+            clearInterval(this._typewriterInterval);
+            this._typewriterInterval = null;
+            this.els.input.placeholder = "";
+            loop(200);
+          }
+        }, deleteSpeed);
+      }, readDelay);
+    };
 
     const loop = (delay = 0) => {
       this._typewriterTimer = window.setTimeout(() => {
@@ -1748,9 +1761,7 @@ export class Search {
           return;
         }
 
-        const text = SEARCH_SUGGESTIONS[
-          Math.floor(Math.random() * SEARCH_SUGGESTIONS.length)
-        ];
+        const text = this.nextSuggestion();
         let i = 0;
         this._typewriterInterval = window.setInterval(() => {
           if (
@@ -1770,44 +1781,55 @@ export class Search {
             clearInterval(this._typewriterInterval);
             this._typewriterInterval = null;
             this.els.input.placeholder = text;
-            this._typewriterTimer = window.setTimeout(() => {
-              this._typewriterTimer = null;
-              let j = text.length;
-              this._typewriterInterval = window.setInterval(() => {
-                if (
-                  runId !== this._typewriterRunId ||
-                  !this.isSearchVisible() ||
-                  this.isListening ||
-                  this._voiceStartPending
-                ) {
-                  this.stopTypewriterEffect();
-                  return;
-                }
-
-                this.els.input.placeholder = text.substring(0, j) + "|";
-                j--;
-                if (j < 0) {
-                  clearInterval(this._typewriterInterval);
-                  this._typewriterInterval = null;
-                  this.els.input.placeholder = "";
-                  loop(200);
-                }
-              }, deleteSpeed);
-            }, readDelay);
+            hold(text);
           }
         }, typeSpeed);
       }, delay);
     };
 
-    loop();
+    if (holding) hold(holding);
+    else loop();
   }
 
-  stopTypewriterEffect() {
+  nextSuggestion() {
+    this._suggestion = SEARCH_SUGGESTIONS[
+      Math.floor(Math.random() * SEARCH_SUGGESTIONS.length)
+    ];
+    return this._suggestion;
+  }
+
+  // The whole suggestion, unless voice search is using the placeholder.
+  showSuggestion() {
+    if (this.isListening || this._voiceStartPending) return;
+    this.els.input.placeholder = this._suggestion || this.nextSuggestion();
+  }
+
+  // Reducing motion completes the suggestion being typed. Motion returning
+  // leaves it to be read, then types the next.
+  applyTypewriterMotion(reduced) {
+    if (reduced) {
+      this._stopTypewriterTimers();
+      if (this.isSearchVisible()) this.showSuggestion();
+    } else if (!this.isListening && !this._voiceStartPending) {
+      // While voice search runs, its end starts the typing again.
+      this.startTypewriterEffect({
+        holding: this.els.input.placeholder === this._suggestion
+          ? this._suggestion
+          : "",
+      });
+    }
+  }
+
+  _stopTypewriterTimers() {
     this._typewriterRunId++;
     clearTimeout(this._typewriterTimer);
     clearInterval(this._typewriterInterval);
     this._typewriterTimer = null;
     this._typewriterInterval = null;
+  }
+
+  stopTypewriterEffect() {
+    this._stopTypewriterTimers();
     if (this.els.input && !this.els.input.value) {
       this.els.input.placeholder = "";
     }
@@ -2921,7 +2943,7 @@ export class Search {
 
     this.els.providerBtn.classList.remove("is-open");
 
-    if (state.get("disableAnimations") === true) {
+    if (prefersReducedMotion()) {
       this.els.dropdown.classList.add("hidden");
       this.els.dropdown.setAttribute("aria-hidden", "true");
       this.els.providerBtn.setAttribute("aria-expanded", "false");

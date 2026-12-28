@@ -1360,17 +1360,6 @@ body.transparency-active #welcome-modal-overlay {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #welcome-modal-overlay:not(.hidden) .ydd-welcome-dialog,
-  #welcome-modal-overlay:not(.hidden) .ydd-welcome-about,
-  #welcome-modal-overlay:not(.hidden) .ydd-welcome-support,
-  #welcome-modal-overlay:not(.hidden) .ydd-welcome-cta {
-    animation: none;
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @media (max-width: 560px) {
   .ydd-welcome-dialog {
     width: 94vw;

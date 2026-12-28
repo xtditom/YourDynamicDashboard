@@ -1,4 +1,5 @@
 import { state } from "../state.js";
+import { onMotionChange, prefersReducedMotion } from "../motion.js";
 import { formatTime, showCustomPrompt } from "../utils.js";
 import { WorldClocks } from "./worldClocks.js";
 
@@ -178,13 +179,16 @@ export class Clock {
           this.els.master.classList.add("clock-switched");
         }
       }
-      if (key === "disableAnimations") this.syncAnalogLoop();
       if (key === "showDate") this.toggleDateRow(value);
       if (key === "hideGreetings") this.toggleGreetings(value);
       if (key === "userName") {
         this.currentGreeting = "";
         this.updateGreeting();
       }
+    });
+
+    onMotionChange((reduced) => {
+      if (reduced) this.finishGreeting();
     });
 
     this.syncAnalogLoop();
@@ -343,15 +347,13 @@ export class Clock {
     const hours = now.getHours();
     const minutes = now.getMinutes();
     const secondsWithMs = now.getSeconds() + now.getMilliseconds() / 1000;
-    const motionDisabled = state.get("disableAnimations") === true;
+    // With motion reduced the hands step instead of sweeping.
+    const reduced = prefersReducedMotion();
 
-    const hourDegrees = ((hours % 12) + (motionDisabled ? 0 : minutes / 60)) *
-      30;
-    const minuteDegrees =
-      (minutes + (motionDisabled ? 0 : secondsWithMs / 60)) * 6;
+    const hourDegrees = ((hours % 12) + minutes / 60) * 30;
+    const minuteDegrees = (minutes + (reduced ? 0 : secondsWithMs / 60)) * 6;
 
-    const secondAngle =
-      (motionDisabled ? now.getSeconds() : secondsWithMs) * 6 - 90;
+    const secondAngle = (reduced ? now.getSeconds() : secondsWithMs) * 6 - 90;
     const radius = 85;
     const radian = secondAngle * (Math.PI / 180);
     const cx = 100 + radius * Math.cos(radian);
@@ -376,7 +378,7 @@ export class Clock {
     this.cancelGreetingAnimation();
     this.currentGreeting = greeting;
     if (document.hidden || state.get("hideGreetings") === true) return;
-    if (state.get("disableAnimations") === true) {
+    if (prefersReducedMotion()) {
       this.els.greeting.textContent = greeting;
       return;
     }
@@ -386,6 +388,13 @@ export class Clock {
         this.typewriter(this.els.greeting, greeting, 45);
       }
     }, 400);
+  }
+
+  // A greeting waiting to be typed, or being typed, is shown whole.
+  finishGreeting() {
+    if (!this._greetingDelayTimer && !this._greetingTypingTimer) return;
+    this.cancelGreetingAnimation();
+    this.els.greeting.textContent = this.currentGreeting;
   }
 
   getGreetingText() {
