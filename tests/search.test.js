@@ -245,7 +245,8 @@ for (const [when, delay] of [["being typed", 200], ["waiting", 6000]]) {
     assert.equal(app.shown(), "Listening...");
 
     app.search.stopVoiceSearch();
-    app.wait(500);
+    // Two characters in: every suggestion, picked at random, is still typing.
+    app.wait(200);
     assert.ok(app.shown().endsWith("|"), "typing again");
   });
 }
