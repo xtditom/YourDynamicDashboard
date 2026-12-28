@@ -172,6 +172,12 @@ export async function motion(browser, tools) {
   // Popups and dialogs opened while it is on, then turned off with them open.
   await open(browser, dashboard({ disableAnimations: true }));
   await still("motion: a tab that loads with it on is still and visible");
+  const seconds = () =>
+    browser.run(`return ${q("#clock-seconds")}.textContent;`);
+  const before = await seconds();
+  await sleep(1500);
+  check("motion reduced: the clock keeps counting",
+    (await seconds()) !== before, before);
   const surfaces = [
     ["To-Do", "#todo-toggle-button", "#todo-popup"],
     ["apps", "#apps-toggle-button", "#apps-popup"],

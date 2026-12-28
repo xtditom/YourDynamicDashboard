@@ -440,6 +440,12 @@ async function firefox(executable, work, flags) {
       run(`return location.pathname === "/${file}" &&
         !document.documentElement.hasAttribute("data-leaving") &&
         document.readyState !== "loading";`));
+    // A Tab past the end of an earlier page leaves focus in the toolbar. Keys
+    // then reach the next page but activate nothing on it.
+    await send("Marionette:SetContext", { value: "chrome" });
+    await run(`Services.wm.getMostRecentWindow("navigator:browser")
+      .gBrowser.selectedBrowser.focus();`);
+    await send("Marionette:SetContext", { value: "content" });
   };
   let outer = { width: 1600, height: 1000 };
   // Preferences of the running browser, which open pages follow.
