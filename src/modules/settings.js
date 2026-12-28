@@ -2263,11 +2263,6 @@ export class SettingsManager {
   }
 
   handleMiniSettingsOpened() {
-    // Firefox gives a restored tab the radio buttons it was closed with, despite
-    // autocomplete="off", so the choices are set again from what is stored.
-    for (const key of this._choices?.keys() ?? []) {
-      this.showChoice(key, state.get(key));
-    }
     this.refreshAppearance();
     if (state.get("fullSettingsEverOpened") === true) return;
 

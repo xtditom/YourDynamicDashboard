@@ -34,13 +34,28 @@ test("a segmented choice is disabled and enabled as one", async () => {
   assert.deepEqual(inputs.map((input) => input.disabled), [false, false]);
 });
 
-test("its radios share a name and ask for no value to be kept", async () => {
+test("its radios share a name and keep no value with a restored tab", async () => {
   const { inputs } = await segmented();
   for (const input of inputs) {
     assert.equal(input.type, "radio");
     assert.equal(input.name, "choice");
     assert.equal(input.getAttribute("autocomplete"), "off");
   }
+});
+
+// Firefox keeps a radio button with a tab when it differs from its default.
+test("the default follows the choice, however it was made", async () => {
+  const { group, inputs } = await segmented();
+  const defaults = () => inputs.map((input) => input.defaultChecked);
+
+  group.value = "b";
+  assert.deepEqual(defaults(), [false, true]);
+
+  // A click: the browser moves the dot, then tells the group.
+  inputs[0].checked = true;
+  inputs[1].checked = false;
+  group.fire("change", { target: inputs[0] });
+  assert.deepEqual(defaults(), [true, false]);
 });
 
 async function dropdown() {
@@ -120,26 +135,4 @@ test("Escape on a dropdown still closes popups", async () => {
   const { press, done } = await keyboard();
   press("Escape", "select");
   assert.deepEqual(done, ["close"]);
-});
-
-test("opening Mini Settings shows the stored choices, whatever a restored tab left", async () => {
-  setupBrowser({
-    clockType: JSON.stringify("analog"),
-    fullSettingsEverOpened: "true",
-  });
-  const tab = openTab();
-  const { SettingsManager } = await tab.load("modules/settings.js");
-  const { createSegmented } = await tab.load("controls.js");
-  const group = createSegmented("mini-clock-type", [
-    ["digital", "Digital"],
-    ["analog", "Analog"],
-  ]);
-  const manager = Object.create(SettingsManager.prototype);
-  manager._choices = new Map([["clockType", { group, shown: (v) => v }]]);
-  // Firefox restores a radio button despite autocomplete="off".
-  group.value = "digital";
-
-  manager.handleMiniSettingsOpened();
-
-  assert.equal(group.value, "analog");
 });

@@ -4,6 +4,13 @@
 // one and the arrow keys change it. The group takes `value` and `disabled` and
 // receives `change` like a dropdown, so the same code can drive either.
 function likeDropdown(group, inputs) {
+  // Firefox keeps a radio button with a closed tab, despite autocomplete="off",
+  // if it differs from its default, and puts it back over the stored setting.
+  // So the default follows the choice, and there is nothing to keep (#27).
+  const followChoice = () => {
+    for (const input of inputs) input.defaultChecked = input.checked;
+  };
+  group.addEventListener("change", followChoice);
   Object.defineProperties(group, {
     value: {
       get: () => inputs.find((input) => input.checked)?.value ?? "",
@@ -11,6 +18,7 @@ function likeDropdown(group, inputs) {
         inputs.forEach((input) => {
           input.checked = input.value === value;
         });
+        followChoice();
       },
     },
     disabled: {
@@ -47,9 +55,7 @@ export function createSegmented(id, options) {
 
   const inputs = options.map(([value, text]) => {
     const input = document.createElement("input");
-    // As on every setting control (#27). Firefox ignores it for radio buttons
-    // and keeps the chosen one with the tab, so a panel shows the stored value
-    // again when it opens.
+    // As on every setting control (#27). Radio buttons need the above too.
     input.setAttribute("autocomplete", "off");
     input.type = "radio";
     input.name = id;
