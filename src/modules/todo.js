@@ -8,12 +8,14 @@ import {
 import {
   markDefaultTaskComplete,
   markDefaultTaskIncomplete,
-  makeKeyboardInteractive,
 } from "../utils.js";
 
 const MAX_TASKS = 20;
 const MAX_PINNED_TASKS = 5;
-const ROW_CONTROLS = ["item", "checkbox", "text", "pin", "del"];
+// The focusable controls of a row, in Tab order.
+const ROW_CONTROLS = ["checkbox", "edit", "pin", "del"];
+const PENCIL_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14 7l3 3"/></svg>';
 const PIN_LIMIT_MESSAGE =
   `You can only pin a maximum of ${MAX_PINNED_TASKS} tasks to the dashboard.`;
 
@@ -194,14 +196,24 @@ export class TodoManager {
       this.render();
     };
 
-    const focusText = () => this.rows.get(String(id))?.text.focus();
+    // The task may have been deleted in another tab while it was being edited.
+    const focusRow = (part) =>
+      (this.rows.get(String(id))?.[part] || this.els.input).focus();
     this.finishEdit = saveEdit;
     input.onblur = saveEdit;
     input.onkeydown = (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
+        // A key held down since it opened the field.
+        if (e.repeat) return;
         saveEdit();
-        focusText();
+        focusRow("edit");
+      }
+      // Saving redraws the row, so Tab is taken on from here.
+      if (e.key === "Tab") {
+        e.preventDefault();
+        saveEdit();
+        focusRow(e.shiftKey ? "checkbox" : "edit");
       }
       if (e.key === "Escape") {
         e.preventDefault();
@@ -211,7 +223,7 @@ export class TodoManager {
         this.finishEdit = null;
         input.onblur = null;
         this.render();
-        focusText();
+        focusRow("edit");
       }
     };
 
@@ -300,8 +312,7 @@ export class TodoManager {
         const id = String(todo.id);
         const item = document.createElement("div");
         item.className = `todo-item ${todo.completed ? "completed" : ""}`;
-        item.tabIndex = 0;
-        item.setAttribute("aria-label", `Task: ${todo.text}`);
+        // Arrow up and down move the task, from any control of its row.
         item.addEventListener("keydown", (event) => {
           // In the edit field the arrows move the caret.
           if (event.target?.classList?.contains("todo-edit-input")) return;
@@ -336,15 +347,22 @@ export class TodoManager {
           this.toggleStatus(id);
         });
 
+        // For the pointer; the keyboard uses the checkbox.
         const text = document.createElement("span");
         text.className = "todo-text";
         text.textContent = todo.text;
-        press(text, () => this.beginEdit(id));
-        makeKeyboardInteractive(
-          text,
-          () => this.beginEdit(id),
-          `Edit task: ${todo.text}`,
+        press(text, () => this.toggleStatus(id));
+
+        const editBtn = document.createElement("button");
+        editBtn.className =
+          "ydd-button ydd-button--icon action-btn edit-btn";
+        editBtn.appendChild(
+          new DOMParser().parseFromString(PENCIL_SVG, "image/svg+xml")
+            .documentElement,
         );
+        editBtn.title = "Edit Task";
+        editBtn.setAttribute("aria-label", `Edit task: ${todo.text}`);
+        press(editBtn, () => this.beginEdit(id));
 
         const pinBtn = document.createElement("button");
         pinBtn.className = `ydd-button ydd-button--icon action-btn pin-btn ${
@@ -358,7 +376,9 @@ export class TodoManager {
           "image/svg+xml",
         );
         pinBtn.appendChild(pinParsedSvg.documentElement);
-        pinBtn.title = "Pin to Dashboard";
+        pinBtn.title = todo.pinned
+          ? "Unpin from Dashboard"
+          : "Pin to Dashboard";
         pinBtn.setAttribute("aria-label", `Pin to Dashboard: ${todo.text}`);
         pinBtn.setAttribute("aria-pressed", String(todo.pinned));
         press(pinBtn, () => this.togglePin(id));
@@ -403,12 +423,22 @@ export class TodoManager {
           if (sourceId !== null) this.moveTo(sourceId, id);
         };
 
+        const actions = document.createElement("div");
+        actions.className = "todo-actions";
+        actions.append(editBtn, pinBtn, delBtn);
+
         item.appendChild(checkbox);
         item.appendChild(text);
-        item.appendChild(pinBtn);
-        item.appendChild(delBtn);
+        item.appendChild(actions);
         this.els.list.appendChild(item);
-        this.rows.set(id, { item, checkbox, text, pin: pinBtn, del: delBtn });
+        this.rows.set(id, {
+          item,
+          checkbox,
+          text,
+          edit: editBtn,
+          pin: pinBtn,
+          del: delBtn,
+        });
       });
       if (todos.length > 1) {
         const footer = document.createElement("div");

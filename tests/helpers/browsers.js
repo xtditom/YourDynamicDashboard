@@ -213,6 +213,9 @@ async function edge(executable, work, flags) {
         });
       }
     },
+    // The pointer, without pressing.
+    move: (x, y) =>
+      own("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }),
     // Drags with the mouse from one point to another, as a person would. Edge
     // only: Marionette's drag starts in Firefox and never drops.
     async drag([x, y], [toX, toY]) {
@@ -464,6 +467,19 @@ async function firefox(executable, work, flags) {
     go,
     // The copy under test, for a check that adds a page to it.
     extension,
+    move: (x, y) =>
+      send("WebDriver:PerformActions", {
+        actions: [{
+          type: "pointer",
+          id: "mouse",
+          actions: [{
+            type: "pointerMove",
+            x: Math.round(x),
+            y: Math.round(y),
+            origin: "viewport",
+          }],
+        }],
+      }),
     click: (x, y) =>
       send("WebDriver:PerformActions", {
         actions: [{
@@ -561,6 +577,32 @@ export const BROWSERS = {
     start: firefox,
   },
 };
+
+// A change made by another tab: a page of the extension in a frame.
+export async function otherTab(browser, key, value) {
+  await browser.run(
+    `if (!document.getElementById("other-tab")) {
+       const frame = document.createElement("iframe");
+       frame.id = "other-tab";
+       frame.style.display = "none";
+       frame.src = "privacy-policy.html";
+       document.body.append(frame);
+     }`,
+  );
+  await waitFor("the other tab", () =>
+    browser.run(
+      `const frame = document.getElementById("other-tab");
+       return frame.contentWindow.location.pathname
+         .endsWith("privacy-policy.html") &&
+         frame.contentDocument.readyState === "complete";`,
+    ));
+  await browser.run(
+    `document.getElementById("other-tab").contentWindow.localStorage
+       .setItem(${JSON.stringify(key)},
+         ${JSON.stringify(JSON.stringify(value))});`,
+  );
+  await sleep(150);
+}
 
 // The browser's zoom, kept for every page of the extension.
 export async function setZoom(browser, zoom) {

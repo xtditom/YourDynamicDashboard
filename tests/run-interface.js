@@ -21,7 +21,12 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BROWSERS, sleep, waitFor } from "./helpers/browsers.js";
+import {
+  BROWSERS,
+  otherTab,
+  sleep,
+  waitFor,
+} from "./helpers/browsers.js";
 import { openTab, setupBrowser } from "./helpers/env.js";
 import { FakeElement, lazyElements } from "./helpers/dom.js";
 import { motion } from "./motion-checks.js";
@@ -227,68 +232,344 @@ async function todo(browser) {
   await press(browser, "Escape");
 
   const row = (n) => `#todo-list .todo-item:nth-child(${n})`;
+  const hover = async (selector) => {
+    const at = JSON.parse(await browser.run(
+      `const r = ${q(selector)}.getBoundingClientRect();
+       return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]);`,
+    ));
+    await browser.move(...at);
+    await sleep(350);
+  };
+  const away = async () => {
+    await browser.move(900, 700);
+    await sleep(350);
+  };
+  // Which of the row's pencil, pin and delete can be seen: "111" is all.
+  const actions = (n) =>
+    browser.run(
+      `return [...${q(row(n))}.querySelectorAll(".action-btn")].map((b) =>
+         Number(getComputedStyle(b).opacity) > 0.9 ? 1 : 0).join("");`,
+    );
+  // The checkbox as drawn: seen, round, not masked into another shape, ringed.
+  const box = async (n) =>
+    JSON.parse(await browser.run(
+      `const el = ${q(`${row(n)} .todo-checkbox`)};
+       const s = getComputedStyle(el);
+       const r = el.getBoundingClientRect();
+       return JSON.stringify({
+         seen: r.width >= 17 && r.height >= 17 && Number(s.opacity) === 1 &&
+           s.visibility === "visible",
+         round: s.borderRadius === "50%" &&
+           (s.maskImage || s.webkitMaskImage || "none") === "none",
+         ringed: s.boxShadow !== "none",
+         outline: s.outlineStyle === "none" ? 0 : parseFloat(s.outlineWidth),
+       });`,
+    ));
+  const taskTexts = () =>
+    browser.run(
+      `return [...document.querySelectorAll("#todo-list .todo-text")]
+         .map((el) => el.textContent.replace("Task ", "")).join("");`,
+    );
+  const completed = async (n) => (await stored(browser, "todos"))[n].completed;
+  const editing = () =>
+    browser.run(
+      `return document.activeElement?.classList.contains("todo-edit-input")
+         ? document.activeElement.value : null;`,
+    );
+  const has = (selector) =>
+    browser.run(`return document.activeElement === ${q(selector)};`);
+
   await click(browser, "#todo-toggle-button");
+  await away();
+  const atRest = [await actions(1), await actions(2), await box(2)];
+  check(
+    "To-Do at rest: a round checkbox, and no buttons but a pinned task's pin",
+    atRest[0] === "010" && atRest[1] === "000" && atRest[2].seen &&
+      atRest[2].round && !atRest[2].ringed,
+    JSON.stringify(atRest),
+  );
+  if (flags.shots) await shot(browser, "todo-rest");
+
+  await hover(`${row(2)} .todo-text`);
+  const over = [await actions(2), await actions(5), await box(2)];
+  check(
+    "To-Do hover: pencil, pin and delete appear; the checkbox stays a checkbox",
+    over[0] === "111" && over[1] === "000" && over[2].seen && over[2].round &&
+      over[2].ringed,
+    JSON.stringify(over),
+  );
+  check(
+    "To-Do: the row itself does not look clickable; text and checkbox do",
+    await browser.run(
+      `const cursor = (s) => getComputedStyle(document.querySelector(s)).cursor;
+       return cursor(${JSON.stringify(row(2))}) !== "pointer" &&
+         cursor(${JSON.stringify(`${row(2)} .todo-text`)}) === "pointer" &&
+         cursor(${JSON.stringify(`${row(2)} .todo-checkbox`)}) === "pointer";`,
+    ),
+  );
+  if (flags.shots) await shot(browser, "todo-hover");
+  await hover(`${row(2)} .edit-btn`);
+  if (flags.shots) await shot(browser, "todo-hover-pencil");
+
   await click(browser, `${row(2)} .todo-text`);
   check(
-    "To-Do: clicking the text opens an edit field with focus",
-    await browser.run(
-      `return document.activeElement?.classList.contains("todo-edit-input") &&
-         document.activeElement.value === "Task b";`,
-    ) && (await stored(browser, "todos"))[1].completed === false,
+    "To-Do: clicking the text completes the task, with no edit field",
+    (await completed(1)) === true && (await editing()) === null &&
+      await browser.run(`return ${q(`${row(2)} .todo-checkbox`)}.checked;`),
+  );
+  await click(browser, `${row(2)} .todo-text`);
+  check("To-Do: clicking it again brings it back", !(await completed(1)));
+  await click(browser, `${row(2)} .todo-checkbox`);
+  check("To-Do: clicking the checkbox completes it", await completed(1));
+  await away();
+  if (flags.shots) await shot(browser, "todo-completed");
+  await click(browser, `${row(2)} .todo-checkbox`);
+
+  await click(browser, `${row(2)} .edit-btn`);
+  check(
+    "To-Do: the pencil opens the task in a field with focus",
+    (await editing()) === "Task b" && !(await completed(1)),
     await focused(browser),
   );
+  if (flags.shots) await shot(browser, "todo-editing");
   await press(browser, "Escape");
   check(
-    "To-Do: Escape ends the edit and focus returns to the text",
-    await browser.run(
-      `return document.activeElement === ${q(`${row(2)} .todo-text`)} &&
-         ${q("#todo-popup")}.classList.contains("visible");`,
-    ),
+    "To-Do: Escape ends the edit, focus returns to the pencil, popup stays",
+    await has(`${row(2)} .edit-btn`) &&
+      await browser.run(
+        `return ${q("#todo-popup")}.classList.contains("visible");`,
+      ),
     await focused(browser),
   );
 
-  await click(browser, `${row(2)} .todo-checkbox`);
-  check(
-    "To-Do: clicking the checkbox completes the task",
-    (await stored(browser, "todos"))[1].completed === true &&
-      await browser.run(
-        `return ${q(`${row(2)} .todo-checkbox`)}.checked &&
-           !document.querySelector(".todo-edit-input");`,
-      ),
-  );
-
+  // By keyboard, with the pointer away.
+  await away();
   await focusOn(browser, `${row(1)} .todo-checkbox`);
   await press(browser, "Space");
   check(
     "To-Do: Space on the checkbox completes and keeps focus there",
-    (await stored(browser, "todos"))[0].completed === true &&
-      await browser.run(
-        `return document.activeElement ===
-           ${q(`${row(1)} .todo-checkbox`)};`,
-      ),
+    (await completed(0)) === true && await has(`${row(1)} .todo-checkbox`),
+    await focused(browser),
+  );
+  await press(browser, "Space");
+  const onBox = await box(1);
+  check(
+    "To-Do: the focused checkbox has a 2px ring and its row shows the buttons",
+    onBox.outline === 2 && (await actions(1)) === "111",
+    `${JSON.stringify(onBox)} ${await actions(1)}`,
+  );
+  const order = [];
+  for (let n = 0; n < 4; n++) {
+    await press(browser, "Tab");
+    order.push(await focused(browser));
+  }
+  check(
+    "To-Do: Tab goes checkbox, pencil, pin, delete, then the next checkbox",
+    order.join(" | ") === "Edit task: Task a | Pin to Dashboard: Task a" +
+        " | Delete task: Task a | Complete task: Task b",
+    order.join(" | "),
+  );
+  await press(browser, "Tab", { shift: true });
+  await press(browser, "Tab", { shift: true });
+  await press(browser, "Tab", { shift: true });
+  const ring = await browser.run(
+    `const s = getComputedStyle(document.activeElement);
+     return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2;`,
+  );
+  check(
+    "To-Do: Shift+Tab comes back to the pencil, which is seen and ringed",
+    await has(`${row(1)} .edit-btn`) && ring && (await actions(1)) === "111",
+    `${await focused(browser)} ${ring} ${await actions(1)}`,
+  );
+  if (flags.shots) await shot(browser, "todo-keyboard");
+
+  await press(browser, "Enter");
+  const opened = await editing();
+  await press(browser, "x");
+  await press(browser, "Enter");
+  check(
+    "To-Do: Enter on the pencil edits; Enter saves and returns to it",
+    opened === "Task a" &&
+      (await stored(browser, "todos"))[0].text === "Task ax" &&
+      await has(`${row(1)} .edit-btn`),
+    `${opened}; ${await focused(browser)}`,
+  );
+  await press(browser, "Space");
+  await press(browser, "y");
+  await press(browser, "Tab");
+  check(
+    "To-Do: Space edits too; Tab saves and stays at the row's pencil",
+    (await stored(browser, "todos"))[0].text === "Task axy" &&
+      await has(`${row(1)} .edit-btn`),
+    await focused(browser),
+  );
+  await press(browser, "Enter");
+  await press(browser, "Tab", { shift: true });
+  check(
+    "To-Do: Shift+Tab out of the field goes back to the checkbox",
+    await has(`${row(1)} .todo-checkbox`),
     await focused(browser),
   );
   await press(browser, "Tab");
-  const onText = await focused(browser);
-  await press(browser, "Enter");
+  await press(browser, "Enter", { repeats: 3 });
   check(
-    "To-Do: Tab reaches the text and Enter edits it",
-    onText === "Edit task: Task a" &&
-      await browser.run(
-        `return document.activeElement?.classList.contains("todo-edit-input");`,
-      ),
-    `${onText}, then ${await focused(browser)}`,
-  );
-  await press(browser, "Enter");
-  await press(browser, "Tab");
-  check(
-    "To-Do: Tab goes on to the pin button",
-    (await focused(browser)) === "Pin to Dashboard: Task a",
+    "To-Do: a held Enter does not close the field it opened",
+    (await editing()) === "Task axy",
     await focused(browser),
+  );
+  await press(browser, "Escape");
+
+  await press(browser, "Tab");
+  await press(browser, "Space");
+  const unpinned = !(await stored(browser, "todos"))[0].pinned;
+  const title = await browser.run(`return document.activeElement.title;`);
+  await press(browser, "Enter");
+  check(
+    "To-Do: Space and Enter work the pin, which keeps focus and says what it does",
+    unpinned && title === "Pin to Dashboard" &&
+      (await stored(browser, "todos"))[0].pinned === true &&
+      await has(`${row(1)} .pin-btn`) &&
+      await browser.run(
+        `return document.activeElement.title === "Unpin from Dashboard";`,
+      ),
+    `${unpinned} ${title} ${await focused(browser)}`,
   );
 
-  // Bring it back, so that three are pinned again.
-  await click(browser, `${row(1)} .todo-checkbox`);
+  await focusOn(browser, `${row(2)} .todo-checkbox`);
+  await press(browser, "ArrowDown");
+  check(
+    "To-Do: arrow down moves the task and focus goes with it",
+    (await taskTexts()) === "axycbdefg" &&
+      await has(`${row(3)} .todo-checkbox`),
+    `${await taskTexts()} ${await focused(browser)}`,
+  );
+  await focusOn(browser, `${row(3)} .edit-btn`);
+  await press(browser, "ArrowUp");
+  check(
+    "To-Do: arrow up moves it back from the pencil too",
+    (await taskTexts()) === "axybcdefg" && await has(`${row(2)} .edit-btn`),
+    `${await taskTexts()} ${await focused(browser)}`,
+  );
+
+  // Dragging: by hand in Edge; Firefox's driver cannot drop, so the events are
+  // dispatched there.
+  if (browser.drag) {
+    const at = JSON.parse(await browser.run(
+      `const mid = (s) => {
+         const r = document.querySelector(s).getBoundingClientRect();
+         return [r.x + r.width / 2, r.y + r.height / 2];
+       };
+       return JSON.stringify([
+         mid(${JSON.stringify(`${row(5)} .todo-text`)}),
+         mid(${JSON.stringify(`${row(3)} .todo-text`)}),
+       ]);`,
+    ));
+    await browser.drag(...at);
+  } else {
+    await browser.run(
+      `const data = new DataTransfer();
+       const fire = (el, type) => el.dispatchEvent(new DragEvent(type, {
+         bubbles: true, cancelable: true, dataTransfer: data,
+       }));
+       const source = ${q(row(5))};
+       const target = ${q(row(3))};
+       fire(source, "dragstart");
+       fire(target, "dragover");
+       fire(target, "drop");
+       fire(source, "dragend");`,
+    );
+  }
+  await sleep(300);
+  check(
+    "To-Do: dragging a task by its text reorders it and completes nothing",
+    (await taskTexts()) === "axybecdfg" &&
+      (await stored(browser, "todos")).every((item) => !item.completed),
+    await taskTexts(),
+  );
+
+  await focusOn(browser, `${row(3)} .delete-btn`);
+  await press(browser, "Enter");
+  check(
+    "To-Do: deleting by keyboard moves focus to the next task's delete",
+    (await taskTexts()) === "axybcdfg" && await has(`${row(3)} .delete-btn`),
+    `${await taskTexts()} ${await focused(browser)}`,
+  );
+
+  // Another tab.
+  const elsewhere = async (change) =>
+    otherTab(browser, "todos", change(await stored(browser, "todos")));
+  await elsewhere((list) =>
+    list.map((item) => item.id === "b" ? { ...item, completed: true } : item)
+  );
+  check(
+    "To-Do: a task completed in another tab shows here",
+    await browser.run(`return ${q(`${row(2)} .todo-checkbox`)}.checked;`),
+  );
+  await click(browser, `${row(3)} .edit-btn`);
+  await press(browser, "z");
+  await elsewhere((list) => [...list, task("h")]);
+  check(
+    "To-Do: a change from another tab does not take an edit away",
+    (await editing()) === "Task cz",
+    await focused(browser),
+  );
+  await press(browser, "Enter");
+  check(
+    "To-Do: saving it keeps the other tab's task",
+    (await taskTexts()) === "axybczdfgh" &&
+      await has(`${row(3)} .edit-btn`),
+    `${await taskTexts()} ${await focused(browser)}`,
+  );
+
+  // Where nothing can hover, as on a touch screen.
+  await browser.run(`document.activeElement.blur();`);
+  await away();
+  const before = await actions(2);
+  await browser.noHover(true);
+  await sleep(300);
+  const touch = await browser.run(
+    `return JSON.stringify({
+       none: matchMedia("(hover: none)").matches,
+       buttons: [...document.querySelectorAll("#todo-list .action-btn")].every(
+         (b) => Number(getComputedStyle(b).opacity) > 0.9 &&
+           b.getBoundingClientRect().width >= 28 &&
+           b.getBoundingClientRect().height >= 28,
+       ),
+     });`,
+  );
+  check(
+    "To-Do without hover: every button is there, at least compact size",
+    before === "000" && JSON.parse(touch).none && JSON.parse(touch).buttons,
+    `${before} ${touch}`,
+  );
+  if (flags.shots) await shot(browser, "todo-no-hover");
+  await browser.noHover(false);
+
+  // The longest task: it wraps beside the buttons and the row does not widen.
+  await elsewhere((list) =>
+    list.map((item) =>
+      item.id === "d"
+        ? { ...item, text: "W".repeat(50) }
+        : item.id === "f"
+        ? { ...item, text: "Write the quarterly report and send it to all" }
+        : item
+    )
+  );
+  check(
+    "To-Do: the longest task wraps, and its buttons keep their size",
+    await browser.run(
+      `const list = ${q("#todo-list")};
+       return list.scrollWidth <= list.clientWidth &&
+         [...list.querySelectorAll(".action-btn")].every((b) =>
+           b.getBoundingClientRect().width >= 28);`,
+    ),
+  );
+  if (flags.shots) {
+    await hover(`${row(4)} .todo-text`);
+    await shot(browser, "todo-long");
+  }
+
+  // The pin limit: three are pinned.
   await click(browser, `${row(5)} .pin-btn`);
   await click(browser, `${row(6)} .pin-btn`);
   check(
@@ -297,6 +578,10 @@ async function todo(browser) {
         5 && (await pinnedShown(browser)) === 5,
     `${await pinnedShown(browser)} shown`,
   );
+  if (flags.shots) {
+    await away();
+    await shot(browser, "todo-pinned");
+  }
   await click(browser, `${row(7)} .pin-btn`);
   check(
     "To-Do: a sixth pin is refused",

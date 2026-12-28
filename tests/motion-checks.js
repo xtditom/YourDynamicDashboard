@@ -3,7 +3,11 @@
 // What must hold after every change: nothing one-off is playing or starts again,
 // nothing is left invisible, and repeating movement stops and comes back.
 
-import { sleep, waitFor } from "./helpers/browsers.js";
+import {
+  otherTab as changeElsewhere,
+  sleep,
+  waitFor,
+} from "./helpers/browsers.js";
 
 // The animations the stylesheet has on the page: one-off ones that have not
 // finished, and repeating ones that are running. A countdown bar keeps its own
@@ -73,31 +77,7 @@ export async function motion(browser, tools) {
     );
   };
 
-  // A change made by another tab: a page of the extension in a frame.
-  const otherTab = async (key, value) => {
-    await browser.run(
-      `if (!document.getElementById("other-tab")) {
-         const frame = document.createElement("iframe");
-         frame.id = "other-tab";
-         frame.style.display = "none";
-         frame.src = "privacy-policy.html";
-         document.body.append(frame);
-       }`,
-    );
-    await waitFor("the other tab", () =>
-      browser.run(
-        `const frame = document.getElementById("other-tab");
-         return frame.contentWindow.location.pathname
-           .endsWith("privacy-policy.html") &&
-           frame.contentDocument.readyState === "complete";`,
-      ));
-    await browser.run(
-      `document.getElementById("other-tab").contentWindow.localStorage
-         .setItem(${JSON.stringify(key)},
-           ${JSON.stringify(JSON.stringify(value))});`,
-    );
-    await sleep(150);
-  };
+  const otherTab = (key, value) => changeElsewhere(browser, key, value);
 
   const SWITCH = "#fs-disable-animations-toggle + .slider";
   const fullSettings = async () => {
