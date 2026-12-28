@@ -120,7 +120,6 @@ export class AiTools {
 
     state.subscribe((key) => {
       if (key === "showAiTools") this.updateVisibility();
-      if (key === "linkTargets") this.renderAll();
       if (key === "hiddenTools") {
         this.hiddenTools = { ...(state.get("hiddenTools") || {}) };
         this.enforceMinimumVisibleTools();

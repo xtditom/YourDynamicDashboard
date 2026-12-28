@@ -1148,7 +1148,7 @@ export class FullSettingsModal {
     });
     const removeBtn = this._el("button", {
       type: "button",
-      className: "ydd-button hidden",
+      className: "ydd-button ydd-button--danger-hover hidden",
       id: "fs-remove-bg",
       textContent: "Remove",
     });
@@ -1919,7 +1919,13 @@ export class FullSettingsModal {
     });
 
     this.els.fsResetKeys.addEventListener("click", async () => {
-      if (await showCustomModal("Reset keyboard shortcuts to default?", true)) {
+      if (
+        await showCustomModal(
+          "Reset keyboard shortcuts to default?",
+          true,
+          true,
+        )
+      ) {
         state.set("keyMap", structuredClone(DEFAULT_KEY_MAP));
         this._renderKeyEditor();
       }
@@ -3471,6 +3477,8 @@ export class FullSettingsModal {
         },
       );
       resetIconBtn.setAttribute("aria-label", `Reset ${s.name} custom icon`);
+      // It discards an uploaded picture, unlike the other reset arrows.
+      resetIconBtn.classList.add("ydd-button--danger-hover");
       // Keeps its space, so Delete stays where it is.
       resetIconBtn.classList.toggle("is-invisible", !s.customIcon);
       const delBtn = this._el("button", {
@@ -3735,6 +3743,8 @@ export class FullSettingsModal {
         controls.appendChild(status);
       } else {
         const btn = this._el("button", {
+          // The list is drawn again after a change; the id finds it again.
+          id: `fs-key-button-${action}`,
           className: `key-btn ${!data.enabled ? "disabled" : ""}`,
           textContent: (data.key || "?").toUpperCase(),
         });
@@ -3867,18 +3877,36 @@ export class FullSettingsModal {
   }
 
   // Link target editor
+  //
+  // The rows are built once and then only set, so the control in use stays.
   _renderLinkDirectionEditor() {
     const container = this.els.fsLinkDirList;
     if (!container) return;
-    const restoreFocus = this._holdFocus(container);
-    container.replaceChildren();
 
     let targets = state.get("linkTargets");
     if (!targets) {
       targets = { ...CONFIG.defaults.linkTargets };
       state.set("linkTargets", targets);
     }
+    this._linkRows ||= this._buildLinkDirectionRows(container);
 
+    const restoreFocus = this._holdFocus(container);
+    const defaults = CONFIG.defaults.linkTargets;
+    Object.entries(this._linkRows).forEach(
+      ([key, { choice, resetButton }]) => {
+        choice.value = (targets[key] || "_blank") === "_blank"
+          ? "_blank"
+          : "_self";
+        resetButton.classList.toggle(
+          "is-invisible",
+          targets[key] === defaults[key],
+        );
+      },
+    );
+    restoreFocus();
+  }
+
+  _buildLinkDirectionRows(container) {
     const labels = {
       ai: "AI Tools & Socials",
       apps: "Google Apps",
@@ -3886,54 +3914,49 @@ export class FullSettingsModal {
       searchOpen: "Search Open Button",
       news: "News Stories",
     };
-    const defaults = CONFIG.defaults.linkTargets;
 
-    Object.entries(labels).forEach(([key, labelText]) => {
-      const resetButton = this._createResetIconButton(
-        `Reset ${labelText}`,
-        () => {
-          state.update(
-            "linkTargets",
-            (stored) => ({ ...stored, [key]: defaults[key] }),
-          );
+    container.replaceChildren();
+    return Object.fromEntries(
+      Object.entries(labels).map(([key, labelText]) => {
+        const resetButton = this._createResetIconButton(
+          `Reset ${labelText}`,
+          () => {
+            state.update("linkTargets", (stored) => ({
+              ...stored,
+              [key]: CONFIG.defaults.linkTargets[key],
+            }));
+            this._renderLinkDirectionEditor();
+          },
+        );
+        resetButton.id = `fs-link-reset-${key}`;
+        const row = this._el("div", { className: "key-row" });
+        const name = this._el("span", {
+          id: `fs-link-${key}-label`,
+          textContent: labelText,
+        });
+        row.appendChild(name);
+
+        const choice = createSegmented(`fs-link-${key}`, [
+          ["_blank", "New tab"],
+          ["_self", "Same tab"],
+        ]);
+        choice.classList.add("ydd-segmented--compact");
+        choice.setAttribute("aria-labelledby", name.id);
+        choice.addEventListener("change", () => {
+          state.update("linkTargets", (stored) => ({
+            ...stored,
+            [key]: choice.value,
+          }));
           this._renderLinkDirectionEditor();
-        },
-      );
-      resetButton.id = `fs-link-reset-${key}`;
-      resetButton.classList.toggle(
-        "is-invisible",
-        targets[key] === defaults[key],
-      );
-      const row = this._el("div", { className: "key-row" });
-      const name = this._el("span", {
-        id: `fs-link-${key}-label`,
-        textContent: labelText,
-      });
-      row.appendChild(name);
+        });
 
-      const choice = createSegmented(`fs-link-${key}`, [
-        ["_blank", "New tab"],
-        ["_self", "Same tab"],
-      ]);
-      choice.classList.add("ydd-segmented--compact");
-      choice.setAttribute("aria-labelledby", name.id);
-      choice.value = (targets[key] || "_blank") === "_blank"
-        ? "_blank"
-        : "_self";
-      choice.addEventListener("change", () => {
-        state.update("linkTargets", (stored) => ({
-          ...stored,
-          [key]: choice.value,
-        }));
-        this._renderLinkDirectionEditor();
-      });
-
-      const controls = this._el("div", { className: "key-controls" });
-      controls.append(choice, resetButton);
-      row.appendChild(controls);
-      container.appendChild(row);
-    });
-    restoreFocus();
+        const controls = this._el("div", { className: "key-controls" });
+        controls.append(choice, resetButton);
+        row.appendChild(controls);
+        container.appendChild(row);
+        return [key, { choice, resetButton }];
+      }),
+    );
   }
 }
 // [src/modules/settingsModal.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)

@@ -117,7 +117,6 @@ export class AppGrid {
 
     state.subscribe((key) => {
       if (key === "showApps") this.updateVisibility();
-      if (key === "linkTargets") this.render();
       if (key === "customApps") this.initializeOrderState();
       if (key === "hiddenApps") this.enforceMinimumVisibleApps();
       if (
@@ -608,7 +607,7 @@ export class AppGrid {
     const confirmed = await showCustomModal(
       `Reset "${app.name}" to its original icon and name?`,
       true,
-      false,
+      true,
     );
     if (!confirmed) return;
     const saved = state.update("googleAppOverrides", (overrides = {}) => {

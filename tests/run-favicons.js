@@ -1,9 +1,11 @@
-// Which icon requests headless Edge and Firefox really make. A local proxy gets
+// Which icon requests headless Edge and Firefox really make, and that a Link
+// Direction change makes none. A local proxy gets
 // every request, loopback and local names included, answers it itself and logs
 // it; nothing reaches the network. Throwaway profiles only.
 //
 //   node tests/run-favicons.js [edge] [firefox]
 //   options: --ref=<commit>   an older build, as a control
+//            --only=links     the Link Direction checks only
 //            --shots=<directory>
 //            --log=<directory>   the request log of each browser
 //            --live   no proxy: the real Google service and two public names
@@ -20,7 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TLSSocket } from "node:tls";
 import { crc32, deflateSync } from "node:zlib";
-import { BROWSERS, sleep, waitFor } from "./helpers/browsers.js";
+import { BROWSERS, otherTab, sleep, waitFor } from "./helpers/browsers.js";
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(
@@ -82,7 +84,23 @@ const SITE_ICONS = {
   "plain.test": 32,
 };
 
-const network = { offline: false, log: [] };
+// `feed` is the headlines the news publisher serves, sent after `delay`.
+const network = { offline: false, log: [], feed: null, delay: 0 };
+
+const slug = (title) => title.toLowerCase().replaceAll(" ", "-");
+
+const rss = (titles) =>
+  `<?xml version="1.0"?><rss version="2.0"
+     xmlns:media="http://search.yahoo.com/mrss/"><channel><title>News</title>
+     ${
+    titles.map((title, index) =>
+      `<item><title>${title}</title>
+       <link>https://www.bbc.com/news/${slug(title)}</link>
+       <pubDate>${new Date(network.feedTime - index * 60000).toUTCString()}
+       </pubDate>
+       <media:thumbnail url="https://images.test/${slug(title)}.png"/></item>`
+    ).join("")
+  }</channel></rss>`;
 
 function answer(request, response) {
   const secure = request.socket.encrypted;
@@ -104,6 +122,16 @@ function answer(request, response) {
     });
     response.end(body);
   };
+  if (url.hostname === "images.test") {
+    return send(200, "image/png", png(8, [200, 120, 40]));
+  }
+  if (url.hostname === "feeds.bbci.co.uk" && network.feed) {
+    const titles = network.feed;
+    return setTimeout(
+      () => send(200, "application/rss+xml", Buffer.from(rss(titles))),
+      network.delay,
+    );
+  }
   if (url.hostname === "www.google.com" && url.pathname === "/s2/favicons") {
     return GOOGLE_KNOWS.has(url.searchParams.get("domain"))
       ? send(200, "image/png", png(64, [40, 100, 220]))
@@ -789,6 +817,320 @@ async function proxied(browser, name) {
   }
 }
 
+// ---- Link Direction --------------------------------------------------------
+
+const LINK_KEYS = ["ai", "apps", "shortcuts", "searchOpen", "news"];
+const targets = (value) =>
+  Object.fromEntries(LINK_KEYS.map((key) => [key, value]));
+const STORIES = ["First story", "Second story", "Third story", "Fourth story"];
+
+// Every list that shows links, and the pictures in them.
+const LISTS = {
+  "shortcuts": "#shortcuts-container .shortcut-item",
+  "shortcut icons": "#shortcuts-container .shortcut-item img",
+  "apps": "#apps-grid .app-item",
+  "app icons": "#apps-grid .app-item img",
+  "AI tools": "#ai-tools-popup .ai-tool-item",
+  "AI icons": "#ai-tools-popup .ai-tool-item img",
+  "stories": "#news-feed-container .news-card",
+  "story pictures": "#news-feed-container .news-card img",
+  "Link Direction rows": "#full-settings-modal [id^='fs-link-']",
+};
+
+// Publisher news for one provider, fetched just now.
+function newsStorage(titles, fetchedAt = Date.now()) {
+  return {
+    version: 2,
+    imageParserVersion: 6,
+    ageMinutes: 0,
+    selectionKey: JSON.stringify({
+      sourceVersion: 3,
+      providers: ["bbc"],
+      categories: ["top"],
+    }),
+    lastAttemptAt: Date.now(),
+    fetchedAt,
+    items: titles.map((title, index) => ({
+      providerId: "bbc",
+      providerName: "BBC News",
+      categoryId: "top",
+      title,
+      url: `https://www.bbc.com/news/${slug(title)}`,
+      imageUrl: `https://images.test/${slug(title)}.png`,
+      publishedAt: fetchedAt - index * 60000,
+    })),
+    failures: [],
+  };
+}
+
+async function linkDirection(browser, name) {
+  network.feed = null;
+  network.delay = 0;
+  network.feedTime = Date.now() - 120000;
+  await setStorage(browser, {
+    ...STORAGE,
+    userShortcuts: JSON.stringify(
+      Array.from({ length: 40 }, (_, index) => ({
+        name: `Site ${index}`,
+        url: `https://known.test/${index}`,
+      })),
+    ),
+    newsEnabled: "true",
+    newsPermissionModelVersion: "1",
+    newsProviderIds: '["bbc"]',
+    newsCategoryIds: '["top"]',
+    newsTotalCards: "4",
+    newsRefreshIntervalMinutes: "10",
+    newsCache: JSON.stringify(newsStorage(STORIES)),
+    linkTargets: JSON.stringify(targets("_blank")),
+    fullSettingsEverOpened: "true",
+  });
+  // More shortcuts than this window has room for: the bar scrolls.
+  await browser.resize(900, 600);
+  await browser.go("index.html");
+  await barSettled(browser);
+
+  const run = (body) => browser.run(`${PAGE} ${body}`);
+  const read = async (body) => JSON.parse(await run(body));
+  const click = async (selector) => {
+    const [x, y] = await read(
+      `const el = document.querySelector(${JSON.stringify(selector)});
+       el.scrollIntoView({ block: "nearest" });
+       const r = el.getBoundingClientRect();
+       return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]);`,
+    );
+    await browser.click(x, y);
+    await sleep(500);
+  };
+  // Opens each popup once, so that all of the lists are built.
+  await run(`page.YD_Apps.toggle();`);
+  await sleep(900);
+  await run(`page.YD_Apps.close();`);
+  await sleep(400);
+  await click("#ai-tools-toggle-button");
+  await click("#ai-tools-toggle-button");
+
+  const openSettings = async () => {
+    await click("#settings-toggle-button");
+    if (await run(`return !document.querySelector("#full-settings-modal")
+        .closest(".hidden") ? "" : "mini";`)) {
+      await click("#open-full-settings-btn");
+    }
+    await click("#fs-tab-data-button");
+    await sleep(1200);
+  };
+  await openSettings();
+
+  const mark = () =>
+    run(`for (const selector of ${JSON.stringify(Object.values(LISTS))}) {
+       for (const el of document.querySelectorAll(selector)) {
+         el.setAttribute("data-kept", "");
+       }
+     }`);
+  // The lists that lost an element since they were marked, or are empty.
+  const replaced = () =>
+    read(`return JSON.stringify(Object.entries(${JSON.stringify(LISTS)})
+       .flatMap(([list, selector]) => {
+         const all = [...document.querySelectorAll(selector)];
+         const kept = all.filter((el) => el.hasAttribute("data-kept"));
+         return all.length && kept.length === all.length
+           ? []
+           : [list + " " + kept.length + " of " + all.length];
+       }));`);
+  const requested = () =>
+    relevant(network.log).concat(
+      network.log.filter((entry) =>
+        !entry.connect && entry.host === "feeds.bbci.co.uk"
+      ),
+    ).map((entry) => entry.url);
+  const linkTargetsShown = () =>
+    read(`return JSON.stringify([...new Set([...document.querySelectorAll(
+       "#shortcuts-container a.shortcut-item, a.news-card")]
+       .map((link) => link.target))]);`);
+
+  await mark();
+  network.log.length = 0;
+  for (const key of ["shortcuts", "news", "apps", "ai"]) {
+    await click(`#fs-link-${key} label:nth-child(2)`);
+  }
+  await sleep(1500);
+  let lost = await replaced();
+  check("links: the same elements after a change here", !lost.length,
+    lost.join(", "));
+  check("links: no request after a change here", !requested().length,
+    [...new Set(requested())].slice(0, 6).join(" "));
+  check(
+    "links: shortcuts and stories open where chosen",
+    JSON.stringify(await linkTargetsShown()) === '["_self"]',
+    JSON.stringify(await linkTargetsShown()),
+  );
+  const focus = await run(`return document.activeElement.id;`);
+  check("links: the chosen option keeps the focus",
+    focus === "fs-link-ai-_self", focus);
+  if (name === "edge") {
+    const opened = await read(
+      `const seen = [];
+       const real = window.open;
+       window.open = (url, target) => seen.push(target);
+       document.querySelector("#apps-grid .app-item").click();
+       document.querySelector("#ai-tools-popup .ai-tool-item").click();
+       window.open = real;
+       return JSON.stringify(seen);`,
+    );
+    check("links: apps and AI tools open where chosen",
+      opened.join() === "_self,_self", opened.join());
+  }
+  // A reset puts its own row back, and hands on the keyboard it had.
+  await click("#fs-link-reset-news");
+  const afterReset = await run(
+    `return document.activeElement.id + " " +
+       document.querySelector("#fs-link-news-_blank").checked;`,
+  );
+  check("links: a reset button hands the focus to its row",
+    afterReset === "fs-link-news-_blank true", afterReset);
+
+  // Another tab changes it, with a shortcut focused and the bar scrolled.
+  for (let n = 0; n < 3; n++) {
+    await browser.key("Escape");
+    await sleep(400);
+  }
+  const scrolled = await read(
+    `const bar = document.querySelector("#shortcuts-container");
+     const links = document.querySelectorAll("a.shortcut-item");
+     links[links.length - 1].focus();
+     bar.scrollTop = bar.scrollHeight;
+     return JSON.stringify(bar.scrollTop);`,
+  );
+  await sleep(500);
+  await mark();
+  network.log.length = 0;
+  await otherTab(browser, "linkTargets", targets("_blank"));
+  await otherTab(browser, "linkTargets", targets("_self"));
+  await sleep(1500);
+  lost = await replaced();
+  check("links: the same elements after another tab's change", !lost.length,
+    lost.join(", "));
+  check("links: no request after another tab's change", !requested().length,
+    [...new Set(requested())].slice(0, 6).join(" "));
+  const kept = await read(
+    `const el = document.activeElement;
+     return JSON.stringify({
+       focused: el.classList.contains("shortcut-item") &&
+         el.hasAttribute("data-kept"),
+       scroll: document.querySelector("#shortcuts-container").scrollTop,
+     });`,
+  );
+  check("links: focus and the bar's scroll are kept",
+    kept.focused && scrolled > 0 && kept.scroll === scrolled,
+    `${JSON.stringify(kept)} from ${scrolled}`);
+  const followed = JSON.stringify(await linkTargetsShown());
+  await openSettings();
+  const rows = await run(
+    `return [...document.querySelectorAll("[id^='fs-link-'] input:checked")]
+       .map((input) => input.value).join();`,
+  );
+  check("links: this tab follows the other one",
+    followed === '["_self"]' && rows === "_self,_self,_self,_self,_self",
+    `${followed} ${rows}`);
+  if (flags.shots) await browser.shot(join(flags.shots, `${name}-links.png`));
+  for (let n = 0; n < 3; n++) {
+    await browser.key("Escape");
+    await sleep(400);
+  }
+
+  // ---- The news feed goes on updating ----
+  const feed = () =>
+    read(`const root = document.querySelector("#news-feed-container");
+     const button = root.querySelector(".news-feed-empty-refresh");
+     return JSON.stringify({
+       status: root.querySelector(".news-feed-header span")?.textContent,
+       message: root.querySelector(".news-feed-empty span")?.textContent ?? "",
+       busy: button?.getAttribute("aria-busy"),
+       focusOnButton: Boolean(button) && document.activeElement === button,
+       focused: document.activeElement.getAttribute("href"),
+       cards: [...root.querySelectorAll(".news-card")].map((card) =>
+         card.getAttribute("aria-label").split(" \u2014 ")[0]),
+       kept: root.querySelectorAll(".news-card[data-kept]").length,
+     });`);
+  const refresh = () =>
+    run(`page.__newsFeedInstance.refresh({ reason: "manual" });`);
+  const says = (value) => JSON.stringify(value);
+
+  await otherTab(browser, "newsCache", {
+    ...newsStorage([]),
+    fetchedAt: 0,
+  });
+  await sleep(500);
+  let seen = await feed();
+  check("news: with no stories, the message and Refresh are shown",
+    seen.message === "No saved stories yet" && seen.busy === "false" &&
+      !seen.cards.length, says(seen));
+
+  network.feed = STORIES;
+  network.delay = 2500;
+  await run(
+    `document.querySelector(".news-feed-empty-refresh").focus();`,
+  );
+  await browser.key("Enter");
+  await sleep(600);
+  seen = await feed();
+  check("news: while fetching it says so, and Refresh keeps the focus",
+    seen.message === "Updating news\u2026" && seen.busy === "true" &&
+      seen.focusOnButton, says(seen));
+  if (flags.shots) {
+    await browser.shot(join(flags.shots, `${name}-news-updating.png`));
+  }
+  await waitFor("the stories", async () => (await feed()).cards.length, 15);
+  await sleep(800);
+  seen = await feed();
+  check("news: new stories appear, and the first takes the focus",
+    seen.cards.join() === STORIES.join() && !seen.message &&
+      seen.focused === "https://www.bbc.com/news/first-story", says(seen));
+
+  network.delay = 0;
+  await mark();
+  await run(
+    `document.querySelectorAll("a.news-card")[2].focus();`,
+  );
+  network.log.length = 0;
+  await refresh();
+  await sleep(2000);
+  seen = await feed();
+  check("news: the same stories again keep the cards and the focus",
+    seen.kept === 4 &&
+      seen.focused === "https://www.bbc.com/news/third-story",
+    says(seen));
+  const again = requested();
+  check("news: and fetch the feed only, no picture",
+    again.length === 1 && again[0].includes("feeds.bbci.co.uk"),
+    again.join(" "));
+
+  network.feed = ["Breaking story", ...STORIES.slice(0, 3)];
+  network.feedTime = Date.now() - 120000;
+  await refresh();
+  await sleep(2000);
+  seen = await feed();
+  check("news: a new story redraws the cards, and focus stays on its story",
+    seen.cards[0] === "Breaking story" && seen.kept === 0 &&
+      seen.focused === "https://www.bbc.com/news/third-story", says(seen));
+
+  const older = {
+    ...newsStorage(network.feed, Date.now() - 5 * 60000),
+  };
+  await otherTab(browser, "newsCache", older);
+  await sleep(500);
+  await mark();
+  await otherTab(browser, "newsCache", {
+    ...older,
+    fetchedAt: Date.now() - 9 * 60000,
+  });
+  await sleep(500);
+  seen = await feed();
+  check("news: the age advances without redrawing the cards",
+    seen.status === "Updated 9m ago" && seen.kept === 4, says(seen));
+  network.feed = null;
+}
+
 // The real Google service: it still answers an unknown host with 16px.
 async function live(browser, name) {
   await setStorage(browser, {
@@ -819,7 +1161,17 @@ async function live(browser, name) {
 for (const directory of [flags.shots, flags.log]) {
   if (directory) await mkdir(directory, { recursive: true });
 }
-for (const name of wanted.length ? wanted : Object.keys(BROWSERS)) {
+// Each scenario has its own browser and profile: in Firefox, the first one's
+// page loads give up the publisher access that the Link Direction one needs.
+const scenarios = flags.live
+  ? [live]
+  : flags.only
+  ? [linkDirection]
+  : [proxied, linkDirection];
+const runs = (wanted.length ? wanted : Object.keys(BROWSERS)).flatMap((name) =>
+  scenarios.map((scenario) => [name, scenario])
+);
+for (const [name, scenario] of runs) {
   const config = BROWSERS[name];
   if (!config || !existsSync(config.path)) {
     console.log(`\n${name}: not available, NOT VERIFIED.`);
@@ -837,7 +1189,7 @@ for (const name of wanted.length ? wanted : Object.keys(BROWSERS)) {
       prepare: name === "firefox" && !flags.live ? stubTopSites : undefined,
     });
     console.log(`\n${browser.version}: ${flags.ref || "working copy"}`);
-    await (flags.live ? live : proxied)(browser, name);
+    await scenario(browser, name);
     if (browser.errors) {
       check(
         "no uncaught exception on any page",

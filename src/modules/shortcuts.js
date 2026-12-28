@@ -139,7 +139,7 @@ export class Shortcuts {
       if (key === "shortcutsPosition" || key === "showShortcuts") {
         this.updateVisibility();
       }
-      if (key === "linkTargets") this.render();
+      if (key === "linkTargets") this.updateLinkTargets();
     });
 
     this.updateVisibility();
@@ -297,6 +297,19 @@ export class Shortcuts {
     return [...manualItems, ...availableTopSites.slice(0, topLimit)];
   }
 
+  _linkTarget() {
+    const targets = state.get("linkTargets") || CONFIG.defaults.linkTargets;
+    return targets.shortcuts || "_blank";
+  }
+
+  // Only where the links open changes, so the bar is left as it is.
+  updateLinkTargets() {
+    const target = this._linkTarget();
+    this.container?.querySelectorAll("a.shortcut-item").forEach((link) => {
+      link.target = target;
+    });
+  }
+
   _renderItems(items, renderId) {
     if (!this.container) return;
     this.container.innerHTML = "";
@@ -312,8 +325,7 @@ export class Shortcuts {
         link.setAttribute("aria-disabled", "true");
       }
       link.dataset.source = shortcut.source || "shortcut";
-      const targets = state.get("linkTargets") || CONFIG.defaults.linkTargets;
-      link.target = targets.shortcuts || "_blank";
+      link.target = this._linkTarget();
       link.style.transitionDelay =
         `${Math.min(index, MAX_ENTRY_STEPS) * ENTRY_STEP_MS}ms`;
 

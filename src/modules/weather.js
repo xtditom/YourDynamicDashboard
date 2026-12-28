@@ -1,3 +1,4 @@
+import { setBusy } from "../controls.js";
 import { state } from "../state.js";
 import { WEATHER_CACHE_KEY } from "../storageKeys.js";
 import {
@@ -202,11 +203,14 @@ export class Weather {
 
   // Location services
   async searchLocation(city) {
-    if (!city) return;
+    // One search at a time. The field and button stay usable while busy, so
+    // that neither loses the keyboard.
+    if (!city || this.els.locInput?.readOnly) return;
     const requestId = ++this._searchRequestId;
     this._searchController?.abort();
     const controller = new AbortController();
     this._searchController = controller;
+    this.showSearching(true);
     try {
       const results = getGeocodingResults(
         await fetchJson(
@@ -235,7 +239,15 @@ export class Weather {
           "Could not look up that location. Check your connection and try again.",
         );
       }
+    } finally {
+      if (requestId === this._searchRequestId) this.showSearching(false);
     }
+  }
+
+  showSearching(busy) {
+    setBusy(this.els.locInput, busy);
+    setBusy(this.els.saveBtn, busy);
+    if (this.els.saveBtn) this.els.saveBtn.textContent = busy ? "..." : "Save";
   }
 
   async detectLocation() {

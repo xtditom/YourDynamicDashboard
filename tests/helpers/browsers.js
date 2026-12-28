@@ -167,8 +167,9 @@ async function edge(executable, work, flags) {
   await own("Page.enable");
   await own("Runtime.enable");
   await own("Network.enable");
+  // A proxy answers everything itself, so nothing needs blocking before it.
   await own("Network.setBlockedURLs", {
-    urls: [
+    urls: flags.proxy ? [] : [
       // With `live`, the city search reaches Open-Meteo; forecasts do not.
       flags.live ? "*//api.open-meteo.com*" : "*open-meteo.com*",
       "*bbci.co.uk*",

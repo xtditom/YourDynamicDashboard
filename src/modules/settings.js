@@ -1254,7 +1254,10 @@ export class SettingsManager {
     this.renderShortcutEditor();
 
     state.subscribe((key, value, meta) => {
+      // A control here may be changed from the full settings, the command
+      // palette, a key or another tab. It shows the stored value either way.
       if (meta?.remote) this.showRemoteValue(key, value);
+      else this.showControlValue(key, value);
       if (
         key === "widgetControl" ||
         key === "yd_city" ||
@@ -1368,10 +1371,7 @@ export class SettingsManager {
   // Changes saved by other tabs
   showRemoteValue(key, value) {
     if (isAppearanceKey(key)) this.markAppearanceStale();
-
-    const toggle = this._toggles?.get(key);
-    if (toggle) toggle.el.checked = toggle.checked(value);
-    this.showChoice(key, value);
+    this.showControlValue(key, value);
 
     if (key === "userShortcuts") {
       redrawWhenUnused(
@@ -1379,6 +1379,14 @@ export class SettingsManager {
         () => this.renderShortcutEditor(),
       );
     }
+  }
+
+  // Sets the control, if any, that shows this setting.
+  showControlValue(key, value) {
+    const toggle = this._toggles?.get(key);
+    if (toggle) toggle.el.checked = toggle.checked(value);
+    this.showChoice(key, value);
+
     if (key === "shortcutsPosition" && this.els.shortcutsPosition) {
       this.els.shortcutsPosition.value = value || "bottom";
     }

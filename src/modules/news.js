@@ -7,6 +7,7 @@ import {
   NEWS_REFRESH_INTERVALS,
 } from "../config.js";
 import { state } from "../state.js";
+import { setBusy } from "../controls.js";
 import { prefersReducedMotion } from "../motion.js";
 import { showCustomModal } from "../utils.js";
 
@@ -630,7 +631,9 @@ export class NewsManager {
     this.pageLoadedAt = PAGE_START_TIME;
     this.timer = null;
     this.ageTimer = null;
-    this.lastRenderedCacheKey = "";
+    // What the feed was last built from, and the fetch it then showed.
+    this.drawn = "";
+    this.drawnAttemptAt = 0;
     this.fetching = false;
     this.cnnSearchPromise = null;
     this.ownerId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -656,19 +659,14 @@ export class NewsManager {
         this.scheduleAutoRefresh();
       }
       if (key === "newsCache") {
-        if (this.lastRenderedCacheKey === this.getRenderCacheKey(value)) {
-          this.updateLiveAge();
-        } else this.render();
+        this.render();
         if (meta?.remote) this.scheduleAutoRefresh();
       }
-      if (key === "linkTargets") this.render();
+      if (key === "linkTargets") this.updateLinkTargets();
     });
     window.addEventListener("storage", (event) => {
       // Cached news saved by another tab arrives through the subscription above.
-      if (event.key === LOCK_KEY) {
-        this.render();
-        this.scheduleAutoRefresh();
-      }
+      if (event.key === LOCK_KEY) this.scheduleAutoRefresh();
     });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
@@ -776,15 +774,6 @@ export class NewsManager {
     const cache = state.get("newsCache") || CONFIG.defaults.newsCache;
     const intervalMs = this.getRefreshIntervalMs();
     return Math.max(0, intervalMs - (Date.now() - cache.lastAttemptAt));
-  }
-
-  getRenderCacheKey(cache) {
-    const {
-      ageMinutes: _ageMinutes,
-      ageHours: _ageHours,
-      ...renderCache
-    } = cache || {};
-    return JSON.stringify(renderCache);
   }
 
   clearAgeTicker() {
@@ -1134,6 +1123,7 @@ export class NewsManager {
     }
 
     this.fetching = true;
+    this.updateLoadingState();
     this.emitStatus("Updating news…");
     const attemptAt = Date.now();
     this.cnnSearchPromise = null;
@@ -1260,21 +1250,109 @@ export class NewsManager {
   }
 
   // News rendering
+  getLinkTarget() {
+    return state.get("linkTargets")?.news || "_blank";
+  }
+
+  // Only where the stories open changes, so the cards are left as they are.
+  updateLinkTargets() {
+    const target = this.getLinkTarget();
+    this.container?.querySelectorAll("a.news-card").forEach((card) => {
+      card.target = target;
+    });
+  }
+
+  updateLoadingState() {
+    const message = this.container?.querySelector(".news-feed-empty span");
+    if (!message) return;
+    message.textContent = this.fetching
+      ? "Updating news…"
+      : "No saved stories yet";
+    setBusy(
+      this.container.querySelector(".news-feed-empty-refresh"),
+      this.fetching,
+    );
+  }
+
+  // Tries the pictures in turn, and leaves the card without one if all fail.
+  loadImage(visual, item, index) {
+    const candidates = [
+      ...new Set([
+        item.imageUrl,
+        ...(Array.isArray(item.imageCandidates) ? item.imageCandidates : []),
+      ].filter(Boolean)),
+    ];
+    delete visual.dataset.imageFailed;
+    if (!candidates.length) return;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.loading = index < 3 ? "eager" : "lazy";
+    image.fetchPriority = index < 2 ? "high" : "auto";
+    image.sizes = "(max-width: 700px) 44vw, (max-width: 1100px) 30vw, 15vw";
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    let candidateIndex = 0;
+    const loadNextImage = () => {
+      const nextCandidate = candidates[candidateIndex++];
+      if (nextCandidate) image.src = nextCandidate;
+      else {
+        visual.dataset.imageFailed = "true";
+        image.remove();
+      }
+    };
+    image.addEventListener("error", loadNextImage);
+    loadNextImage();
+    visual.appendChild(image);
+  }
+
+  // The feed already shows these stories: only what changes over time or with
+  // another setting is updated, so focus stays and nothing is fetched again.
+  updateInPlace(items, cache) {
+    this.updatePlacement();
+    this.updateLinkTargets();
+    this.updateLoadingState();
+    this.updateLiveAge({ persist: false });
+    this.scheduleAgeTicker();
+    // A missing picture is tried again when the news has been fetched again.
+    if (cache.lastAttemptAt === this.drawnAttemptAt) return;
+    this.drawnAttemptAt = cache.lastAttemptAt;
+    this.container.querySelectorAll(".news-card-visual").forEach(
+      (visual, index) => {
+        if (visual.dataset.imageFailed) {
+          this.loadImage(visual, items[index], index);
+        }
+      },
+    );
+  }
+
+  // Which card, or the Refresh button, has the keyboard.
+  holdFocus() {
+    const active = document.activeElement;
+    if (!active || !this.container.contains(active)) return () => {};
+    const { href } = active;
+    const focusVisible = active.matches(":focus-visible");
+    return () => {
+      const cards = [...this.container.querySelectorAll("a.news-card")];
+      const target = cards.find((card) => card.href === href) || cards[0] ||
+        this.container.querySelector(".news-feed-empty-refresh");
+      target?.focus({ preventScroll: true, focusVisible });
+    };
+  }
+
   render() {
     if (!this.container) return;
-    this.clearAgeTicker();
-    this.container.classList.remove("news-intro-ready");
-    this.updatePlacement();
-    this.container.innerHTML = "";
     if (state.get("newsEnabled") !== true) {
-      this.lastRenderedCacheKey = "";
+      this.clearAgeTicker();
+      this.container.classList.remove("news-intro-ready");
+      this.updatePlacement();
+      this.container.innerHTML = "";
       this.container.removeAttribute("data-total-cards");
+      this.drawn = "";
       return;
     }
     const cache = state.get("newsCache") || CONFIG.defaults.newsCache;
     const selection = this.getSelection();
     const totalCards = this.getTotalCards();
-    this.container.dataset.totalCards = String(totalCards);
     const items = cache.selectionKey === selection.selectionKey
       ? filterFreshStories(cache.items).slice(0, totalCards)
       : [];
@@ -1283,6 +1361,35 @@ export class NewsManager {
       0,
       Math.min(1, Number(state.get("newsHeadlineOpacity") ?? 50) / 100),
     );
+
+    // Everything that decides which elements are drawn and what they say.
+    const drawn = JSON.stringify([
+      totalCards,
+      showHeadlines,
+      headlineOpacity,
+      !items.length && selection.sources.length > 0,
+      items.map((item) => [
+        item.url,
+        item.title,
+        item.providerId,
+        item.providerName,
+        item.publishedAt,
+        item.imageUrl,
+        item.imageCandidates,
+      ]),
+    ]);
+    if (drawn === this.drawn) {
+      this.updateInPlace(items, cache);
+      return;
+    }
+    this.drawn = drawn;
+    this.drawnAttemptAt = cache.lastAttemptAt;
+    const restoreFocus = this.holdFocus();
+    this.clearAgeTicker();
+    this.container.classList.remove("news-intro-ready");
+    this.updatePlacement();
+    this.container.innerHTML = "";
+    this.container.dataset.totalCards = String(totalCards);
 
     const header = document.createElement("div");
     header.className = "news-feed-header";
@@ -1303,28 +1410,23 @@ export class NewsManager {
       const empty = document.createElement("div");
       empty.className = "news-feed-empty";
       if (selection.sources.length) {
+        // Its text and busy state are set below, and as a fetch starts.
         const message = document.createElement("span");
-        message.textContent = this.fetching
-          ? "Updating news…"
-          : "No saved stories yet";
-        empty.appendChild(message);
-        if (!this.fetching) {
-          const refreshButton = document.createElement("button");
-          refreshButton.type = "button";
-          refreshButton.className = "ydd-button news-feed-empty-refresh";
-          refreshButton.textContent = "Refresh news";
-          refreshButton.setAttribute("aria-label", "Refresh news");
-          refreshButton.addEventListener("click", () => {
-            void this.refresh({ reason: "manual" });
-          });
-          empty.appendChild(refreshButton);
-        }
+        const refreshButton = document.createElement("button");
+        refreshButton.type = "button";
+        refreshButton.className = "ydd-button news-feed-empty-refresh";
+        refreshButton.textContent = "Refresh news";
+        refreshButton.setAttribute("aria-label", "Refresh news");
+        refreshButton.addEventListener("click", () => {
+          void this.refresh({ reason: "manual" });
+        });
+        empty.append(message, refreshButton);
       } else {
         empty.textContent = "Choose providers and news types in News Settings.";
       }
       list.appendChild(empty);
     }
-    const target = state.get("linkTargets")?.news || "_blank";
+    const target = this.getLinkTarget();
     items.forEach((item, index) => {
       const provider = NEWS_PROVIDERS.find((entry) =>
         entry.id === item.providerId
@@ -1356,30 +1458,7 @@ export class NewsManager {
         "--news-provider-color",
         provider?.color || "var(--accent-color)",
       );
-      const imageCandidates = [
-        ...new Set([
-          item.imageUrl,
-          ...(Array.isArray(item.imageCandidates) ? item.imageCandidates : []),
-        ].filter(Boolean)),
-      ];
-      if (imageCandidates.length) {
-        const image = document.createElement("img");
-        image.alt = "";
-        image.loading = index < 3 ? "eager" : "lazy";
-        image.fetchPriority = index < 2 ? "high" : "auto";
-        image.sizes = "(max-width: 700px) 44vw, (max-width: 1100px) 30vw, 15vw";
-        image.decoding = "async";
-        image.referrerPolicy = "no-referrer";
-        let candidateIndex = 0;
-        const loadNextImage = () => {
-          const nextCandidate = imageCandidates[candidateIndex++];
-          if (nextCandidate) image.src = nextCandidate;
-          else image.remove();
-        };
-        image.addEventListener("error", loadNextImage);
-        loadNextImage();
-        visual.appendChild(image);
-      }
+      this.loadImage(visual, item, index);
       const content = document.createElement("div");
       content.className = "news-card-content";
       const source = document.createElement("span");
@@ -1404,7 +1483,8 @@ export class NewsManager {
       list.appendChild(card);
     });
     this.container.append(header, list);
-    this.lastRenderedCacheKey = this.getRenderCacheKey(cache);
+    this.updateLoadingState();
+    restoreFocus();
     this.updateLiveAge({ persist: false });
     this.scheduleAgeTicker();
     window.requestAnimationFrame(() => {

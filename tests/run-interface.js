@@ -2,7 +2,8 @@
 // card, hiding the clock's seconds, the shortcut limit, editor and icon
 // uploads, custom quotes in their dialog and on the card, world clocks in
 // their dialog and under the date, focus and
-// Escape in the settings popup, the tab lists, the color painted before the
+// Escape in the settings popup, destructive controls, controls kept current and
+// in place, the tab lists, the color painted before the
 // modules load, fallback letters, a theme preset with full storage, and what
 // the keyboard reaches with dialogs open. Runs in headless Edge or Firefox with
 // a throwaway profile.
@@ -29,6 +30,8 @@ import {
 } from "./helpers/browsers.js";
 import { openTab, setupBrowser } from "./helpers/env.js";
 import { FakeElement, lazyElements } from "./helpers/dom.js";
+import { danger } from "./danger-checks.js";
+import { inplace } from "./inplace-checks.js";
 import { motion } from "./motion-checks.js";
 
 const args = process.argv.slice(2);
@@ -2327,11 +2330,15 @@ async function worldClocks(browser, themes) {
            ${hour12 ? 'hourCycle: "h12"' : 'hourCycle: "h23"'},
          }).format(new Date()).replace(/\\u202f/g, " "));`,
     );
+  // The clock's timer is not aligned to the minute, so a redraw can trail it by
+  // up to a second. A wrong zone or format never comes to agree.
+  const comesToAgree = (hour12) =>
+    waitFor("the times", () => agrees(hour12), 3).then(() => true, () => false);
   await open(browser, values({ worldClocks: SHORT_NAMES }));
-  check("clocks: 12 hour times match the browser's", await agrees(true),
+  check("clocks: 12 hour times match the browser's", await comesToAgree(true),
     says(await see()));
   await open(browser, values({ worldClocks: SHORT_NAMES, clockFormat: "24" }));
-  check("clocks: 24 hour times match the browser's", await agrees(false),
+  check("clocks: 24 hour times match the browser's", await comesToAgree(false),
     says(await see()));
 
   // Zen mode, the analog clock and other colors.
@@ -2850,6 +2857,10 @@ const GROUPS = {
   letters: (browser) => letters(browser, themes),
   storage: fullStorage,
   dialogs,
+  danger: (browser) =>
+    danger(browser, { base, check, click, open, press, q, flags, themes }),
+  inplace: (browser) =>
+    inplace(browser, { base, check, click, open, press, q, shot, stored, flags }),
   motion: (browser) =>
     motion(browser, { base, check, click, open, press, q, shot, stored, flags }),
 };

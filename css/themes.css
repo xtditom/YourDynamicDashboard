@@ -534,7 +534,7 @@ body.gradient-mode-active #quote-author {
   right: -5px;
   width: 16px;
   height: 16px;
-  background: #e53e3e;
+  background: #c42b2b;
   color: white;
   border-radius: 50%;
   font-size: 10px;
@@ -548,6 +548,9 @@ body.gradient-mode-active #quote-author {
 .saved-preset-button:focus-visible .delete-preset,
 .saved-preset-button .delete-preset:focus-visible {
   opacity: 1;
+}
+.saved-preset-button .delete-preset:hover {
+  background: #a92222;
 }
 
 /* Custom background overrides */
