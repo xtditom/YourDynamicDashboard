@@ -666,6 +666,14 @@ async function runStale(browser, extension, addons) {
     searchSuggestionMode: "history-online",
     bgBlurIntensity: "20",
     newsEnabled: false,
+    newsPosition: "top",
+    linkTargets: {
+      ai: "_self",
+      apps: "_self",
+      shortcuts: "_self",
+      searchOpen: "_self",
+      news: "_self",
+    },
     hideSeconds: true,
     quoteSource: "mine",
     customQuotes: [{ id: "q1", text: "Added later" }],
@@ -696,6 +704,7 @@ async function runStale(browser, extension, addons) {
   const changed = new Set();
   let count = 0;
   let replayed = 0;
+  let stale = 0;
   for (let run = 0; run < runs; run += 1) {
     await setStorage(browser, later);
     await browser.open();
@@ -710,6 +719,16 @@ async function runStale(browser, extension, addons) {
         `return document.getElementById("fs-location-input")?.value === "Oslo";`,
       ) ? 1 : 0;
       await openFullSettings(browser);
+      // Radio buttons come back with the tab. Mini Settings, opened on the way
+      // to the full settings, must show the stored choices all the same.
+      stale += await browser.content(
+        `return [["mini-clock-type", "clockType"],
+           ["mini-clock-format", "clockFormat"],
+           ["mini-temp-display", "tempDisplayMode"]].some(([id, key]) =>
+             document.getElementById(id) &&
+             document.querySelector("#" + id + " input:checked")?.value !==
+               String(JSON.parse(window.localStorage.getItem(key))));`,
+      ) ? 1 : 0;
     }
     await sleep(500);
     await browser.click(".fs-close-btn");
@@ -724,9 +743,11 @@ async function runStale(browser, extension, addons) {
       `the tab; ${runs} restores, old values put back into the page in ` +
       `${"early-open" in flags ? "(not counted)" : replayed}, ` +
       `settings altered in ${count}` +
-      (count ? `: ${[...changed].join(", ")}` : ""),
+      (count ? `: ${[...changed].join(", ")}` : "") +
+      `, old choices shown in Mini Settings in ` +
+      `${"early-open" in flags ? "(not counted)" : stale}`,
   );
-  return count;
+  return count + stale;
 }
 
 // Every colour picker of this build saves its own colour.

@@ -47,7 +47,9 @@ export function createSegmented(id, options) {
 
   const inputs = options.map(([value, text]) => {
     const input = document.createElement("input");
-    // Firefox then keeps no value of these with the tab (#27).
+    // As on every setting control (#27). Firefox ignores it for radio buttons
+    // and keeps the chosen one with the tab, so a panel shows the stored value
+    // again when it opens.
     input.setAttribute("autocomplete", "off");
     input.type = "radio";
     input.name = id;

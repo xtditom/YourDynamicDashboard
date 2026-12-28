@@ -34,7 +34,7 @@ test("a segmented choice is disabled and enabled as one", async () => {
   assert.deepEqual(inputs.map((input) => input.disabled), [false, false]);
 });
 
-test("its radios share a name and keep no value with a restored tab", async () => {
+test("its radios share a name and ask for no value to be kept", async () => {
   const { inputs } = await segmented();
   for (const input of inputs) {
     assert.equal(input.type, "radio");
@@ -120,4 +120,26 @@ test("Escape on a dropdown still closes popups", async () => {
   const { press, done } = await keyboard();
   press("Escape", "select");
   assert.deepEqual(done, ["close"]);
+});
+
+test("opening Mini Settings shows the stored choices, whatever a restored tab left", async () => {
+  setupBrowser({
+    clockType: JSON.stringify("analog"),
+    fullSettingsEverOpened: "true",
+  });
+  const tab = openTab();
+  const { SettingsManager } = await tab.load("modules/settings.js");
+  const { createSegmented } = await tab.load("controls.js");
+  const group = createSegmented("mini-clock-type", [
+    ["digital", "Digital"],
+    ["analog", "Analog"],
+  ]);
+  const manager = Object.create(SettingsManager.prototype);
+  manager._choices = new Map([["clockType", { group, shown: (v) => v }]]);
+  // Firefox restores a radio button despite autocomplete="off".
+  group.value = "digital";
+
+  manager.handleMiniSettingsOpened();
+
+  assert.equal(group.value, "analog");
 });
