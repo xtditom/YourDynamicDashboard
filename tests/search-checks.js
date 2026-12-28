@@ -1,5 +1,6 @@
-// The address Open asks for, the address each way of searching asks for, and
-// the voice search messages (the `search` scenario of run-favicons.js). The
+// The address Open asks for, the address each way of searching asks for, the
+// voice search messages and the error dialog's "Try again" (the `search`
+// scenario of run-favicons.js). The
 // local proxy answers every request, so what is recorded is what the browser
 // asked for. It says nothing about what Google shows there.
 
@@ -32,6 +33,7 @@ const targets = (searchOpen) => ({
 // a record of every text the search box shows.
 const STUB = `
   navigator.mediaDevices.getUserMedia = () => new Promise((resolve, reject) => {
+    window.__voice.requests++;
     window.__voice.grant = () =>
       resolve({ getAudioTracks: () => [1], getTracks: () => [] });
     window.__voice.deny = () => reject(
@@ -52,6 +54,7 @@ const STUB = `
     heard.onend();
   };
   window.__voice = {
+    requests: 0,
     started: () => window.__voice.recognition.onstart(),
     hear: (words) =>
       end("onresult", { results: [[{ transcript: words }]] }),
@@ -142,6 +145,7 @@ export async function search(browser, name, tools) {
        const submit = document.getElementById("search-button");
        return JSON.stringify({
          open: open.classList.contains("hidden") ? null : open.title,
+         name: open.getAttribute("aria-label"),
          search: !submit.classList.contains("hidden"),
        });`,
     );
@@ -160,7 +164,8 @@ export async function search(browser, name, tools) {
     const stayed = await run(`return location.pathname === "/index.html";`);
     check(
       what,
-      shown.open === title && !shown.search && asked().join() === url &&
+      shown.open === title && shown.name === title && !shown.search &&
+        asked().join() === url &&
         stayed === !sameTab,
       `"${shown.open}" asked ${asked().join(" ") || "nothing"} in ${
         stayed ? "a new tab" : "this tab"
@@ -229,7 +234,8 @@ export async function search(browser, name, tools) {
   const afterBang = await buttons();
   check(
     "open: after a bang empties the box, Open is back",
-    afterBang.open === "Open Google AI Mode" && !afterBang.search,
+    afterBang.open === "Open Google AI Mode" &&
+      afterBang.name === afterBang.open && !afterBang.search,
     JSON.stringify(afterBang),
   );
 
@@ -418,5 +424,121 @@ export async function search(browser, name, tools) {
     "voice: motion reduced, a failure message stays",
     "Could not understand. Try again.",
     1500,
+  );
+
+  // ---- The error dialog's "Try again" ----
+  const voice = () =>
+    read(
+      `const active = document.activeElement;
+       const mic = document.getElementById("voice-search-btn");
+       return JSON.stringify({
+         dialog: document.querySelector(
+           ".ydd-custom-modal-overlay .ydd-dialog-text")?.textContent ?? null,
+         focus: active.id || active.textContent.trim(),
+         mic: mic.getAttribute("aria-label"),
+         shown: document.getElementById("search-input").placeholder,
+         requests: page.__voice.requests,
+       });`,
+    );
+  const retrying = (now, requests) =>
+    now.dialog === null && now.requests === requests &&
+    now.focus === "voice-search-btn" && now.mic === "Cancel voice search" &&
+    now.shown === "Requesting microphone...";
+  const serviceError = async () => {
+    await listen();
+    await run(`page.__voice.fail("network");`);
+    await sleep(600);
+  };
+  const retryButton = `[...document.querySelectorAll(
+    ".ydd-custom-modal-overlay button")].find((button) =>
+      button.textContent === "Try again")`;
+
+  await fresh({ searchProvider: GOOGLE });
+  await click("#voice-search-btn");
+  await serviceError();
+  let now = await voice();
+  check(
+    "retry: the error dialog starts on Try again",
+    now.dialog?.includes("could not be reached") && now.focus === "Try again",
+    JSON.stringify(now),
+  );
+  // Held, so that a repeat would press whatever takes focus next.
+  await browser.key("Enter", { repeats: 6 });
+  await sleep(600);
+  now = await voice();
+  check(
+    "retry: a held Enter starts one request and does not cancel it",
+    retrying(now, 2),
+    JSON.stringify(now),
+  );
+
+  await run(`page.__voice.deny();`);
+  await sleep(600);
+  now = await voice();
+  check(
+    "retry: a refused microphone brings its dialog",
+    now.dialog?.includes("Microphone access is blocked"),
+    JSON.stringify(now),
+  );
+  await run(`const button = ${retryButton}; button.click(); button.click();`);
+  await sleep(800);
+  now = await voice();
+  check(
+    "retry: two clicks on Try again make one request",
+    retrying(now, 3),
+    JSON.stringify(now),
+  );
+
+  await run(`page.__voice.deny();`);
+  await sleep(600);
+  const [x, y] = await read(
+    `const r = ${retryButton}.getBoundingClientRect();
+     return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]);`,
+  );
+  await browser.click(x, y);
+  await sleep(800);
+  now = await voice();
+  check("retry: by mouse", retrying(now, 4), JSON.stringify(now));
+  network.log.length = 0;
+  await listen();
+  await run(`page.__voice.hear("ydd words");`);
+  await arrived();
+  check(
+    "retry: what is then said is searched for",
+    asked().join() === results("ydd words", false),
+    asked().join(" ") || "nothing",
+  );
+
+  // Started from the box, as by the command palette: focus still goes to the
+  // button that cancels.
+  await fresh({ searchProvider: GOOGLE });
+  await run(
+    `document.getElementById("search-input").focus();
+     page.YD_Search.toggleVoiceSearch();`,
+  );
+  await sleep(300);
+  await serviceError();
+  await press("Enter");
+  await sleep(600);
+  now = await voice();
+  check("retry: started from elsewhere", retrying(now, 2), JSON.stringify(now));
+  await press("Enter");
+  now = await voice();
+  check(
+    "retry: Enter on the focused button cancels",
+    now.mic === "Start voice search" && now.requests === 2,
+    JSON.stringify(now),
+  );
+
+  await click("#voice-search-btn");
+  await serviceError();
+  await press("Escape");
+  await sleep(600);
+  now = await voice();
+  check(
+    "retry: Escape asks for nothing more",
+    now.dialog === null && now.requests === 3 &&
+      now.mic === "Start voice search",
+    JSON.stringify(now),
   );
 }

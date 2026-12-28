@@ -1723,6 +1723,11 @@ export class Search {
 
     if (result === "hide") {
       state.set("hideVoiceSearch", true);
+    } else if (result === "retry") {
+      // A fresh request: the browser decides again whether it has to ask.
+      // Focus goes to the button that cancels it.
+      this.els.voiceBtn.focus({ preventScroll: true });
+      void this.startVoiceSearch();
     }
   }
 
@@ -2795,9 +2800,12 @@ export class Search {
       if (provider) {
         const aiMode = this._isGoogleAiSelected();
         this.els.openBtn.textContent = "Open";
-        this.els.openBtn.title = aiMode
+        // The button reads "Open"; its name says what that opens.
+        const label = aiMode
           ? "Open Google AI Mode"
           : `Open ${provider.name}`;
+        this.els.openBtn.title = label;
+        this.els.openBtn.setAttribute("aria-label", label);
         this.els.openBtn.onclick = () => {
           const url = aiMode
             ? GOOGLE_AI_MODE_URL

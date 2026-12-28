@@ -45,6 +45,8 @@ async function searchTab(t, values = {}, prepare = () => {}) {
     // Clicks Open and says what it asked for.
     open() {
       opened.length = 0;
+      // The name a screen reader says is the one the tooltip shows.
+      assert.equal(openBtn.getAttribute("aria-label"), openBtn.title);
       openBtn.onclick();
       return [openBtn.title, ...opened.flat()];
     },
@@ -179,7 +181,7 @@ for (const ai of [false, true]) {
 
 // A search box with a microphone and a recognition service the test controls.
 async function voiceTab(t, values = {}) {
-  const microphone = {};
+  const microphone = { requests: 0 };
   let recognition = null;
   const app = await searchTab(
     t,
@@ -188,6 +190,7 @@ async function voiceTab(t, values = {}) {
       navigator.mediaDevices = {
         getUserMedia: () =>
           new Promise((resolve, reject) => {
+            microphone.requests++;
             microphone.grant = () =>
               resolve({ getAudioTracks: () => [1], getTracks: () => [] });
             microphone.deny = () =>
@@ -208,6 +211,7 @@ async function voiceTab(t, values = {}) {
   return {
     ...app,
     microphone,
+    turn,
     heard: () => recognition,
     async start() {
       void app.search.startVoiceSearch();
@@ -297,6 +301,100 @@ test("with motion reduced, a failure message stays", async (t) => {
   app.heard().onend();
   app.wait(HOUR / 60);
   assert.equal(app.shown(), "Could not understand. Try again.");
+});
+
+// ---- The error dialog ----
+
+// The dialog on screen, or null.
+function dialog(app) {
+  const overlay = app.browser.document.body.children.at(-1);
+  if (!overlay) return null;
+  const [, text, actions] = overlay.children[0].children;
+  return {
+    text: text.textContent,
+    press: (label) =>
+      actions.children.find((button) => button.textContent === label)
+        .onclick(),
+  };
+}
+
+// The dialog takes a moment to fade before the answer counts.
+async function answerDialog(app, act) {
+  act(dialog(app));
+  app.wait(400);
+  await app.turn();
+}
+
+async function failedTab(t) {
+  const app = await voiceTab(t);
+  app.focused = 0;
+  app.search.els.voiceBtn.focus = () => app.focused++;
+  await app.start();
+  await app.answer("grant");
+  app.heard().onstart();
+  app.heard().onerror({ error: "network" });
+  app.heard().onend();
+  await app.turn();
+  return app;
+}
+
+test("Try again asks for the microphone once, and listens", async (t) => {
+  const app = await failedTab(t);
+  const first = app.heard();
+  assert.equal(app.microphone.requests, 1);
+
+  await answerDialog(app, (box) => {
+    box.press("Try again");
+    box.press("Try again");
+  });
+  assert.equal(dialog(app), null);
+  assert.equal(app.microphone.requests, 2);
+  assert.equal(app.focused, 1);
+  assert.equal(app.shown(), "Requesting microphone...");
+
+  // Nothing else can start a second request while this one waits.
+  await app.start();
+  assert.equal(app.microphone.requests, 2);
+
+  await app.answer("grant");
+  assert.notEqual(app.heard(), first);
+  app.heard().onstart();
+  app.wait(20000);
+  assert.equal(app.shown(), "Listening...");
+});
+
+test("a microphone still refused brings the dialog back", async (t) => {
+  const app = await voiceTab(t);
+  await app.start();
+  await app.answer("deny");
+  assert.match(dialog(app).text, /Microphone access is blocked/);
+
+  await answerDialog(app, (box) => box.press("Try again"));
+  assert.equal(app.microphone.requests, 2);
+  await app.answer("deny");
+  assert.match(dialog(app).text, /Microphone access is blocked/);
+
+  await answerDialog(app, (box) => box.press("Try again"));
+  await app.answer("grant");
+  app.heard().onstart();
+  assert.equal(app.shown(), "Listening...");
+});
+
+test("Escape and Hide ask for nothing more", async (t) => {
+  const app = await failedTab(t);
+  await answerDialog(
+    app,
+    () => app.browser.document.fire("keydown", { key: "Escape" }),
+  );
+  assert.equal(dialog(app), null);
+  assert.equal(app.microphone.requests, 1);
+
+  await app.start();
+  await app.answer("deny");
+  await answerDialog(app, (box) => box.press("Hide"));
+  assert.equal(app.microphone.requests, 2);
+  assert.equal(app.state.get("hideVoiceSearch"), true);
+  assert.equal(app.search.els.voiceBtn.classList.contains("hidden"), true);
 });
 
 test("a change of widgets leaves a voice message alone", async (t) => {
