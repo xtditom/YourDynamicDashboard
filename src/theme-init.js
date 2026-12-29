@@ -315,8 +315,9 @@ try {
   }
 
   if (bgMode === '"freeze"') {
+    // -1 is kept with Save Forever.
     if (
-      bgTime === "null" || bgTime === '"-1"' ||
+      bgTime === "null" || bgTime === "-1" || bgTime === '"-1"' ||
       Date.now() - parseInt(bgTime) <= 259200000
     ) {
       imgUrl = readStoredRandomUrl(savedBg) || readStoredRandomUrl(bg);
@@ -389,15 +390,15 @@ try {
     document.head.appendChild(style);
   }
 
-  var hasIdbBg = localStorage.getItem("has_idb_bg") === "true";
-  if (imgUrl || hasIdbBg) {
+  // An upload is on screen only when nothing else is chosen. One kept off the
+  // screen is stored apart and never read here.
+  var showsUpload = localStorage.getItem("has_idb_bg") === "true" &&
+    bgMode !== '"random"' && bgMode !== '"freeze"';
+  if (imgUrl || showsUpload) {
     document.documentElement.classList.add("ydd-custom-bg-pending");
   }
   var randomModeWithoutImage = bgMode === '"random"' && !imgUrl;
-  if (
-    (hasIdbBg && bgMode !== '"random"') || bgMode === '"freeze"' ||
-    randomModeWithoutImage
-  ) {
+  if (showsUpload || randomModeWithoutImage) {
     var preloader = document.createElement("style");
     preloader.id = "idb-preloader";
     preloader.textContent = "body { background-color: " + pageColor +
@@ -405,94 +406,96 @@ try {
     document.head.appendChild(preloader);
   }
 
-  // IndexedDB background preload
-  var request = indexedDB.open("YDD_Storage", 2);
-  request.onupgradeneeded = function (event) {
-    var db = event.target.result;
-    if (!db.objectStoreNames.contains("images")) {
-      db.createObjectStore("images");
-    }
-  };
-  request.onsuccess = function (event) {
-    var db = event.target.result;
-    if (db.objectStoreNames.contains("images")) {
-      var transaction = db.transaction("images", "readonly");
-      var store = transaction.objectStore("images");
-      var randomUsesCurrentRecord = bgMode === '"random"' &&
-        parsedRandomBgSchedule !== "refresh" &&
-        !(randomBgTimedChangeDue &&
-          (randomBgNextPreviewUrl || randomBgNextUrl));
-      var getRequest = store.get(
-        randomUsesCurrentRecord ? "random_bg_current" : "current_bg",
-      );
-      transaction.oncomplete = function () {
-        db.close();
-      };
-      transaction.onerror = function () {
-        db.close();
-      };
-      transaction.onabort = function () {
-        db.close();
-      };
+  // IndexedDB background preload. A frozen image is shown by its address.
+  if (bgMode !== '"freeze"') {
+    var request = indexedDB.open("YDD_Storage", 2);
+    request.onupgradeneeded = function (event) {
+      var db = event.target.result;
+      if (!db.objectStoreNames.contains("images")) {
+        db.createObjectStore("images");
+      }
+    };
+    request.onsuccess = function (event) {
+      var db = event.target.result;
+      if (db.objectStoreNames.contains("images")) {
+        var transaction = db.transaction("images", "readonly");
+        var store = transaction.objectStore("images");
+        var randomUsesCurrentRecord = bgMode === '"random"' &&
+          parsedRandomBgSchedule !== "refresh" &&
+          !(randomBgTimedChangeDue &&
+            (randomBgNextPreviewUrl || randomBgNextUrl));
+        var getRequest = store.get(
+          randomUsesCurrentRecord ? "random_bg_current" : "current_bg",
+        );
+        transaction.oncomplete = function () {
+          db.close();
+        };
+        transaction.onerror = function () {
+          db.close();
+        };
+        transaction.onabort = function () {
+          db.close();
+        };
 
-      getRequest.onsuccess = function (e) {
-        var storedBackground = e.target.result;
-        var storedRandomBlob =
-          randomUsesCurrentRecord && storedBackground?.blob instanceof Blob &&
-            isSafeStoredRandomEntryUrl(storedBackground?.url)
-            ? storedBackground.blob
-            : null;
-        var usableBackground = randomUsesCurrentRecord
-          ? storedRandomBlob
-          : storedBackground instanceof Blob ? storedBackground : null;
-        if (
-          usableBackground && preloadBackgroundEnabled &&
-          (bgMode !== '"random"' || randomUsesCurrentRecord)
-        ) {
-          releasePreloadObjectUrl();
-          if (randomUsesCurrentRecord) applyDim(storedBackground.url);
-          else applyDim("upload", usableBackground.size);
-          var objectUrl = URL.createObjectURL(usableBackground);
-          preloadObjectUrl = objectUrl;
-          window.__yddPreloadBackgroundUrl = objectUrl;
-          var style = document.createElement("style");
-          style.id = "ydd-idb-background";
-          style.textContent = "body { background-image: url(" + objectUrl +
-            ") !important; background-size: cover !important; background-position: center !important; }";
-          document.head.appendChild(style);
-          if (document.body) {
-            document.body.classList.add("has-custom-bg");
-          } else {
-            document.addEventListener("DOMContentLoaded", function () {
+        getRequest.onsuccess = function (e) {
+          var storedBackground = e.target.result;
+          var storedRandomBlob =
+            randomUsesCurrentRecord && storedBackground?.blob instanceof Blob &&
+              isSafeStoredRandomEntryUrl(storedBackground?.url)
+              ? storedBackground.blob
+              : null;
+          var usableBackground = randomUsesCurrentRecord
+            ? storedRandomBlob
+            : storedBackground instanceof Blob ? storedBackground : null;
+          if (
+            usableBackground && preloadBackgroundEnabled &&
+            (bgMode !== '"random"' || randomUsesCurrentRecord)
+          ) {
+            releasePreloadObjectUrl();
+            if (randomUsesCurrentRecord) applyDim(storedBackground.url);
+            else applyDim("upload", usableBackground.size);
+            var objectUrl = URL.createObjectURL(usableBackground);
+            preloadObjectUrl = objectUrl;
+            window.__yddPreloadBackgroundUrl = objectUrl;
+            var style = document.createElement("style");
+            style.id = "ydd-idb-background";
+            style.textContent = "body { background-image: url(" + objectUrl +
+              ") !important; background-size: cover !important; background-position: center !important; }";
+            document.head.appendChild(style);
+            if (document.body) {
               document.body.classList.add("has-custom-bg");
-            });
+            } else {
+              document.addEventListener("DOMContentLoaded", function () {
+                document.body.classList.add("has-custom-bg");
+              });
+            }
+          } else if (!imgUrl) {
+            document.documentElement.classList.remove("ydd-custom-bg-pending");
           }
-        } else if (!imgUrl) {
-          document.documentElement.classList.remove("ydd-custom-bg-pending");
-        }
+          var p = document.getElementById("idb-preloader");
+          if (p) p.remove();
+        };
+        getRequest.onerror = function () {
+          if (!imgUrl) {
+            document.documentElement.classList.remove("ydd-custom-bg-pending");
+          }
+          var p = document.getElementById("idb-preloader");
+          if (p) p.remove();
+        };
+      } else {
+        db.close();
         var p = document.getElementById("idb-preloader");
         if (p) p.remove();
-      };
-      getRequest.onerror = function () {
-        if (!imgUrl) {
-          document.documentElement.classList.remove("ydd-custom-bg-pending");
-        }
-        var p = document.getElementById("idb-preloader");
-        if (p) p.remove();
-      };
-    } else {
-      db.close();
+      }
+    };
+    request.onerror = function () {
+      if (!imgUrl) {
+        document.documentElement.classList.remove("ydd-custom-bg-pending");
+      }
       var p = document.getElementById("idb-preloader");
       if (p) p.remove();
-    }
-  };
-  request.onerror = function () {
-    if (!imgUrl) {
-      document.documentElement.classList.remove("ydd-custom-bg-pending");
-    }
-    var p = document.getElementById("idb-preloader");
-    if (p) p.remove();
-  };
+    };
+  }
 } catch (e) {
   var p = document.getElementById("idb-preloader");
   if (p) p.remove();

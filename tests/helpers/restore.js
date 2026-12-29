@@ -16,12 +16,19 @@ export async function toDataUrl(blob) {
 
 // `fail` names the calls that throw, for example ["save:1", "get:1", "delete:1"]:
 // the first save, the first read, the first delete.
-export async function openSettings(storage = {}, { image = null, fail = [] } = {}) {
+export async function openSettings(
+  storage = {},
+  { image = null, kept = null, fail = [] } = {},
+) {
   const browser = setupBrowser(storage);
   const tab = openTab();
   const { SettingsManager } = await tab.load("modules/settings.js");
   const { secondStorage } = await tab.load("secondStorage.js");
-  const store = { image: image && await toBlob(image), calls: [] };
+  const store = {
+    image: image && await toBlob(image),
+    kept: kept && await toBlob(kept),
+    calls: [],
+  };
   const counts = {};
   const call = (name) => {
     counts[name] = (counts[name] || 0) + 1;
@@ -35,13 +42,22 @@ export async function openSettings(storage = {}, { image = null, fail = [] } = {
       call("get");
       return store.image ?? undefined;
     },
-    saveImage: async (blob) => {
-      call("save");
-      store.image = blob;
+    getUploads: async () => {
+      call("get");
+      return {
+        current: store.image ?? undefined,
+        kept: store.kept ?? undefined,
+      };
     },
-    deleteImage: async () => {
+    setUploads: async ({ current, kept } = {}) => {
+      call(current || kept ? "save" : "delete");
+      store.image = current || null;
+      store.kept = current ? null : kept || null;
+    },
+    deleteUploads: async () => {
       call("delete");
       store.image = null;
+      store.kept = null;
     },
     deleteRandomBackgroundQueue: async () => call("queue"),
     deleteRandomBackgroundCurrent: async () => call("current"),
@@ -57,7 +73,17 @@ export async function openSettings(storage = {}, { image = null, fail = [] } = {
     await manager.restore({ target: input });
   };
   const storedImage = async () => store.image && await toDataUrl(store.image);
+  const storedKept = async () => store.kept && await toDataUrl(store.kept);
   const reloaded = () => browser.log.some(([type]) => type === "reload");
 
-  return { ...browser, tab, manager, store, restore, storedImage, reloaded };
+  return {
+    ...browser,
+    tab,
+    manager,
+    store,
+    restore,
+    storedImage,
+    storedKept,
+    reloaded,
+  };
 }

@@ -14,6 +14,7 @@
     "startup": "node tests/run-startup.js",
     "layout": "node tests/run-layout.js",
     "interface": "node tests/run-interface.js",
-    "favicons": "node tests/run-favicons.js"
+    "favicons": "node tests/run-favicons.js",
+    "wallpaper": "node tests/run-wallpaper.js"
   }
 }

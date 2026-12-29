@@ -15,6 +15,7 @@ const APPEARANCE_KEYS = new Set([
   "gradientThemeId",
   "grayscaleActive",
   "has_idb_bg",
+  "has_kept_bg",
   "lowResBg",
   "normalThemeId",
   "randomBgMode",

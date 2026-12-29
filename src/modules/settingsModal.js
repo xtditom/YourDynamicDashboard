@@ -1161,6 +1161,36 @@ export class FullSettingsModal {
     // Upload keeps its place when Remove appears.
     bgControls.append(removeBtn, bgFileInput, uploadBtn);
 
+    // Shown only while an uploaded wallpaper is kept off the screen.
+    const useKeptBtn = this._el("button", {
+      type: "button",
+      className: "ydd-button",
+      id: "fs-use-kept-bg",
+      textContent: "Use my wallpaper",
+    });
+    const deleteKeptBtn = this._el("button", {
+      type: "button",
+      className: "ydd-button ydd-button--danger",
+      id: "fs-delete-kept-bg",
+      textContent: "Delete",
+      title: "Delete your saved wallpaper for good",
+    });
+    deleteKeptBtn.setAttribute(
+      "aria-label",
+      "Delete your saved wallpaper for good",
+    );
+    this.els.fsUseKeptBg = useKeptBtn;
+    this.els.fsDeleteKeptBg = deleteKeptBtn;
+    const keptControls = this._el("div", { className: "background-controls" });
+    keptControls.append(deleteKeptBtn, useKeptBtn);
+    const keptRow = this._row(
+      "Saved Wallpaper",
+      "Your wallpaper is saved but not shown.",
+      keptControls,
+    );
+    keptRow.classList.add("hidden");
+    this.els.fsKeptRow = keptRow;
+
     const freezeBtn = this._el("button", {
       type: "button",
       className: "ydd-button hidden",
@@ -1240,6 +1270,7 @@ export class FullSettingsModal {
     pane.appendChild(
       this._section("Background", [
         this._row("Custom BG", "Upload an image.", bgControls),
+        keptRow,
         this._row(randomBgLabel, "Fetch image from Lorem Picsum.", rndControls),
         blurRow,
         dimRow,
@@ -1804,6 +1835,19 @@ export class FullSettingsModal {
         await sm.removeCustomBg();
       }
       this._updateBgState();
+    });
+
+    this.els.fsUseKeptBg.addEventListener("click", async () => {
+      await this._sm()?.useKeptWallpaper?.();
+      this._updateBgState();
+    });
+    this.els.fsDeleteKeptBg.addEventListener("click", async () => {
+      await this._sm()?.deleteKeptWallpaper?.();
+      this._updateBgState();
+      // The buttons are gone; keep the keyboard place in the section.
+      if (this.els.fsKeptRow.classList.contains("hidden")) {
+        this.els.fsUploadBg.focus({ preventScroll: true });
+      }
     });
 
     this.els.fsRndBtn.addEventListener("click", async () => {
@@ -3391,6 +3435,10 @@ export class FullSettingsModal {
     if (this.els.fsDimRow) {
       this.els.fsDimRow.classList.toggle("hidden", !hasBg);
     }
+    this.els.fsKeptRow?.classList.toggle(
+      "hidden",
+      localStorage.getItem("has_kept_bg") !== "true",
+    );
 
     this._updateColorControlsState();
   }

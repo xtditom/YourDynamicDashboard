@@ -18,17 +18,15 @@
 // Set EDGE_PATH or FIREFOX_PATH if a browser is installed elsewhere. The proxy
 // needs openssl (Git for Windows has it); set OPENSSL_PATH if it is elsewhere.
 
-import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
-import { TLSSocket } from "node:tls";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { crc32, deflateSync } from "node:zlib";
 import { BROWSERS, sleep, waitFor } from "./helpers/browsers.js";
+import { startProxy } from "./helpers/proxy.js";
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(
@@ -186,48 +184,6 @@ function answer(request, response) {
     return send(200, { "Content-Type": "image/png" }, png(64, [200, 120, 40]));
   }
   send(404, { "Content-Type": "text/plain" });
-}
-
-async function startProxy(work) {
-  const openssl = process.env.OPENSSL_PATH ||
-    ["C:\\Program Files\\Git\\usr\\bin\\openssl.exe"].find(existsSync) ||
-    "openssl";
-  const key = join(work, "key.pem");
-  const cert = join(work, "cert.pem");
-  execFileSync(openssl, [
-    ..."req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=perf-test"
-      .split(" "),
-    "-keyout",
-    key,
-    "-out",
-    cert,
-  ], { stdio: "ignore" });
-  const tls = {
-    isServer: true,
-    key: await readFile(key),
-    cert: await readFile(cert),
-  };
-  const inner = createServer(answer);
-  const server = createServer(answer);
-  const sockets = new Set();
-  server.on("connect", (request, socket, head) => {
-    socket.on("error", () => {});
-    sockets.add(socket);
-    socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-    if (head.length) socket.unshift(head);
-    const secure = new TLSSocket(socket, tls);
-    secure.on("error", () => {});
-    inner.emit("connection", secure);
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return {
-    port: server.address().port,
-    close() {
-      sockets.forEach((socket) => socket.destroy());
-      server.close();
-      server.closeAllConnections();
-    },
-  };
 }
 
 // ---- Probes, added to the throwaway copy only ------------------------------
@@ -533,7 +489,7 @@ const save = () =>
 
 async function measureWork(name, ref) {
   const work = await mkdtemp(join(tmpdir(), "ydd-proxy-"));
-  const proxy = await startProxy(work);
+  const proxy = await startProxy(work, answer);
   try {
     const options = { ref, proxy: proxy.port, prepare: addProbe(COUNT_PROBE) };
     await withBrowser(name, options, async (browser) => {
@@ -655,7 +611,7 @@ async function usageOf(browser, directory, seconds) {
 
 async function measureUsage(name, ref, repeat) {
   const work = await mkdtemp(join(tmpdir(), "ydd-proxy-"));
-  const proxy = await startProxy(work);
+  const proxy = await startProxy(work, answer);
   try {
     const options = {
       ref,

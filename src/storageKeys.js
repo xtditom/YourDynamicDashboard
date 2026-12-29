@@ -48,6 +48,7 @@ const EXTRA_STORAGE_KEYS = [
   "gradientModeActive",
   "gradientThemeId",
   "has_idb_bg",
+  "has_kept_bg",
   "hideGpsConsent",
   "hideGreetings",
   "hideVoiceSearch",
@@ -89,6 +90,10 @@ export const BLACK_THEME_KEPT_KEY = "ydd_black_theme_kept";
 // backed up, and restore and reset clear it.
 export const WEATHER_CACHE_KEY = "ydd_weather_cache";
 
+// Written when a user starts a wallpaper change and again when it is saved, so
+// that a change already loading in any tab gives way. Never backed up.
+export const WALLPAPER_ACTION_KEY = "ydd_wallpaper_action";
+
 const YDD_STORAGE_KEYS = new Set([
   ...Object.keys(CONFIG.defaults),
   ...EXTRA_STORAGE_KEYS,
@@ -98,6 +103,7 @@ const YDD_STORAGE_KEYS = new Set([
 const RAW_STORAGE_KEYS = new Set([
   "activeToolTab",
   "has_idb_bg",
+  "has_kept_bg",
   "hideGpsConsent",
   "lowResBg",
 ]);
@@ -109,6 +115,7 @@ const INTERNAL_STORAGE_KEYS = new Set([
   BLACK_THEME_KEPT_KEY,
   WEATHER_CACHE_KEY,
   WALLPAPER_DIM_KEY,
+  WALLPAPER_ACTION_KEY,
 ]);
 const BACKGROUND_URL_KEYS = new Set([
   "backgroundImage",
@@ -262,7 +269,7 @@ function classifyEntry(key, rawValue) {
     return rejected;
   }
   if (
-    ["has_idb_bg", "hideGpsConsent"].includes(key) &&
+    ["has_idb_bg", "has_kept_bg", "hideGpsConsent"].includes(key) &&
     !["true", "false"].includes(rawValue)
   ) return rejected;
   if (!RAW_STORAGE_KEYS.has(key) && !key.startsWith("welcomeShown_")) {

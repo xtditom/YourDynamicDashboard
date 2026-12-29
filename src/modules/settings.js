@@ -61,6 +61,7 @@ import {
   STATE_VERSION_PREFIX,
   validateRecoveryData,
   validateYddStorageEntries,
+  WALLPAPER_ACTION_KEY,
 } from "../storageKeys.js";
 import {
   getShortcutIcon,
@@ -87,6 +88,15 @@ import {
 const RANDOM_BG_QUEUE_TARGET = 2;
 const RANDOM_BG_PREVIEW_WIDTH = 480;
 const RANDOM_BG_FETCH_TIMEOUT_MS = 12000;
+// The wait before trying again after a scheduled change failed.
+const RANDOM_BG_RETRY_MS = 60000;
+// How long a background frozen for 72 hours stays.
+const FREEZE_LIFETIME_MS = 259200000;
+// Says that an uploaded wallpaper is kept while something else is shown, as
+// IndexedDB tells other tabs nothing.
+const KEPT_UPLOAD_MARK = "has_kept_bg";
+const newChangeId = () =>
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const RANDOM_BG_MIN_WIDTH = 800;
 const RANDOM_BG_MIN_HEIGHT = 600;
 const RANDOM_BG_MAX_WIDTH = 1920;
@@ -1157,9 +1167,14 @@ export class SettingsManager {
     }
     SettingsManager.instance = this;
     SettingsManager.THEMES = THEMES;
-    this._backgroundOperationId = 0;
+    // Wallpaper changes started here: the user's, and the ones nobody asked for
+    // just now.
+    this._userChanges = 0;
+    this._autoChanges = 0;
+    this._reconciled = Promise.resolve();
     this._backgroundReady = Promise.resolve();
     this._randomBgScheduleTimer = null;
+    this._scheduleTurn = 0;
     this._activeBackgroundObjectUrl = null;
     this._locationRequestId = 0;
     this._locationController = null;
@@ -1225,6 +1240,8 @@ export class SettingsManager {
       uploadBg: document.getElementById("upload-bg-button"),
       bgInput: document.getElementById("bg-file-input"),
       removeBg: document.getElementById("remove-bg-button"),
+      keptRow: document.getElementById("mini-kept-bg-row"),
+      useKept: document.getElementById("use-kept-bg-button"),
       randomBgFreeze: document.getElementById("random-bg-freeze-btn"),
       randomBgRnd: document.getElementById("random-bg-rnd-btn"),
       randomBgSchedule: document.getElementById("random-bg-schedule-select"),
@@ -1447,10 +1464,10 @@ export class SettingsManager {
     if (!this._appearanceStale) return;
     this._appearanceStale = false;
     // A background change still loading here belongs to the old view.
-    const operationId = ++this._backgroundOperationId;
+    const isCurrent = this._automaticChange();
     state.withoutSaving(() => {
       this.applyBlur(state.get("bgBlurIntensity") || "0");
-      void this.showStoredBackground(operationId);
+      void this.showStoredBackground(isCurrent);
       if (!isThemeRecoveryPending()) {
         if (!this.showStoredTheme()) this.showCustomTheme();
         document.body.classList.toggle(
@@ -1468,7 +1485,7 @@ export class SettingsManager {
     window.__fullSettingsModalInstance?.refreshColorControls?.();
   }
 
-  async showStoredBackground(operationId) {
+  async showStoredBackground(isCurrent) {
     const mode = state.get("randomBgMode");
     const uploaded = localStorage.getItem("has_idb_bg") === "true";
     const url = state.get("savedBgUrl") || state.get("backgroundImage");
@@ -1497,7 +1514,7 @@ export class SettingsManager {
     } catch (error) {
       console.warn("The stored background could not be read:", error);
     }
-    if (operationId !== this._backgroundOperationId) return;
+    if (!isCurrent()) return;
     if (!blob && !shownUrl) return;
 
     this._releaseActiveBackgroundObjectUrl();
@@ -1707,6 +1724,8 @@ export class SettingsManager {
     const randomBgMode = state.get("randomBgMode");
     const randomBgTime = state.get("randomBgTime");
     let backgroundReady = Promise.resolve();
+    this._reconciled = this._reconcileUploads();
+    this.els.keptRow?.classList.toggle("hidden", !this.hasKeptWallpaper());
 
     if (randomBgMode === "random") {
       document.body.classList.add("has-custom-bg");
@@ -1722,7 +1741,9 @@ export class SettingsManager {
           document.body.style.backgroundImage = `url(${bg})`;
         }
         if (this.els.removeBg) this.els.removeBg.classList.remove("hidden");
-      } else if (randomBgTime && Date.now() - randomBgTime > 259200000) {
+      } else if (
+        randomBgTime && Date.now() - randomBgTime > FREEZE_LIFETIME_MS
+      ) {
         backgroundReady = this.fetchRandomBackground("startup");
       } else if (state.get("savedBgUrl")) {
         document.body.style.backgroundImage = `url(${state.get("savedBgUrl")})`;
@@ -1743,17 +1764,20 @@ export class SettingsManager {
       this.resetGrayscaleForCurrentContext();
     }
 
-    const storedBackgroundReady = secondStorage
-      .getImage()
-      .then((blob) => {
-        if (blob) {
-          document.body.classList.add("has-custom-bg");
-          this.resetGrayscaleForCurrentContext();
-          if (this.els.removeBg) this.els.removeBg.classList.remove("hidden");
-          this.updateAutoThemeGlowState();
-          if (this._wallpaperId() === "upload") {
-            void this.updateWallpaperDim(blob);
-          }
+    const storedBackgroundReady = this._reconciled
+      .then(async (recovered) => {
+        this.els.keptRow?.classList.toggle("hidden", !this.hasKeptWallpaper());
+        const blob = await secondStorage.getImage();
+        if (!blob) return;
+        document.body.classList.add("has-custom-bg");
+        this.resetGrayscaleForCurrentContext();
+        if (this.els.removeBg) this.els.removeBg.classList.remove("hidden");
+        this.updateAutoThemeGlowState();
+        // An upload just put back was not there to be painted at first.
+        if (recovered) {
+          await this.showStoredBackground(this._automaticChange());
+        } else if (this._wallpaperId() === "upload") {
+          void this.updateWallpaperDim(blob);
         }
       })
       .catch((err) => console.error("IndexedDB load error:", err));
@@ -2588,6 +2612,239 @@ export class SettingsManager {
   }
 
   // Background state
+
+  // The uploaded image is on screen, not a random or frozen one.
+  _uploadOnScreen() {
+    return !state.load("randomBgMode").value &&
+      localStorage.getItem("has_idb_bg") === "true";
+  }
+
+  // Who may still change the wallpaper. A user's change gives way only to a
+  // newer one, in any tab. A change nobody asked for just now also gives way to
+  // any change a user saves and to a newer one here. All tabs share one thread,
+  // so a check followed by writes with no await cannot be interrupted.
+  _readChangeMark() {
+    try {
+      return localStorage.getItem(WALLPAPER_ACTION_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  // "started:saved", for the latest user change.
+  _writeChangeMark(started, saved = "") {
+    try {
+      localStorage.setItem(WALLPAPER_ACTION_KEY, `${started}:${saved}`);
+    } catch (error) {
+      console.warn("Other tabs could not be told of this change:", error);
+    }
+  }
+
+  // A check that stays true until a newer user change starts.
+  _userChange() {
+    const turn = ++this._userChanges;
+    this._writeChangeMark(newChangeId());
+    const started = this._readChangeMark().split(":")[0];
+    return () =>
+      turn === this._userChanges && !state.expired() &&
+      started === this._readChangeMark().split(":")[0];
+  }
+
+  _userChangeSaved() {
+    this._writeChangeMark(this._readChangeMark().split(":")[0], newChangeId());
+  }
+
+  // A check that stays true while nothing newer has happened and `stillWanted`
+  // agrees.
+  _watchWallpaper(stillWanted = () => true) {
+    const automatic = this._autoChanges;
+    const user = this._userChanges;
+    const mark = this._readChangeMark();
+    return () =>
+      automatic === this._autoChanges && user === this._userChanges &&
+      mark === this._readChangeMark() && !state.expired() && stillWanted();
+  }
+
+  _automaticChange(stillWanted) {
+    this._autoChanges += 1;
+    return this._watchWallpaper(stillWanted);
+  }
+
+  _randomModeStored() {
+    return state.load("randomBgMode").value === "random";
+  }
+
+  // Whether a timed random wallpaper is due, by what is stored now.
+  _randomChangeDue() {
+    [
+      "randomBgMode",
+      "randomBgSchedule",
+      "randomBgLastChangedAt",
+      "randomBgLastChangedDate",
+    ].forEach((key) => state.clearCache(key));
+    return state.get("randomBgMode") === "random" &&
+      this._isRandomBackgroundDue();
+  }
+
+  _frozenImageExpired() {
+    const frozenAt = state.load("randomBgTime").value;
+    return state.load("randomBgMode").value === "freeze" &&
+      frozenAt !== -1 && Boolean(frozenAt) &&
+      Date.now() - frozenAt > FREEZE_LIFETIME_MS;
+  }
+
+  _whenShown() {
+    return new Promise((resolve) => {
+      if (!document.hidden) return resolve();
+      const shown = () => {
+        if (document.hidden) return;
+        document.removeEventListener("visibilitychange", shown);
+        resolve();
+      };
+      document.addEventListener("visibilitychange", shown);
+    });
+  }
+
+  // The uploaded wallpaper, kept while something else is shown
+  hasKeptWallpaper() {
+    return localStorage.getItem(KEPT_UPLOAD_MARK) === "true";
+  }
+
+  _markKeptWallpaper(kept) {
+    if (kept) localStorage.setItem(KEPT_UPLOAD_MARK, "true");
+    else localStorage.removeItem(KEPT_UPLOAD_MARK);
+  }
+
+  // Moves the upload off the screen, keeping it. has_idb_bg stays until the
+  // caller has saved what replaces it: a tab closed in between gets the upload
+  // back at its next start. Call under the lock.
+  async _keepUpload() {
+    if (!(await secondStorage.getImage())) return;
+    const marked = this.hasKeptWallpaper();
+    // Marked first. It also fails here, before anything moves, if storage is
+    // full.
+    this._markKeptWallpaper(true);
+    try {
+      await secondStorage.keepImage();
+    } catch (error) {
+      this._markKeptWallpaper(marked);
+      throw error;
+    }
+  }
+
+  // Puts the wallpaper's two places right at startup. A tab closed during a
+  // change, or v3.0.0, which knows only one of them, can leave them otherwise.
+  // True if an upload was put back on screen.
+  async _reconcileUploads() {
+    try {
+      return await secondStorage.withLock(async () => {
+        let { current, kept } = await secondStorage.getUploads();
+        // Only v3.0.0 can fill both, so its image on screen is the newer one.
+        if (current && kept) {
+          ({ current, kept } = await secondStorage.deleteKeptImage());
+        }
+        const flagged = localStorage.getItem("has_idb_bg") === "true";
+        const mode = state.load("randomBgMode").value;
+        let recovered = false;
+        if (current && (mode || !flagged)) {
+          // Stored, but something else is shown: offer it again.
+          ({ current, kept } = await secondStorage.keepImage());
+        } else if (!current && kept && flagged && !mode) {
+          // Closed between moving it and saving what replaced it.
+          ({ current, kept } = await secondStorage.useKeptImage());
+          recovered = Boolean(current);
+        }
+        if (!current) localStorage.removeItem("has_idb_bg");
+        this._markKeptWallpaper(Boolean(kept));
+        return recovered;
+      });
+    } catch (error) {
+      console.warn("The stored wallpaper could not be checked:", error);
+      return false;
+    }
+  }
+
+  // Shows an image already stored as the upload on screen, and saves that.
+  async _showUpload(image) {
+    await this._clearRandomBackgroundQueue();
+    await this._clearRandomBackgroundCurrent();
+
+    const objectUrl = URL.createObjectURL(image);
+    this._releaseActiveBackgroundObjectUrl();
+    this._activeBackgroundObjectUrl = objectUrl;
+    this._removePreloadedBackgroundStyles();
+    this._applyBackgroundUrl(objectUrl);
+
+    localStorage.setItem("has_idb_bg", "true");
+    localStorage.removeItem("lowResBg");
+    state.set("randomBgMode", null);
+    state.set("randomBgTime", null);
+    state.set("savedBgUrl", null);
+    state.set("backgroundImage", null);
+    this._scheduleRandomBackgroundRefresh();
+    void this.updateWallpaperDim(image);
+    this.disableAutoTheme();
+    this._syncBackgroundControls();
+  }
+
+  async useKeptWallpaper() {
+    const isCurrent = this._userChange();
+    try {
+      const image = await secondStorage.getKeptImage();
+      if (image && rememberedDim("upload", image.size) === null) {
+        rememberDim("upload", await measureDim(image), image.size);
+      }
+      return await secondStorage.withLock(async () => {
+        if (!isCurrent()) return false;
+        const flag = localStorage.getItem("has_idb_bg");
+        // Marked first: an upload found on screen is shown at the next start.
+        localStorage.setItem("has_idb_bg", "true");
+        let uploads;
+        try {
+          uploads = await secondStorage.useKeptImage();
+        } catch (error) {
+          if (flag === null) localStorage.removeItem("has_idb_bg");
+          throw error;
+        }
+        this._markKeptWallpaper(false);
+        if (!uploads.current) {
+          if (flag === null) localStorage.removeItem("has_idb_bg");
+          this._syncBackgroundControls();
+          return false;
+        }
+        await this._showUpload(uploads.current);
+        this._userChangeSaved();
+        return true;
+      });
+    } catch (error) {
+      if (isCurrent()) {
+        console.error("The saved wallpaper could not be shown:", error);
+        await showCustomModal(
+          "Your saved wallpaper could not be shown. Nothing was changed.",
+        );
+      }
+      return false;
+    }
+  }
+
+  async deleteKeptWallpaper() {
+    try {
+      await secondStorage.withLock(async () => {
+        const { current } = await secondStorage.deleteKeptImage();
+        this._markKeptWallpaper(false);
+        if (!current) forgetDim("upload");
+      });
+      this._syncBackgroundControls();
+      return true;
+    } catch (error) {
+      console.error("The saved wallpaper could not be deleted:", error);
+      await showCustomModal(
+        "Your saved wallpaper could not be deleted. It is still saved.",
+      );
+      return false;
+    }
+  }
+
   hasCustomBackground() {
     return (
       document.body.classList.contains("has-custom-bg") ||
@@ -2601,28 +2858,37 @@ export class SettingsManager {
   async applySelectedTheme(theme, isGradient = false) {
     this.refreshAppearance();
     if (this.hasCustomBackground()) {
-      const decision = await showCustomModal(
-        "Applying this theme will permanently delete your custom background. Continue?",
-        true,
-        true,
-        [
-          {
-            text: "OK",
-            value: "ok",
-            width: "110px",
-            variant: "danger-hover",
-          },
-          {
-            text: "No",
-            value: "no",
-            focus: true,
-            width: "110px",
-          },
-        ],
-      );
-      if (decision !== "ok") return false;
-      // Removing the background cannot be undone, so first make sure that the
-      // theme can be saved.
+      // An uploaded wallpaper is kept, so only another background asks first.
+      if (!this._uploadOnScreen()) {
+        const mode = state.get("randomBgMode");
+        const which = mode === "random"
+          ? "random"
+          : mode === "freeze"
+          ? "frozen"
+          : "current";
+        const decision = await showCustomModal(
+          `Applying this theme will permanently remove your ${which} background. Continue?`,
+          true,
+          true,
+          [
+            {
+              text: "OK",
+              value: "ok",
+              width: "110px",
+              variant: "danger-hover",
+            },
+            {
+              text: "No",
+              value: "no",
+              focus: true,
+              width: "110px",
+            },
+          ],
+        );
+        if (decision !== "ok") return false;
+      }
+      // First make sure that the theme can be saved, so that the background is
+      // not taken away for nothing.
       const values = isGradient
         ? this.gradientThemeValues(
           theme,
@@ -2631,7 +2897,7 @@ export class SettingsManager {
         )
         : this.normalThemeValues(theme);
       if (!state.fits(values)) return false;
-      if (!(await this.removeCustomBg())) return false;
+      if (!(await this.removeCustomBg({ keepUpload: true }))) return false;
     }
 
     const options = { stopAutoTheme: true };
@@ -3219,9 +3485,16 @@ export class SettingsManager {
         if (!(await this.fetchRandomBackground())) return;
       }
 
-      state.set("randomBgMode", "freeze");
-      await this._clearRandomBackgroundQueue();
-      state.set("randomBgTime", result === "forever" ? -1 : Date.now());
+      const isCurrent = this._userChange();
+      const frozen = await secondStorage.withLock(async () => {
+        if (!isCurrent()) return false;
+        state.set("randomBgMode", "freeze");
+        await this._clearRandomBackgroundQueue();
+        state.set("randomBgTime", result === "forever" ? -1 : Date.now());
+        this._userChangeSaved();
+        return true;
+      });
+      if (!frozen) return;
       this.updateRandomBgButtons();
 
       const message = result === "forever"
@@ -3554,6 +3827,10 @@ export class SettingsManager {
         await this.removeCustomBg();
       });
     }
+    this.els.useKept?.addEventListener(
+      "click",
+      () => this.useKeptWallpaper(),
+    );
     if (this.els.shortcutForm) {
       this.els.shortcutForm.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -3614,6 +3891,7 @@ export class SettingsManager {
     if (this.els.removeBg) {
       this.els.removeBg.classList.toggle("hidden", !hasBackground);
     }
+    this.els.keptRow?.classList.toggle("hidden", !this.hasKeptWallpaper());
     this.updateRandomBgButtons();
     this.updateAutoThemeGlowState();
     window.__fullSettingsModalInstance?._updateBgState();
@@ -3843,7 +4121,8 @@ export class SettingsManager {
     window.__fullSettingsModalInstance?.updateRandomBackgroundBadge?.(true);
   }
 
-  _scheduleRandomBackgroundRefresh() {
+  _scheduleRandomBackgroundRefresh(minimumDelay = 1000) {
+    this._scheduleTurn += 1;
     if (this._randomBgScheduleTimer) {
       window.clearTimeout(this._randomBgScheduleTimer);
       this._randomBgScheduleTimer = null;
@@ -3858,25 +4137,34 @@ export class SettingsManager {
       const now = new Date();
       const nextDay = new Date(now);
       nextDay.setHours(24, 0, 0, 0);
-      delay = Math.max(1000, nextDay.getTime() - now.getTime() + 100);
+      delay = Math.max(minimumDelay, nextDay.getTime() - now.getTime() + 100);
     } else {
       const interval = RANDOM_BG_SCHEDULES[schedule].interval;
       const lastChangedAt = Number(state.get("randomBgLastChangedAt")) || 0;
-      delay = lastChangedAt
-        ? Math.max(1000, interval - (Date.now() - lastChangedAt))
-        : 1000;
+      delay = Math.max(
+        minimumDelay,
+        lastChangedAt ? interval - (Date.now() - lastChangedAt) : 0,
+      );
     }
 
-    this._randomBgScheduleTimer = window.setTimeout(async () => {
+    this._randomBgScheduleTimer = window.setTimeout(() => {
       this._randomBgScheduleTimer = null;
-      if (
-        state.get("randomBgMode") === "random" &&
-        this._isRandomBackgroundDue()
-      ) {
-        await this._advanceRandomBackground("schedule");
-      }
-      this._scheduleRandomBackgroundRefresh();
+      void this._changeDueRandomBackground();
     }, delay);
+  }
+
+  // Changes a timed random wallpaper that is due, then waits for the next time.
+  // A hidden tab does it once it is shown.
+  async _changeDueRandomBackground() {
+    const turn = ++this._scheduleTurn;
+    if (document.hidden) await this._whenShown();
+    if (turn !== this._scheduleTurn) return;
+    const failed = this._randomChangeDue() &&
+      !(await this._advanceRandomBackground("schedule"));
+    if (turn !== this._scheduleTurn) return;
+    this._scheduleRandomBackgroundRefresh(
+      failed ? RANDOM_BG_RETRY_MS : undefined,
+    );
   }
 
   _getRandomBackgroundNextUrl() {
@@ -4024,10 +4312,18 @@ export class SettingsManager {
     }
   }
 
+  // Shows a random image, unless `isCurrent` says something newer happened while
+  // it was read. `keepUpload` moves an uploaded wallpaper aside, only now that
+  // the new image is ready.
   async _useRandomBackgroundEntry(
     entry,
-    operationId,
-    { markChanged = true, persistCurrent = true } = {},
+    isCurrent,
+    {
+      markChanged = true,
+      persistCurrent = true,
+      keepUpload = false,
+      userChange = false,
+    } = {},
   ) {
     let displayUrl = entry.url;
     let objectUrl = null;
@@ -4048,17 +4344,24 @@ export class SettingsManager {
       rememberDim(entry.url, await measureDim(entry.preview || entry.blob));
     }
 
-    if (operationId !== this._backgroundOperationId) {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      return false;
+    let shown = false;
+    try {
+      return await secondStorage.withLock(async () => {
+        if (!isCurrent()) return false;
+        if (keepUpload) await this._keepUpload();
+        this._applyRandomBackgroundAsCurrent(entry.url, displayUrl);
+        if (keepUpload) localStorage.removeItem("has_idb_bg");
+        this._activeBackgroundObjectUrl = objectUrl;
+        shown = true;
+        if (userChange) this._userChangeSaved();
+        void this.updateWallpaperDim();
+        if (persistCurrent) await this._persistRandomBackgroundCurrent(entry);
+        if (markChanged) this._markRandomBackgroundChanged();
+        return true;
+      });
+    } finally {
+      if (!shown && objectUrl) URL.revokeObjectURL(objectUrl);
     }
-
-    this._applyRandomBackgroundAsCurrent(entry.url, displayUrl);
-    this._activeBackgroundObjectUrl = objectUrl;
-    void this.updateWallpaperDim();
-    if (persistCurrent) await this._persistRandomBackgroundCurrent(entry);
-    if (markChanged) this._markRandomBackgroundChanged();
-    return true;
   }
 
   // Random background queue
@@ -4186,98 +4489,105 @@ export class SettingsManager {
       new Error("Wallpaper service repeatedly returned the current image.");
   }
 
-  async _advanceRandomBackground(origin = "schedule", operationId = null) {
-    const activeOperationId = operationId || ++this._backgroundOperationId;
+  async _advanceRandomBackground(origin = "schedule", isCurrent = null) {
+    isCurrent ??= this._automaticChange(() => this._randomChangeDue());
     try {
       const consumedQueue = await this._takeNextDistinctRandomBackground(
         this._getRandomBackgroundCurrentUrls(),
       );
-      if (activeOperationId !== this._backgroundOperationId) return false;
+      if (!isCurrent()) return false;
 
-      if (consumedQueue.entry) {
-        if (
-          !(await this._useRandomBackgroundEntry(
-            consumedQueue.entry,
-            activeOperationId,
-          ))
-        ) {
-          return false;
-        }
-        this._syncBackgroundControls();
-        void this._fillRandomBackgroundQueue(
-          activeOperationId,
-          consumedQueue.queue,
-        );
-        return true;
+      let queue = consumedQueue.queue;
+      let entry = consumedQueue.entry;
+      if (!entry) {
+        entry = await this._fetchRandomWallpaper([
+          ...this._getRandomBackgroundCurrentUrls(),
+        ]);
+        queue = [];
       }
-
-      const entry = await this._fetchRandomWallpaper([
-        ...this._getRandomBackgroundCurrentUrls(),
-      ]);
-      if (activeOperationId !== this._backgroundOperationId) return false;
-      if (!(await this._useRandomBackgroundEntry(entry, activeOperationId))) {
+      if (!(await this._useRandomBackgroundEntry(entry, isCurrent))) {
         return false;
       }
-      await this._persistRandomBackgroundQueue([]);
+      if (!consumedQueue.entry) await this._persistRandomBackgroundQueue([]);
       this._syncBackgroundControls();
-      void this._fillRandomBackgroundQueue(activeOperationId, []);
+      void this._fillRandomBackgroundQueue(
+        this._watchWallpaper(() => this._randomModeStored()),
+        queue,
+      );
       return true;
     } catch (error) {
-      if (activeOperationId === this._backgroundOperationId) {
+      if (isCurrent()) {
         console.warn(`Random background ${origin} update failed:`, error);
       }
       return false;
     }
   }
 
+  // Downloads nothing while the tab is hidden; it starts over once shown.
+  async _initializeWhenShown() {
+    await this._whenShown();
+    return this.initializeRandomBackground();
+  }
+
   async initializeRandomBackground() {
-    const operationId = ++this._backgroundOperationId;
     const schedule = this.getRandomBackgroundSchedule();
+    const isCurrent = this._automaticChange(() => this._randomModeStored());
+    const fillFrom = (queue) =>
+      void this._fillRandomBackgroundQueue(
+        this._watchWallpaper(() => this._randomModeStored()),
+        queue,
+      );
+    await this._reconciled;
 
     if (schedule !== "refresh") {
       const currentEntry = (await this._getStoredRandomBackgroundCurrent()) ||
         this._getRandomBackgroundFallbackCurrent();
-      if (operationId !== this._backgroundOperationId) return;
+      if (!isCurrent()) return;
 
       if (currentEntry && !this._isRandomBackgroundDue(schedule)) {
         if (
-          !(await this._useRandomBackgroundEntry(currentEntry, operationId, {
+          !(await this._useRandomBackgroundEntry(currentEntry, isCurrent, {
             markChanged: false,
           }))
         ) {
           return;
         }
         const queue = await this._getStoredRandomBackgroundQueue();
-        if (operationId !== this._backgroundOperationId) return;
+        if (!isCurrent()) return;
         this._syncBackgroundControls();
-        void this._fillRandomBackgroundQueue(operationId, queue);
+        fillFrom(queue);
         this._scheduleRandomBackgroundRefresh();
         return;
       }
 
-      await this._advanceRandomBackground("schedule", operationId);
-      this._scheduleRandomBackgroundRefresh();
+      if (document.hidden) return this._initializeWhenShown();
+      const wanted = () =>
+        isCurrent() && (!currentEntry || this._randomChangeDue());
+      const changed = await this._advanceRandomBackground("schedule", wanted);
+      this._scheduleRandomBackgroundRefresh(
+        changed ? undefined : RANDOM_BG_RETRY_MS,
+      );
       return;
     }
 
     const consumedQueue = await this._takeNextDistinctRandomBackground(
       this._getRandomBackgroundCurrentUrls(),
     );
-    if (operationId !== this._backgroundOperationId) return;
+    if (!isCurrent()) return;
 
     if (consumedQueue.entry) {
       if (
-        !(await this._useRandomBackgroundEntry(
-          consumedQueue.entry,
-          operationId,
-        ))
+        !(await this._useRandomBackgroundEntry(consumedQueue.entry, isCurrent))
       ) {
         return;
       }
       this._syncBackgroundControls();
-      void this._fillRandomBackgroundQueue(operationId, consumedQueue.queue);
+      fillFrom(consumedQueue.queue);
       return;
     }
+
+    // What is left needs a download.
+    if (document.hidden) return this._initializeWhenShown();
 
     const queuedUrl = this._getRandomBackgroundNextUrl();
     const queuedUrlIsCurrent = this._getRandomBackgroundCurrentUrls()
@@ -4288,12 +4598,12 @@ export class SettingsManager {
         url: queuedUrl,
         preview: this._getRandomBackgroundNextPreview(),
       };
-      if (!(await this._useRandomBackgroundEntry(legacyEntry, operationId))) {
+      if (!(await this._useRandomBackgroundEntry(legacyEntry, isCurrent))) {
         return;
       }
       await this._persistRandomBackgroundQueue([]);
       this._syncBackgroundControls();
-      void this._fillRandomBackgroundQueue(operationId, []);
+      fillFrom([]);
       return;
     }
     if (queuedUrl) this._setRandomBackgroundNextMetadata(null);
@@ -4303,37 +4613,36 @@ export class SettingsManager {
       const currentEntry = await this._fetchRandomWallpaper(currentUrls, {
         priority: "high",
       });
-      if (operationId !== this._backgroundOperationId) return;
-      if (!(await this._useRandomBackgroundEntry(currentEntry, operationId))) {
+      if (!isCurrent()) return;
+      if (!(await this._useRandomBackgroundEntry(currentEntry, isCurrent))) {
         return;
       }
       await this._persistRandomBackgroundQueue([]);
       this._syncBackgroundControls();
-
-      void this._fillRandomBackgroundQueue(operationId, []);
+      fillFrom([]);
     } catch (error) {
-      if (operationId === this._backgroundOperationId) {
+      if (isCurrent()) {
         console.error("Initial random background failed:", error);
       }
     }
   }
 
-  async _fillRandomBackgroundQueue(operationId, queue = []) {
+  async _fillRandomBackgroundQueue(isCurrent, queue = []) {
     let storedQueue = Array.isArray(queue)
       ? queue.slice(0, RANDOM_BG_QUEUE_TARGET)
       : [];
 
     while (storedQueue.length < RANDOM_BG_QUEUE_TARGET) {
       try {
-        if (
-          operationId !== this._backgroundOperationId ||
-          state.get("randomBgMode") !== "random"
-        ) {
-          return storedQueue.length > 0;
-        }
+        if (!isCurrent()) return storedQueue.length > 0;
 
         storedQueue = await this._getStoredRandomBackgroundQueue();
         if (storedQueue.length >= RANDOM_BG_QUEUE_TARGET) break;
+        // No downloads while hidden; filling goes on once shown.
+        if (document.hidden) {
+          await this._whenShown();
+          continue;
+        }
 
         const entry = await this._fetchRandomWallpaper(
           [
@@ -4342,12 +4651,7 @@ export class SettingsManager {
           ],
           { priority: "low" },
         );
-        if (
-          operationId !== this._backgroundOperationId ||
-          state.get("randomBgMode") !== "random"
-        ) {
-          return storedQueue.length > 0;
-        }
+        if (!isCurrent()) return storedQueue.length > 0;
 
         storedQueue = await secondStorage.appendRandomBackgroundQueue(
           [entry],
@@ -4358,7 +4662,7 @@ export class SettingsManager {
           .filter(Boolean);
         this._setRandomBackgroundNextMetadata(storedQueue[0] || null);
       } catch (error) {
-        if (operationId === this._backgroundOperationId) {
+        if (isCurrent()) {
           console.warn("Random background prefetch failed:", error);
         }
         break;
@@ -4371,36 +4675,33 @@ export class SettingsManager {
   // Custom background actions
   async handleBgUpload(file) {
     if (!file) return false;
-    const operationId = ++this._backgroundOperationId;
+    const isCurrent = this._userChange();
     try {
       await validateImageBlob(file);
-      if (operationId !== this._backgroundOperationId) return false;
-      await secondStorage.saveImage(file);
-      if (operationId !== this._backgroundOperationId) return false;
       // Read before the new image shows, so it never shows with the old level.
-      forgetDim("upload");
-      rememberDim("upload", await measureDim(file), file.size);
-      await this._clearRandomBackgroundQueue();
-      await this._clearRandomBackgroundCurrent();
-
-      const objectUrl = URL.createObjectURL(file);
-      this._releaseActiveBackgroundObjectUrl();
-      this._activeBackgroundObjectUrl = objectUrl;
-      this._removePreloadedBackgroundStyles();
-      this._applyBackgroundUrl(objectUrl);
-
-      localStorage.setItem("has_idb_bg", "true");
-      localStorage.removeItem("lowResBg");
-      state.set("randomBgMode", null);
-      state.set("randomBgTime", null);
-      state.set("savedBgUrl", null);
-      state.set("backgroundImage", null);
-      void this.updateWallpaperDim(file);
-      this.disableAutoTheme();
-      this._syncBackgroundControls();
-      return true;
+      const level = await measureDim(file);
+      return await secondStorage.withLock(async () => {
+        if (!isCurrent()) return false;
+        // Marked first: a tab closed just after storing it shows it at its next
+        // start. It also fails here, before anything changes, if storage is
+        // full.
+        const flag = localStorage.getItem("has_idb_bg");
+        localStorage.setItem("has_idb_bg", "true");
+        try {
+          await secondStorage.saveImage(file);
+        } catch (error) {
+          if (flag === null) localStorage.removeItem("has_idb_bg");
+          throw error;
+        }
+        this._markKeptWallpaper(false);
+        forgetDim("upload");
+        rememberDim("upload", level, file.size);
+        await this._showUpload(file);
+        this._userChangeSaved();
+        return true;
+      });
     } catch (error) {
-      if (operationId === this._backgroundOperationId) {
+      if (isCurrent()) {
         console.error("Background upload failed:", error);
         await showCustomModal(
           error instanceof TypeError
@@ -4412,32 +4713,40 @@ export class SettingsManager {
     }
   }
 
-  async removeCustomBg() {
-    const operationId = ++this._backgroundOperationId;
+  // Shows the theme in place of any background. The upload on screen is deleted,
+  // unless `keepUpload`. A kept one is never touched.
+  async removeCustomBg({ keepUpload = false } = {}) {
+    const isCurrent = this._userChange();
     try {
-      await secondStorage.deleteImage();
-      if (operationId !== this._backgroundOperationId) return false;
-      await this._clearRandomBackgroundQueue();
-      await this._clearRandomBackgroundCurrent();
-      this._releaseActiveBackgroundObjectUrl();
-      this._removePreloadedBackgroundStyles();
-      state.set("backgroundImage", null);
-      state.set("savedBgUrl", null);
-      state.set("randomBgMode", null);
-      state.set("randomBgTime", null);
-      localStorage.removeItem("has_idb_bg");
-      localStorage.removeItem("lowResBg");
-      forgetDim("upload");
-      document.documentElement.classList.remove("ydd-custom-bg-pending");
-      document.body.classList.remove("has-custom-bg");
-      document.body.style.removeProperty("background-image");
-      document.body.style.removeProperty("background-size");
-      document.body.style.removeProperty("background-position");
-      this.resetGrayscaleForCurrentContext();
-      this._syncBackgroundControls();
-      return true;
+      return await secondStorage.withLock(async () => {
+        if (!isCurrent()) return false;
+        if (!keepUpload && this._uploadOnScreen()) {
+          await secondStorage.deleteImage();
+          forgetDim("upload");
+        } else await this._keepUpload();
+        await this._clearRandomBackgroundQueue();
+        await this._clearRandomBackgroundCurrent();
+        this._releaseActiveBackgroundObjectUrl();
+        this._removePreloadedBackgroundStyles();
+        state.set("backgroundImage", null);
+        state.set("savedBgUrl", null);
+        state.set("randomBgMode", null);
+        state.set("randomBgTime", null);
+        localStorage.removeItem("has_idb_bg");
+        localStorage.removeItem("lowResBg");
+        this._userChangeSaved();
+        this._scheduleRandomBackgroundRefresh();
+        document.documentElement.classList.remove("ydd-custom-bg-pending");
+        document.body.classList.remove("has-custom-bg");
+        document.body.style.removeProperty("background-image");
+        document.body.style.removeProperty("background-size");
+        document.body.style.removeProperty("background-position");
+        this.resetGrayscaleForCurrentContext();
+        this._syncBackgroundControls();
+        return true;
+      });
     } catch (error) {
-      if (operationId === this._backgroundOperationId) {
+      if (isCurrent()) {
         console.error("Background removal failed:", error);
         await showCustomModal(
           "The saved background could not be removed. Nothing was changed.",
@@ -4458,7 +4767,7 @@ export class SettingsManager {
     ) {
       let imageDeleted = true;
       try {
-        await secondStorage.deleteImage();
+        await secondStorage.withLock(() => secondStorage.deleteUploads());
       } catch (error) {
         imageDeleted = false;
         console.error("Failed to delete the background image:", error);
@@ -4837,16 +5146,22 @@ export class SettingsManager {
   // Backup and restore
   async backup() {
     try {
-      let backgroundBlob = null;
-      try {
-        backgroundBlob = await secondStorage.getImage();
-      } catch (error) {
-        if (localStorage.getItem("has_idb_bg") === "true") throw error;
-        console.warn("IndexedDB was unavailable during backup:", error);
-      }
+      const { uploads, entries } = await secondStorage.withLock(async () => {
+        let found = {};
+        try {
+          found = await secondStorage.getUploads();
+        } catch (error) {
+          if (
+            localStorage.getItem("has_idb_bg") === "true" ||
+            this.hasKeptWallpaper()
+          ) throw error;
+          console.warn("IndexedDB was unavailable during backup:", error);
+        }
+        return { uploads: found, entries: getYddOwnedEntries() };
+      });
       downloadJson(
         "ydd-backup.json",
-        await this._createBackupData(getYddOwnedEntries(), backgroundBlob),
+        await this._createBackupData(entries, uploads),
       );
     } catch (error) {
       console.error("Backup failed:", error);
@@ -4856,15 +5171,20 @@ export class SettingsManager {
     }
   }
 
-  // Builds a backup file from the given storage entries and background image.
-  async _createBackupData(entries, image) {
+  // Builds a backup file from the given storage entries and uploads. It holds at
+  // most one upload: the one on screen as before, or else the kept one, which
+  // v3.0.0 ignores.
+  async _createBackupData(entries, { current, kept } = {}) {
     const { localStorage: settings, recovery } = buildBackupEntries(entries);
     return {
       format: "YourDynamicDashboard",
       version: 2,
       createdAt: new Date().toISOString(),
       localStorage: settings,
-      backgroundImage: image ? await this.blobToDataUrl(image) : null,
+      backgroundImage: current ? await this.blobToDataUrl(current) : null,
+      ...(!current && kept
+        ? { keptBackgroundImage: await this.blobToDataUrl(kept) }
+        : {}),
       ...(Object.keys(recovery).length ? { recovery } : {}),
     };
   }
@@ -4900,7 +5220,7 @@ export class SettingsManager {
       : "light";
   }
 
-  // Settings and the background image are in two stores that cannot be saved as
+  // Settings and the uploaded image are in two stores that cannot be saved as
   // one unit. Order: read the whole file, save the image, then replace the
   // settings with no await, so a rollback never erases a later save elsewhere.
   async restore(e) {
@@ -4925,76 +5245,13 @@ export class SettingsManager {
       return;
     }
 
-    let previousImage = null;
-    try {
-      previousImage = await secondStorage.getImage() || null;
-    } catch (error) {
-      if (localStorage.getItem("has_idb_bg") === "true") {
-        console.error("Restore failed:", error);
-        void showCustomModal(
-          "The existing background could not be read safely, so nothing was " +
-            "restored. Your current data was preserved.",
-        );
-        return;
-      }
-      console.warn("IndexedDB was unavailable before restore:", error);
-    }
-
-    const changesImage = backup.isCurrentFormat &&
-      Boolean(backup.image || previousImage);
-    if (changesImage) {
-      try {
-        await this._storeImage(backup.image);
-      } catch (error) {
-        console.error("Restore failed:", error);
-        void showCustomModal(
-          `The background image could not be ${
-            backup.image ? "saved" : "removed"
-          }, so nothing was restored. Your current data was preserved.`,
-        );
-        return;
-      }
-    }
-
-    // No await from the snapshot until the settings are replaced or put back.
-    let previousEntries = {};
-    let replacing = false;
-    let settingsRestored = true;
-    try {
-      previousEntries = getYddOwnedEntries();
-      const entries = this._buildRestoredEntries(
-        previousEntries,
-        backup,
-        previousImage,
-      );
-      replacing = true;
-      replaceYddStorage(entries);
-      state.startNewEpoch();
-    } catch (error) {
-      console.error("Restore failed:", error);
-      if (replacing) {
-        try {
-          replaceYddStorage(previousEntries);
-        } catch (rollbackError) {
-          settingsRestored = false;
-          console.error("Settings rollback failed:", rollbackError);
-        }
-      }
-      let imageRestored = true;
-      if (changesImage) {
-        try {
-          await this._storeImage(previousImage);
-        } catch (rollbackError) {
-          imageRestored = false;
-          console.error("Background rollback failed:", rollbackError);
-        }
-      }
-      await this._reportRestoreFailure({
-        settingsRestored,
-        imageRestored,
-        previousEntries,
-        previousImage,
-      });
+    // No tab changes the wallpaper while the two stores are replaced.
+    const failure = await secondStorage.withLock(() =>
+      this._replaceData(backup)
+    );
+    if (failure) {
+      if (failure.message) void showCustomModal(failure.message);
+      else await this._reportRestoreFailure(failure);
       return;
     }
 
@@ -5016,6 +5273,87 @@ export class SettingsManager {
     location.reload();
   }
 
+  // Writes a read backup over both stores. Returns nothing when it worked, and
+  // otherwise what to report; anything that could be put back has been.
+  async _replaceData(backup) {
+    let previousUploads = {};
+    try {
+      previousUploads = await secondStorage.getUploads();
+    } catch (error) {
+      if (
+        localStorage.getItem("has_idb_bg") === "true" ||
+        this.hasKeptWallpaper()
+      ) {
+        console.error("Restore failed:", error);
+        return {
+          message: "The existing background could not be read safely, so " +
+            "nothing was restored. Your current data was preserved.",
+        };
+      }
+      console.warn("IndexedDB was unavailable before restore:", error);
+    }
+
+    const uploads = { current: backup.image, kept: backup.keptImage };
+    const changesImage = backup.isCurrentFormat && Boolean(
+      backup.image || backup.keptImage || previousUploads.current ||
+        previousUploads.kept,
+    );
+    if (changesImage) {
+      try {
+        await this._storeImage(uploads);
+      } catch (error) {
+        console.error("Restore failed:", error);
+        const action = backup.image || backup.keptImage ? "saved" : "removed";
+        return {
+          message: `The background image could not be ${action}, so nothing ` +
+            "was restored. Your current data was preserved.",
+        };
+      }
+    }
+
+    // No await from the snapshot until the settings are replaced or put back.
+    let previousEntries = {};
+    let replacing = false;
+    let settingsRestored = true;
+    try {
+      previousEntries = getYddOwnedEntries();
+      const entries = this._buildRestoredEntries(
+        previousEntries,
+        backup,
+        previousUploads,
+      );
+      replacing = true;
+      replaceYddStorage(entries);
+      state.startNewEpoch();
+      return null;
+    } catch (error) {
+      console.error("Restore failed:", error);
+      if (replacing) {
+        try {
+          replaceYddStorage(previousEntries);
+        } catch (rollbackError) {
+          settingsRestored = false;
+          console.error("Settings rollback failed:", rollbackError);
+        }
+      }
+      let imageRestored = true;
+      if (changesImage) {
+        try {
+          await this._storeImage(previousUploads);
+        } catch (rollbackError) {
+          imageRestored = false;
+          console.error("Background rollback failed:", rollbackError);
+        }
+      }
+      return {
+        settingsRestored,
+        imageRestored,
+        previousEntries,
+        previousUploads,
+      };
+    }
+  }
+
   // Reads, validates and decodes a backup file. Changes nothing.
   async _readBackup(file) {
     const data = JSON.parse(await file.text());
@@ -5030,35 +5368,49 @@ export class SettingsManager {
       ? validateRecoveryData(data.recovery)
       : {};
 
-    let image = null;
-    if (isCurrentFormat && data.backgroundImage !== null) {
-      if (!isValidImageDataUrl(data.backgroundImage, 20 * 1024 * 1024)) {
+    const readImage = async (dataUrl) => {
+      if (!isValidImageDataUrl(dataUrl, 20 * 1024 * 1024)) {
         throw new TypeError("Invalid background image in backup.");
       }
-      image = await this.dataUrlToBlob(data.backgroundImage);
-      await validateImageBlob(image);
+      const blob = await this.dataUrlToBlob(dataUrl);
+      await validateImageBlob(blob);
+      return blob;
+    };
+    let image = null;
+    let keptImage = null;
+    if (isCurrentFormat && data.backgroundImage !== null) {
+      image = await readImage(data.backgroundImage);
+    } else if (isCurrentFormat && data.keptBackgroundImage != null) {
+      // Counts only when no upload is on screen.
+      keptImage = await readImage(data.keptBackgroundImage);
     }
-    return { isCurrentFormat, entries, rejected, recovery, image };
+    return { isCurrentFormat, entries, rejected, recovery, image, keptImage };
   }
 
-  _storeImage(image) {
-    return image
-      ? secondStorage.saveImage(image)
-      : secondStorage.deleteImage();
+  _storeImage(uploads) {
+    return secondStorage.setUploads(uploads);
   }
 
   // Everything YDD will own after the restore. Existing recovery copies stay;
   // copies from the file, rejected values and any current value that only
   // exists in place are added to them. A restore drops no copy, even past the
   // limit that applies to edits.
-  _buildRestoredEntries(previous, backup, previousImage) {
+  _buildRestoredEntries(previous, backup, previousUploads) {
     const entries = { ...backup.entries };
+    let kept;
     if (backup.isCurrentFormat) {
+      kept = backup.keptImage;
       if (backup.image) entries.has_idb_bg = "true";
       else delete entries.has_idb_bg;
-    } else if (entries.has_idb_bg === "true" && !previousImage) {
-      delete entries.has_idb_bg;
+    } else {
+      // An old backup holds no image, so the uploads stay as they are.
+      kept = previousUploads.kept;
+      if (entries.has_idb_bg === "true" && !previousUploads.current) {
+        delete entries.has_idb_bg;
+      }
     }
+    if (kept) entries[KEPT_UPLOAD_MARK] = "true";
+    else delete entries[KEPT_UPLOAD_MARK];
 
     const copies = new Map();
     const keep = (key, ...added) =>
@@ -5100,7 +5452,7 @@ export class SettingsManager {
     settingsRestored,
     imageRestored,
     previousEntries,
-    previousImage,
+    previousUploads,
   }) {
     if (settingsRestored && imageRestored) {
       void showCustomModal(
@@ -5117,10 +5469,10 @@ export class SettingsManager {
     // Built from memory, so it does not depend on the storage that just failed.
     let data;
     try {
-      data = await this._createBackupData(previousEntries, previousImage);
+      data = await this._createBackupData(previousEntries, previousUploads);
     } catch (error) {
       console.error("Could not encode the previous background:", error);
-      data = await this._createBackupData(previousEntries, null);
+      data = await this._createBackupData(previousEntries);
     }
     void showCustomModal(
       `The restore failed, and your previous ${failed} could not be put back.` +
@@ -5164,7 +5516,16 @@ export class SettingsManager {
     triggerButton = null,
     options = {},
   ) {
-    const operationId = ++this._backgroundOperationId;
+    const userChange = origin !== "startup";
+    let isCurrent;
+    if (userChange) isCurrent = this._userChange();
+    else {
+      // A frozen image past its 72 hours. A hidden tab waits until shown.
+      await this._reconciled;
+      await this._whenShown();
+      isCurrent = this._automaticChange(() => this._frozenImageExpired());
+      if (!isCurrent()) return false;
+    }
     const fullSettingsButton = triggerButton ||
       window.__fullSettingsModalInstance?.els?.fsRndBtn;
     const loadingButtons = origin === "startup"
@@ -5195,25 +5556,26 @@ export class SettingsManager {
       const entry = await this._fetchRandomWallpaper(
         this._getRandomBackgroundCurrentUrls(),
       );
-      if (operationId !== this._backgroundOperationId) return false;
+      if (!isCurrent()) return false;
 
-      await secondStorage.deleteImage();
-      if (operationId !== this._backgroundOperationId) return false;
-
-      if (!(await this._useRandomBackgroundEntry(entry, operationId))) {
-        return false;
-      }
+      const shown = await this._useRandomBackgroundEntry(entry, isCurrent, {
+        keepUpload: true,
+        userChange,
+      });
+      if (!shown) return false;
       await this._persistRandomBackgroundQueue([]);
-      localStorage.removeItem("has_idb_bg");
       localStorage.removeItem("lowResBg");
       this.disableAutoTheme();
       this._syncBackgroundControls();
-      void this._fillRandomBackgroundQueue(operationId, []);
+      void this._fillRandomBackgroundQueue(
+        this._watchWallpaper(() => this._randomModeStored()),
+        [],
+      );
       this._scheduleRandomBackgroundRefresh();
       if (origin === "user") this.dismissRandomBackgroundScheduleBadge();
       return true;
     } catch (err) {
-      if (operationId === this._backgroundOperationId) {
+      if (isCurrent()) {
         console.error("Random background failed:", err);
         await showCustomModal(
           "A new background could not be loaded. Your current background was kept.",

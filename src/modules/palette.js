@@ -43,6 +43,8 @@ const RESERVED_COMMAND_IDS = ["check-updates", "help-palette", "help-info"];
 const BACKGROUND_COMMAND_IDS = new Set([
   "bg-remove",
   "bg-random-freeze",
+  "bg-use-kept",
+  "bg-delete-kept",
 ]);
 
 // Command palette
@@ -198,6 +200,20 @@ export class CommandPalette {
         icon: "🖼️",
         shortcut: "",
         action: () => this.clickBtn("remove-bg-button"),
+      },
+      {
+        id: "bg-use-kept",
+        name: "Use My Saved Wallpaper",
+        icon: "🖼️",
+        shortcut: "",
+        action: () => window.__settingsManagerInstance?.useKeptWallpaper(),
+      },
+      {
+        id: "bg-delete-kept",
+        name: "Delete Saved Wallpaper for Good",
+        icon: "🗑️",
+        shortcut: "",
+        action: () => window.__settingsManagerInstance?.deleteKeptWallpaper(),
       },
       {
         id: "history",
@@ -474,6 +490,7 @@ export class CommandPalette {
       if (
         key === "hideVoiceSearch" ||
         key === "backgroundImage" ||
+        key === "has_kept_bg" ||
         key === "randomBgMode" ||
         key === "savedBgUrl" ||
         key === "customApps" ||
@@ -518,6 +535,9 @@ export class CommandPalette {
     }
 
     if (!BACKGROUND_COMMAND_IDS.has(command?.id)) return true;
+    if (command.id === "bg-use-kept" || command.id === "bg-delete-kept") {
+      return localStorage.getItem("has_kept_bg") === "true";
+    }
     if (command.id === "bg-random-freeze") {
       return ["random", "freeze"].includes(state.get("randomBgMode"));
     }

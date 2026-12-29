@@ -7,6 +7,7 @@
 
 import { registerHooks } from "node:module";
 import { createDocument, FakeElement } from "./dom.js";
+import { createIndexedDB } from "./idb.js";
 import { MemoryStorage } from "./storage.js";
 
 const SRC = new URL("../../src/", import.meta.url).href;
@@ -77,6 +78,20 @@ function deliverStorageEvents(storage, window) {
   }
 }
 
+// Web Locks, shared by every tab as in a browser.
+function createLocks() {
+  const held = new Map();
+  return {
+    request(name, task) {
+      const run = (held.get(name) || Promise.resolve()).then(() =>
+        task({ name })
+      );
+      held.set(name, run.catch(() => {}));
+      return run;
+    },
+  };
+}
+
 // Fresh storage and browser globals. Call at the start of every test.
 export function setupBrowser(initialStorage = {}) {
   const storage = new MemoryStorage(initialStorage);
@@ -98,7 +113,12 @@ export function setupBrowser(initialStorage = {}) {
   define("document", document);
   define("window", window);
   define("location", window.location);
-  define("navigator", { userActivation: { hasBeenActive: false, isActive: false } });
+  define("navigator", {
+    userActivation: { hasBeenActive: false, isActive: false },
+    locks: createLocks(),
+  });
+  const idb = createIndexedDB();
+  define("indexedDB", idb);
   define("getComputedStyle", () => ({ getPropertyValue: () => "" }));
   define("DOMParser", class {
     parseFromString() {
@@ -142,7 +162,7 @@ export function setupBrowser(initialStorage = {}) {
     console[level] = (...args) => log.push([level, ...args]);
   }
 
-  return { storage, document, window, log, downloads };
+  return { storage, document, window, log, downloads, idb };
 }
 
 let tabCount = 0;

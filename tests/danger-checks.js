@@ -263,9 +263,15 @@ export async function danger(browser, tools) {
     const PRESET = "#full-settings-modal .saved-preset-button .delete-preset";
     await measure("saved theme delete", "atRest", PRESET);
     if (walled) {
+      // A theme asks only before it removes a random or frozen background; an
+      // uploaded wallpaper is kept without asking.
+      await browser.run(
+        `window.localStorage.setItem("randomBgMode", '"random"');`,
+      );
       await click(browser, "#full-settings-modal .saved-preset-button");
       await measure("theme over wallpaper: OK", "onHover", await button("OK"));
       await escape();
+      await browser.run(`window.localStorage.removeItem("randomBgMode");`);
     }
 
     await click(browser, "#fs-tab-general-button");
