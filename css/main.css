@@ -89,6 +89,18 @@ body.gradient-mode-active.gradient-light:not(.has-custom-bg) #weather-widget #cu
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7) !important;
 }
 
+/* A dark halo behind the white clock and greeting, on every gradient. Where a
+   light gradient has its own shadow above, that one stays. */
+body.gradient-mode-active:not(.has-custom-bg) #digital-clock-container *,
+body.gradient-mode-active:not(.has-custom-bg) #clock-date-row,
+body.gradient-mode-active:not(.has-custom-bg) #world-clocks *,
+body.gradient-mode-active:not(.has-custom-bg) #greeting-text,
+body.gradient-mode-active:not(.has-custom-bg) #welcome-text,
+body.gradient-mode-active:not(.has-custom-bg) #current-temp {
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.75),
+    0 0 14px rgba(0, 0, 0, 0.55) !important;
+}
+
 /* Custom-background full settings surface */
 body.has-custom-bg #full-settings-modal,
 body.has-custom-bg.gradient-mode-active.gradient-light #full-settings-modal {
