@@ -2,7 +2,9 @@
 // for the browser checks. `flags` are the runner's options: ref (an older
 // build), zoom, scrollbars, proxy (the port of a local proxy that gets every
 // request, loopback ones too, with any certificate) and prepare (a function
-// that may change the copy of the extension before it is loaded).
+// that may change the copy of the extension before it is loaded). For
+// tests/run-perf.js: headed (a visible window), args (further command line
+// arguments) and prefs (further Firefox preferences).
 
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
@@ -99,7 +101,7 @@ async function edge(executable, work, flags) {
   await writeFile(join(extension, "manifest.json"), JSON.stringify(manifest));
 
   const child = spawn(executable, [
-    "--headless=new",
+    ...(flags.headed ? [] : ["--headless=new"]),
     `--user-data-dir=${profile}`,
     `--load-extension=${extension}`,
     `--disable-extensions-except=${extension}`,
@@ -114,6 +116,7 @@ async function edge(executable, work, flags) {
         "--ignore-certificate-errors",
       ]
       : []),
+    ...(flags.args || []),
     "about:blank",
   ], { stdio: "ignore" });
   const portFile = join(profile, "DevToolsActivePort");
@@ -193,6 +196,8 @@ async function edge(executable, work, flags) {
     const reply = await own("Runtime.evaluate", {
       expression: `(() => { ${body} })()`,
       returnByValue: true,
+      // As Marionette does, a promise the script returns is waited for.
+      awaitPromise: true,
     });
     if (reply.exceptionDetails) {
       throw new Error(reply.exceptionDetails.exception?.description);
@@ -223,6 +228,25 @@ async function edge(executable, work, flags) {
     },
     // As `go`, from a web page too.
     reopen: go,
+    // Another tab on a page of the extension, behind this one unless `front`.
+    openTab: (file, { front = false } = {}) =>
+      send("Target.createTarget", {
+        url: `chrome-extension://${id}/${file}`,
+        background: !front,
+      }),
+    async maximize() {
+      const { windowId } = await send("Browser.getWindowForTarget", {
+        targetId,
+      });
+      // Maximizing alone leaves a window of the size it was started with.
+      for (const windowState of ["normal", "maximized"]) {
+        await send("Browser.setWindowBounds", {
+          windowId,
+          bounds: { windowState },
+        });
+        await sleep(500);
+      }
+    },
     // The copy under test, for a check that adds a page to it.
     extension,
     async click(x, y) {
@@ -376,6 +400,7 @@ async function firefox(executable, work, flags) {
       "security.cert_pinning.enforcement_level": 0,
     });
   }
+  Object.assign(preferences, flags.prefs);
   await mkdir(profile);
   await writeFile(
     join(profile, "user.js"),
@@ -384,11 +409,12 @@ async function firefox(executable, work, flags) {
     ).join("\n"),
   );
   const child = spawn(executable, [
-    "--headless",
+    ...(flags.headed ? [] : ["--headless"]),
     "--no-remote",
     "--wait-for-browser",
     "--marionette",
     "--window-size=1600,1000",
+    ...(flags.args || []),
     "--profile",
     profile,
   ], {
@@ -521,6 +547,16 @@ async function firefox(executable, work, flags) {
           document.readyState !== "loading";`));
       await inWindow("tab.linkedBrowser.focus();");
     },
+    // Another tab on a page of the extension, behind this one unless `front`.
+    openTab: (file, { front = false } = {}) =>
+      inWindow(
+        `const other = gBrowser.addTab(${JSON.stringify(base + file)}, {
+           triggeringPrincipal:
+             Services.scriptSecurityManager.getSystemPrincipal(),
+         });
+         if (${front}) gBrowser.selectedTab = other;`,
+      ),
+    maximize: () => send("WebDriver:MaximizeWindow"),
     // The system's "reduce motion" setting, for pages already open too.
     reducedMotion: (on) =>
       setIntPrefs({ "ui.prefersReducedMotion": on ? 1 : 0 }),
