@@ -110,6 +110,17 @@ body.loaded .corner-button {
     visibility 0.25s;
   z-index: 99;
 }
+.popup-container {
+  /* Glass surfaces it shares with the cards (themes.css) are this solid. */
+  --surface-alpha: var(--panel-min-alpha);
+}
+@supports (color: rgb(from red r g b)) {
+  .popup-container {
+    background-color: rgb(
+      from var(--bg-tertiary) r g b / max(alpha, var(--panel-min-alpha))
+    );
+  }
+}
 .popup-container.visible {
   opacity: 1;
   visibility: visible;
@@ -229,7 +240,7 @@ body.loaded .corner-button {
   text-align: center;
   font-size: 0.8rem;
   color: var(--text-secondary);
-  opacity: 0.6;
+  opacity: 0.8;
 }
 .todo-footer hr {
   border: 0;
@@ -249,7 +260,7 @@ body.loaded .corner-button {
 .todo-item.completed .todo-text {
   color: var(--text-secondary);
   text-decoration: line-through;
-  opacity: 0.6;
+  opacity: 0.8;
 }
 /* Edit, pin and delete: icon buttons that appear under the pointer or while
    the row has focus, and stay where nothing can hover. */
@@ -326,7 +337,7 @@ body.loaded .corner-button {
   font-size: 1.14rem;
   font-weight: 500;
   cursor: pointer;
-  opacity: 0.5;
+  opacity: 0.7;
   transition: opacity 0.2s ease;
 }
 

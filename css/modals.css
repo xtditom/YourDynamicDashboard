@@ -34,6 +34,13 @@
   position: relative;
   border: 1px solid var(--border-color);
 }
+@supports (color: rgb(from red r g b)) {
+  .modal-box {
+    background-color: rgb(
+      from var(--bg-secondary) r g b / max(alpha, var(--dialog-min-alpha))
+    );
+  }
+}
 .ydd-modal-checkbox {
   display: flex;
   align-items: center;
@@ -478,7 +485,7 @@ body.transparency-active #welcome-modal {
 body.transparency-active .modal-box,
 body.transparency-active .sh-modal,
 body.transparency-active #full-settings-modal {
-  background-color: rgba(248, 248, 248, 0.50) !important;
+  background-color: rgba(248, 248, 248, var(--dialog-min-alpha)) !important;
 }
 
 body[data-theme="dark"].transparency-active .modal-box,
@@ -490,7 +497,7 @@ body.has-custom-bg.transparency-active #full-settings-modal,
 body.gradient-dark.transparency-active .modal-box,
 body.gradient-dark.transparency-active .sh-modal,
 body.gradient-dark.transparency-active #full-settings-modal {
-  background-color: rgba(16, 16, 16, 0.60) !important;
+  background-color: rgba(16, 16, 16, var(--dialog-min-alpha)) !important;
 }
 
 body.transparency-active #info-modal-overlay,
@@ -538,7 +545,7 @@ body.transparency-active .ydd-custom-modal-overlay {
   padding: 1rem;
   border-radius: 8px;
 }
-.info-item strong {
+.info-item > strong {
   display: block;
   color: var(--text-primary);
   margin-bottom: 0.25rem;
@@ -691,6 +698,13 @@ body.zen-mode .text-container {
   opacity: 0;
   transform: scale(0.96);
   transition: opacity 0.25s ease, transform 0.25s ease;
+}
+@supports (color: rgb(from red r g b)) {
+  .sh-modal {
+    background-color: rgb(
+      from var(--bg-secondary) r g b / max(alpha, var(--dialog-min-alpha))
+    );
+  }
 }
 #sh-modal-overlay.is-open .sh-modal {
   opacity: 1;

@@ -5,6 +5,7 @@
 const APPEARANCE_KEYS = new Set([
   "backgroundImage",
   "bgBlurIntensity",
+  "bgDim",
   "darkMode",
   "glowEffect",
   "gradientColor1",

@@ -11,6 +11,15 @@ import { redrawWhenUnused, trackUserInput } from "../fields.js";
 import { bindSegmented, setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
 import { prefersReducedMotion } from "../motion.js";
+import {
+  applyDim,
+  dimChoice,
+  forgetDim,
+  measureDim,
+  rememberDim,
+  rememberedDim,
+  resolveDim,
+} from "../wallpaperDim.js";
 import { applyFontFamily, syncFontSelect } from "./fontLoader.js";
 import {
   bindTabKeys,
@@ -864,7 +873,7 @@ export const THEMES = {
       name: "Radioactive",
       colors: {
         "--bg-primary": "#000000",
-        "--bg-secondary": "#648112",
+        "--bg-secondary": "#566f10",
         "--bg-tertiary": "#292929",
         "--accent-color": "#c8ff00",
         "--text-primary": "#ffffff",
@@ -879,8 +888,8 @@ export const THEMES = {
       name: "Azure Sky",
       colors: {
         "--bg-primary": "#bebebe",
-        "--bg-secondary": "#006eff",
-        "--bg-tertiary": "#287ff0",
+        "--bg-secondary": "#0060db",
+        "--bg-tertiary": "#1766cf",
         "--accent-color": "#ffffff",
         "--text-primary": "#f0f0f0",
         "--text-secondary": "#ffffff",
@@ -896,9 +905,9 @@ export const THEMES = {
         "--bg-primary": "#90c69e",
         "--bg-secondary": "#FFFFFF",
         "--bg-tertiary": "#ccffd9",
-        "--accent-color": "#328558",
-        "--text-primary": "#2e8b57",
-        "--text-secondary": "#555555",
+        "--accent-color": "#22653f",
+        "--text-primary": "#165534",
+        "--text-secondary": "#3d3d3d",
         "--text-placeholder": "#008a10",
         "--glow-color": "#3cb371",
       },
@@ -911,10 +920,10 @@ export const THEMES = {
         "--bg-primary": "#ffa9d2ff",
         "--bg-secondary": "#ffc7e3",
         "--bg-tertiary": "#FFFFFF",
-        "--accent-color": "#ff4da6",
-        "--text-primary": "#C71585",
-        "--text-secondary": "#8B5765",
-        "--text-placeholder": "#ff70a0",
+        "--accent-color": "#b00d61",
+        "--text-primary": "#950c63",
+        "--text-secondary": "#6b3a48",
+        "--text-placeholder": "#a3285c",
         "--glow-color": "#5f0030ff",
       },
     },
@@ -942,9 +951,9 @@ export const THEMES = {
         "--bg-secondary": "#2a2931",
         "--bg-tertiary": "#2d2d35",
         "--accent-color": "#fcfdfb",
-        "--text-primary": "#8ea659",
+        "--text-primary": "#9db566",
         "--text-secondary": "#59b560",
-        "--text-placeholder": "#717a8a",
+        "--text-placeholder": "#8b93a3",
         "--glow-color": "#828282",
       },
     },
@@ -956,9 +965,9 @@ export const THEMES = {
         "--bg-primary": "#ded6ff",
         "--bg-secondary": "#ffffff",
         "--bg-tertiary": "#cdc1fb",
-        "--accent-color": "#6953b8",
+        "--accent-color": "#5a43ab",
         "--text-primary": "#33265f",
-        "--text-secondary": "#5a4b7a",
+        "--text-secondary": "#453768",
         "--text-placeholder": "#887aa8",
         "--glow-color": "#9b87d3",
       },
@@ -1109,9 +1118,9 @@ const DARK_THEME_LIGHT_VARIANTS = {
     "--bg-primary": "#c9d378",
     "--bg-secondary": "#fffaf0",
     "--bg-tertiary": "#a2af41",
-    "--accent-color": "#627500",
-    "--text-primary": "#5a2d00",
-    "--text-secondary": "#7a4100",
+    "--accent-color": "#344000",
+    "--text-primary": "#4a2500",
+    "--text-secondary": "#4f2a00",
     "--text-placeholder": "#a15d00",
     "--glow-color": "#ff8a00",
   },
@@ -1119,9 +1128,9 @@ const DARK_THEME_LIGHT_VARIANTS = {
     "--bg-primary": "#b8eaea",
     "--bg-secondary": "#89e4e6",
     "--bg-tertiary": "#33d8db",
-    "--accent-color": "#007b8a",
+    "--accent-color": "#00545f",
     "--text-primary": "#004b63",
-    "--text-secondary": "#a00068",
+    "--text-secondary": "#85005a",
     "--text-placeholder": "#7030a0",
     "--glow-color": "#00aabd",
   },
@@ -1130,8 +1139,8 @@ const DARK_THEME_LIGHT_VARIANTS = {
     "--bg-secondary": "#dedede",
     "--bg-tertiary": "#adc47e",
     "--accent-color": "#294b27",
-    "--text-primary": "#396b2f",
-    "--text-secondary": "#2f7d3a",
+    "--text-primary": "#21441a",
+    "--text-secondary": "#1b5023",
     "--text-placeholder": "#5b7448",
     "--glow-color": "#648f3e",
   },
@@ -1498,6 +1507,7 @@ export class SettingsManager {
       this._applyBackgroundUrl(this._activeBackgroundObjectUrl || shownUrl);
       this._syncBackgroundControls();
     });
+    void this.updateWallpaperDim(mode ? null : blob);
   }
 
   // Applies the stored preset or gradient theme, if the stored id names one.
@@ -1539,6 +1549,43 @@ export class SettingsManager {
     this.applyCustomColors();
     this.updateAutoThemeGlowState();
     this.updateDarkModeControlState();
+  }
+
+  // The image the page shows: the uploaded one, or its address.
+  _wallpaperId() {
+    if (
+      !state.get("randomBgMode") &&
+      localStorage.getItem("has_idb_bg") === "true"
+    ) return "upload";
+    return state.get("savedBgUrl") || state.get("backgroundImage") || null;
+  }
+
+  // Darkens the wallpaper as the Dim setting says. "Automatic" reads each image
+  // once and remembers its level for the next new tab. `upload` is the stored
+  // upload, when the caller has it.
+  async updateWallpaperDim(upload = null) {
+    const id = this._wallpaperId();
+    const choice = dimChoice(state.get("bgDim"));
+    applyDim(resolveDim(choice, id));
+    if (!id || choice !== "auto") return;
+    const uploaded = id === "upload";
+    const size = uploaded ? upload?.size : undefined;
+    if (rememberedDim(id, size) !== null) return;
+    try {
+      const source = uploaded
+        ? upload || await secondStorage.getImage()
+        : id;
+      const level = await measureDim(source);
+      if (level === null) return;
+      rememberDim(id, level, uploaded ? source.size : undefined);
+    } catch (error) {
+      console.warn("The wallpaper could not be read for dimming:", error);
+      return;
+    }
+    // Another image or setting may have taken over while this one was read.
+    if (this._wallpaperId() === id) {
+      applyDim(resolveDim(dimChoice(state.get("bgDim")), id));
+    }
   }
 
   applyBlur(value) {
@@ -1704,6 +1751,9 @@ export class SettingsManager {
           this.resetGrayscaleForCurrentContext();
           if (this.els.removeBg) this.els.removeBg.classList.remove("hidden");
           this.updateAutoThemeGlowState();
+          if (this._wallpaperId() === "upload") {
+            void this.updateWallpaperDim(blob);
+          }
         }
       })
       .catch((err) => console.error("IndexedDB load error:", err));
@@ -1714,6 +1764,10 @@ export class SettingsManager {
 
     this.updateRandomBgButtons();
     this.updateAutoThemeGlowState();
+    // A random image applies its own level when it is shown.
+    if (randomBgMode !== "random" && this._wallpaperId() !== "upload") {
+      void this.updateWallpaperDim();
+    }
 
     const currentGlow = state.get("glowEffect");
     const isGlowOn = currentGlow === true;
@@ -3989,6 +4043,11 @@ export class SettingsManager {
       }
     }
 
+    // Read before it shows, so that it is not shown with another image's level.
+    if (entry.blob && rememberedDim(entry.url) === null) {
+      rememberDim(entry.url, await measureDim(entry.preview || entry.blob));
+    }
+
     if (operationId !== this._backgroundOperationId) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       return false;
@@ -3996,6 +4055,7 @@ export class SettingsManager {
 
     this._applyRandomBackgroundAsCurrent(entry.url, displayUrl);
     this._activeBackgroundObjectUrl = objectUrl;
+    void this.updateWallpaperDim();
     if (persistCurrent) await this._persistRandomBackgroundCurrent(entry);
     if (markChanged) this._markRandomBackgroundChanged();
     return true;
@@ -4106,11 +4166,13 @@ export class SettingsManager {
           maxHeight: 4096,
           maxPixels: 20_000_000,
         });
-        return {
-          url: finalUrl,
-          blob: wallpaperBlob,
-          preview: await this._createRandomBackgroundPreview(wallpaperBlob),
-        };
+        const preview = await this._createRandomBackgroundPreview(
+          wallpaperBlob,
+        );
+        // For a queued image: theme-init.js shows its preview before it is
+        // used here.
+        rememberDim(finalUrl, await measureDim(preview || wallpaperBlob));
+        return { url: finalUrl, blob: wallpaperBlob, preview };
       } catch (error) {
         lastError = error?.name === "AbortError"
           ? new Error("Wallpaper request timed out.")
@@ -4315,6 +4377,9 @@ export class SettingsManager {
       if (operationId !== this._backgroundOperationId) return false;
       await secondStorage.saveImage(file);
       if (operationId !== this._backgroundOperationId) return false;
+      // Read before the new image shows, so it never shows with the old level.
+      forgetDim("upload");
+      rememberDim("upload", await measureDim(file), file.size);
       await this._clearRandomBackgroundQueue();
       await this._clearRandomBackgroundCurrent();
 
@@ -4330,6 +4395,7 @@ export class SettingsManager {
       state.set("randomBgTime", null);
       state.set("savedBgUrl", null);
       state.set("backgroundImage", null);
+      void this.updateWallpaperDim(file);
       this.disableAutoTheme();
       this._syncBackgroundControls();
       return true;
@@ -4361,6 +4427,7 @@ export class SettingsManager {
       state.set("randomBgTime", null);
       localStorage.removeItem("has_idb_bg");
       localStorage.removeItem("lowResBg");
+      forgetDim("upload");
       document.documentElement.classList.remove("ydd-custom-bg-pending");
       document.body.classList.remove("has-custom-bg");
       document.body.style.removeProperty("background-image");

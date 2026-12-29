@@ -60,6 +60,7 @@ import {
 } from "./suggestions.js";
 import { createSegmented, setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
+import { dimChoice } from "../wallpaperDim.js";
 
 // Modal configuration
 const KEY_LABELS = Object.freeze({
@@ -1220,11 +1221,28 @@ export class FullSettingsModal {
     );
     this.els.fsBlurRow = blurRow;
 
+    const dimSelect = this._dropdown("fs-dim-select", [
+      ["auto", "Automatic"],
+      ["0", "Off"],
+      ["25", "25%"],
+      ["40", "40%"],
+      ["55", "55%"],
+      ["70", "70%"],
+    ]);
+    this.els.fsDimSelect = dimSelect;
+    const dimRow = this._row(
+      "Dim",
+      "Darken the background image.",
+      dimSelect,
+    );
+    this.els.fsDimRow = dimRow;
+
     pane.appendChild(
       this._section("Background", [
         this._row("Custom BG", "Upload an image.", bgControls),
         this._row(randomBgLabel, "Fetch image from Lorem Picsum.", rndControls),
         blurRow,
+        dimRow,
       ]),
     );
 
@@ -1825,6 +1843,11 @@ export class FullSettingsModal {
       } else document.documentElement.classList.remove("high-bg-blur");
     });
 
+    this.els.fsDimSelect.addEventListener("change", (e) => {
+      state.set("bgDim", e.target.value);
+      void this._sm()?.updateWallpaperDim();
+    });
+
     if (this.els.fsColorControls) {
       this.els.fsColorControls.addEventListener("input", (e) => {
         if (!e.target.classList.contains("color-picker")) return;
@@ -2228,6 +2251,9 @@ export class FullSettingsModal {
     if (key === "bgBlurIntensity" && this.els.fsBlurSelect) {
       this.els.fsBlurSelect.value = value || "0";
     }
+    if (key === "bgDim" && this.els.fsDimSelect) {
+      this.els.fsDimSelect.value = dimChoice(value);
+    }
     if (key === "randomBgSchedule" && this.els.fsRandomBgSchedule) {
       this.els.fsRandomBgSchedule.value = value || "1m";
     }
@@ -2327,6 +2353,7 @@ export class FullSettingsModal {
     this.els.fsLocInput.value = state.get("yd_city") || "";
     this.els.fsBlurSelect.value = state.get("bgBlurIntensity") || "0";
     this.els.fsRandomBgSchedule.value = state.get("randomBgSchedule") || "1m";
+    this.els.fsDimSelect.value = dimChoice(state.get("bgDim"));
 
     this._syncColorPickers();
 
@@ -3360,6 +3387,9 @@ export class FullSettingsModal {
     }
     if (this.els.fsBlurRow) {
       this.els.fsBlurRow.classList.toggle("hidden", !hasBg);
+    }
+    if (this.els.fsDimRow) {
+      this.els.fsDimRow.classList.toggle("hidden", !hasBg);
     }
 
     this._updateColorControlsState();

@@ -21,6 +21,7 @@ import {
   sanitizeShortcuts,
   sanitizeWorldClocks,
 } from "./validators.js";
+import { WALLPAPER_DIM_KEY } from "./wallpaperDim.js";
 
 // Changed by every restore and reset, so that other tabs know to reload. Not one
 // of the owned entries: nothing backs it up, restores it or clears it.
@@ -107,6 +108,7 @@ const INTERNAL_STORAGE_KEYS = new Set([
   SEEN_NOTICE_KEY,
   BLACK_THEME_KEPT_KEY,
   WEATHER_CACHE_KEY,
+  WALLPAPER_DIM_KEY,
 ]);
 const BACKGROUND_URL_KEYS = new Set([
   "backgroundImage",

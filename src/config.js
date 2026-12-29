@@ -43,6 +43,7 @@ export const CONFIG = {
     glowDefaultOffMigrated: false,
     glassmorphismUseCount: 0,
     fontFamilyUseCount: 0,
+    bgDim: "auto",
     randomBgSchedule: "1m",
     randomBgScheduleBadgeDismissed: false,
     randomBgRefreshWarningDismissed: false,

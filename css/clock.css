@@ -73,16 +73,24 @@ body:not(.loaded) #welcome-text {
 body:not(.loaded) #analog-clock-container {
   opacity: 0 !important;
 }
+/* The clock and the world clocks fade their lesser parts. Over a wallpaper or
+   a gradient they are faded less, or they cannot be read. */
+body.has-custom-bg,
+body.gradient-mode-active {
+  --minutes-opacity: 0.85;
+  --seconds-opacity: 0.7;
+  --minor-opacity: 1;
+}
 #clock-hours {
   opacity: 1;
   transition-delay: 100ms;
 }
 #clock-minutes {
-  opacity: 0.7;
+  opacity: var(--minutes-opacity, 0.7);
   transition-delay: 300ms;
 }
 #clock-seconds {
-  opacity: 0.35;
+  opacity: var(--seconds-opacity, 0.35);
   transition-delay: 500ms;
 }
 #clock-date-row {
@@ -92,7 +100,7 @@ body:not(.loaded) #analog-clock-container {
 #clock-ampm {
   font-size: 2rem;
   font-weight: 500;
-  opacity: 0.8;
+  opacity: var(--minor-opacity, 0.8);
   margin-left: 1rem;
   transition: opacity 1.5s ease-in-out;
   transition-delay: 1000ms;
@@ -254,7 +262,7 @@ body.loaded .clock-separator {
   text-overflow: ellipsis;
   font-size: max(0.8rem, 11px);
   font-weight: 300;
-  opacity: 0.8;
+  opacity: var(--minor-opacity, 0.8);
 }
 .world-clock-time {
   font-size: 1.35rem;
@@ -266,11 +274,11 @@ body.loaded .clock-separator {
   margin-left: 0.25em;
   font-size: 0.6em;
   font-weight: 500;
-  opacity: 0.8;
+  opacity: var(--minor-opacity, 0.8);
 }
 .world-clock-day {
   font-size: max(0.7rem, 10px);
-  opacity: 0.65;
+  opacity: var(--minor-opacity, 0.65);
 }
 html[data-font-family="lexend"] .world-clock-time {
   font-family: "Inter", sans-serif;

@@ -334,6 +334,11 @@ async function edge(executable, work, flags) {
           value: on ? "reduce" : "no-preference",
         }],
       }),
+    // The system's forced colours, as with a Windows contrast theme.
+    forcedColors: (on) =>
+      own("Emulation.setEmulatedMedia", {
+        features: [{ name: "forced-colors", value: on ? "active" : "none" }],
+      }),
     // A device with nothing that can hover, as a touch screen.
     noHover: (on) =>
       own("Emulation.setTouchEmulationEnabled", {

@@ -43,6 +43,13 @@
   transform: scale(0.96);
   transition: opacity 0.3s ease, transform 0.3s ease, box-shadow 0.2s ease;
 }
+@supports (color: rgb(from red r g b)) {
+  #full-settings-modal {
+    background-color: rgb(
+      from var(--bg-secondary) r g b / max(alpha, var(--dialog-min-alpha))
+    );
+  }
+}
 #full-settings-overlay:not(.hidden) #full-settings-modal {
   opacity: 1;
   transform: scale(1);
@@ -648,7 +655,7 @@
 
 /* Light gradient settings surface */
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #full-settings-modal {
-  background-color: rgba(248, 248, 248, 0.65) !important;
+  background-color: rgba(248, 248, 248, var(--dialog-min-alpha)) !important;
 }
 
 /* [css/settings-modal.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */

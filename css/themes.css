@@ -91,7 +91,7 @@ body.transparency-active .popup-container,
 body.transparency-active .corner-button,
 body.transparency-active .shortcut-icon,
 body.transparency-active #search-dropdown {
-  background-color: rgba(255, 255, 255, 0.15);
+  background-color: rgba(255, 255, 255, var(--surface-alpha, 0.15));
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -112,7 +112,7 @@ body[data-theme="dark"].transparency-active .popup-container,
 body[data-theme="dark"].transparency-active .corner-button,
 body[data-theme="dark"].transparency-active .shortcut-icon,
 body[data-theme="dark"].transparency-active #search-dropdown {
-  background-color: rgba(40, 40, 40, 0.25);
+  background-color: rgba(40, 40, 40, var(--surface-alpha, 0.25));
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -143,6 +143,13 @@ body.gradient-mode-active.transparency-active #search-dropdown {
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   border: 1px solid var(--widget-border);
+}
+@supports (color: rgb(from red r g b)) {
+  body.gradient-mode-active.transparency-active .popup-container {
+    background-color: rgb(
+      from var(--widget-bg) r g b / max(alpha, var(--panel-min-alpha))
+    );
+  }
 }
 
 /* Theme control colors */
@@ -485,6 +492,14 @@ body.gradient-mode-active #quote-author {
   font-size: 0.8rem;
   font-weight: 500;
 }
+/* A swatch is its colours, so forced colours leave them. */
+@media (forced-colors: active) {
+  .theme-preset-button,
+  .mini-theme-swatch {
+    forced-color-adjust: none;
+  }
+}
+
 .theme-preset-button.gradient {
   color: white !important;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
@@ -561,14 +576,15 @@ body.has-custom-bg::before {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(0, 0, 0, 0.25) !important;
+  /* Set from the Dim setting or the image (src/wallpaperDim.js). */
+  background: rgba(0, 0, 0, var(--bg-dim, 0.25)) !important;
   z-index: -1;
 }
 
 body.has-custom-bg {
   --text-primary: #ffffff !important;
   --text-secondary: #e0e0e0 !important;
-  --text-placeholder: #b0b0b0 !important;
+  --text-placeholder: #cccccc !important;
   --accent-color: #ffffff !important;
   --bg-primary: transparent !important;
   --bg-secondary: rgba(20, 20, 20, 0.4) !important;
@@ -639,7 +655,7 @@ body.has-custom-bg .popup-container,
 body.has-custom-bg .corner-button,
 body.has-custom-bg .shortcut-icon,
 body.has-custom-bg #search-dropdown {
-  background-color: rgba(20, 20, 20, 0.4) !important;
+  background-color: rgba(20, 20, 20, var(--surface-alpha, 0.4)) !important;
   -webkit-backdrop-filter: blur(16px) !important;
   backdrop-filter: blur(16px) !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;

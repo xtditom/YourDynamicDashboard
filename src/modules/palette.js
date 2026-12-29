@@ -969,7 +969,6 @@ export class CommandPalette {
     modal.style.maxWidth = "525px";
     modal.style.width = "90%";
     modal.style.boxShadow = "0 10px 40px rgba(0,0,0,0.6)";
-    modal.style.background = "var(--bg-secondary)";
     modal.style.border = "1px solid var(--border-color)";
     modal.style.borderRadius = "16px";
     modal.style.padding = "2rem";

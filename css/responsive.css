@@ -202,24 +202,25 @@
     height: 13px !important;
   }
 
+  /* Title and close on the first line, the other controls under them. */
   .sh-modal-header {
-    flex-direction: column !important;
-    align-items: stretch !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center !important;
     gap: 12px !important;
     padding: 12px !important;
   }
   .sh-title-wrap {
-    width: 100%;
     justify-content: space-between;
   }
   .sh-controls-row {
-    width: 100%;
+    grid-column: 1 / -1;
     justify-content: space-between;
     gap: 5px;
   }
-  /* On a line of its own, close spans it, so its sign stays in the middle. */
   .sh-modal-header > .ydd-button.sh-close-btn {
-    width: auto;
+    grid-column: 2;
+    grid-row: 1;
   }
 
   #search-dropdown,

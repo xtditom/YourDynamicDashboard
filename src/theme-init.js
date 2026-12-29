@@ -342,7 +342,41 @@ try {
     imgUrl = readStoredUrl(bg);
   }
 
+  // Wallpaper dim, as wallpaperDim.js resolves it: the Dim setting, or else the
+  // level read from the image when it was last shown.
+  var dimChoice = readStoredString(localStorage.getItem("bgDim"), "auto");
+  var applyDim = function (id, size) {
+    var level = 0.25;
+    if (["0", "25", "40", "55", "70"].indexOf(dimChoice) >= 0) {
+      level = Number(dimChoice) / 100;
+    } else {
+      try {
+        var stored = JSON.parse(localStorage.getItem("ydd_wallpaper_dim"));
+        var found = stored.find(function (item) {
+          return item && item[0] === id;
+        });
+        if (
+          found && typeof found[1] === "number" && found[1] >= 0 &&
+          found[1] <= 1 && (size === undefined || found[2] === size)
+        ) level = found[1];
+      } catch (error) {
+      }
+    }
+    document.documentElement.style.setProperty("--bg-dim", String(level));
+  };
+
   if (imgUrl && imgUrl !== "null" && imgUrl !== '"null"') {
+    // A preview stands for the address it was made from.
+    var usesNext = bgMode === '"random"' &&
+      (parsedRandomBgSchedule === "refresh" || randomBgTimedChangeDue) &&
+      Boolean(randomBgNextPreviewUrl || randomBgNextUrl);
+    applyDim(
+      usesNext
+        ? randomBgNextUrl
+        : bgMode === '"random"' || bgMode === '"freeze"'
+        ? readStoredRandomUrl(savedBg) || readStoredRandomUrl(bg)
+        : imgUrl,
+    );
     var style = document.createElement("style");
     style.id = "ydd-remote-background";
     var cssUrl = String(imgUrl)
@@ -416,6 +450,8 @@ try {
           (bgMode !== '"random"' || randomUsesCurrentRecord)
         ) {
           releasePreloadObjectUrl();
+          if (randomUsesCurrentRecord) applyDim(storedBackground.url);
+          else applyDim("upload", usableBackground.size);
           var objectUrl = URL.createObjectURL(usableBackground);
           preloadObjectUrl = objectUrl;
           window.__yddPreloadBackgroundUrl = objectUrl;

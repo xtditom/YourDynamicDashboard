@@ -23,7 +23,7 @@ body.transparency-active #cp-help-modal-overlay {
 }
 
 body.transparency-active .cp-modal {
-  background-color: rgba(248, 248, 248, 0.78) !important;
+  background-color: rgba(248, 248, 248, var(--dialog-min-alpha)) !important;
   -webkit-backdrop-filter: blur(18px) !important;
   backdrop-filter: blur(18px) !important;
 }
@@ -31,7 +31,7 @@ body.transparency-active .cp-modal {
 body[data-theme="dark"].transparency-active .cp-modal,
 body.has-custom-bg.transparency-active .cp-modal,
 body.gradient-dark.transparency-active .cp-modal {
-  background-color: rgba(16, 16, 16, 0.76) !important;
+  background-color: rgba(16, 16, 16, var(--dialog-min-alpha)) !important;
 }
 
 /* Command palette help */
@@ -93,6 +93,13 @@ body.gradient-dark.transparency-active .cp-modal {
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
+@supports (color: rgb(from red r g b)) {
+  .cp-modal {
+    background-color: rgb(
+      from var(--bg-secondary) r g b / max(alpha, var(--dialog-min-alpha))
+    );
+  }
+}
 #cp-modal-overlay:not(.hidden) .cp-modal {
   opacity: 1;
   transform: scale(1);
@@ -156,7 +163,7 @@ body.gradient-dark.transparency-active .cp-modal {
   appearance: none;
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   background-color: var(--bg-interactive);
   padding: 4px 8px;
   border-radius: 6px;
@@ -247,7 +254,7 @@ body.gradient-dark.transparency-active .cp-modal {
   font-size: 0.75rem;
   font-weight: bold;
   background-color: var(--bg-interactive);
-  color: var(--text-secondary);
+  color: var(--text-primary);
   border: 1px solid var(--border-color);
   border-radius: 5px;
   padding: 2px 6px;
@@ -283,7 +290,7 @@ body.gradient-dark.transparency-active .cp-modal {
 /* Search command shortcut */
 .search-cp-badge {
   background-color: var(--bg-interactive);
-  color: var(--text-secondary);
+  color: var(--text-primary);
   border: 1px solid var(--border-color);
   font-family: monospace;
   font-size: 0.64rem;
@@ -297,7 +304,7 @@ body.gradient-dark.transparency-active .cp-modal {
   gap: 3px;
   margin-right: 6px;
   margin-left: 2px;
-  opacity: 0.75;
+  opacity: 0.9;
   transition: opacity 0.2s, transform 0.2s, background-color 0.2s;
   box-shadow: 0 1px 0 var(--border-color);
   flex-shrink: 0;

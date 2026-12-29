@@ -38,6 +38,11 @@ textarea {
   --glow-color: rgba(0, 0, 0, 0.8);
   --gradient-color-1: #89f7fe;
   --gradient-color-2: #66a6ff;
+  /* The least solid a popup or a dialog may be, so what is behind it does not
+     show through its text. Themes pick the colour; dashboard cards stay glass.
+     A dialog's own blur cannot reach past its overlay, so it is more solid. */
+  --panel-min-alpha: 0.86;
+  --dialog-min-alpha: 0.94;
 }
 
 body[data-theme="dark"],
