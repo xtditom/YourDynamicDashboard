@@ -14,6 +14,8 @@
 //     --settle=<s> --seconds=<s>  left alone before, and measured for
 //     --out=<file.json>           every result, for later comparison
 //     --shots=<directory>         one screenshot of each case (--work)
+//     --css=<file>                rules added to the copy, to try a change
+//                                 before making it
 //
 // Set EDGE_PATH or FIREFOX_PATH if a browser is installed elsewhere. The proxy
 // needs openssl (Git for Windows has it); set OPENSSL_PATH if it is elsewhere.
@@ -329,6 +331,13 @@ const TIME_PROBE = `(() => {
 })();`;
 
 const addProbe = (code) => async (directory) => {
+  if (flags.css) {
+    const sheet = join(directory, "css", "main.css");
+    await writeFile(
+      sheet,
+      `${await readFile(sheet, "utf8")}\n${await readFile(flags.css, "utf8")}`,
+    );
+  }
   await writeFile(join(directory, "probe.js"), code);
   await writeFile(
     join(directory, "blank.html"),

@@ -1,13 +1,14 @@
 /* Core animations */
+/* The gradient layer of css/themes.css, two of its three widths across. */
 @keyframes gradient-animation {
   0% {
-    background-position: 0% 50%;
+    transform: translateX(0);
   }
   50% {
-    background-position: 100% 50%;
+    transform: translateX(-66.6667%);
   }
   100% {
-    background-position: 0% 50%;
+    transform: translateX(0);
   }
 }
 

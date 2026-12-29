@@ -1,5 +1,6 @@
 import { state } from "./state.js";
 import { followMotionPreference, prefersReducedMotion } from "./motion.js";
+import { startDrawing, stopDrawing } from "./frames.js";
 import { openModalLayer } from "./modalLayers.js";
 import { applyFontFamily } from "./modules/fontLoader.js";
 import { installInteractionPolicy } from "./modules/interactionPolicy.js";
@@ -48,6 +49,17 @@ function initializeGlowDefault() {
 }
 
 // Dark background visual
+
+// The particles drift so slowly that more drawings than this look the same.
+// After the pointer moved them they are faster, and drawn more often.
+const PARTICLE_FRAME_MS = 1000 / 20;
+const PARTICLE_PUSHED_FRAME_MS = 1000 / 40;
+const PARTICLE_PUSHED_MS = 2000;
+// Their speeds are per frame of a 60 Hz screen, so that they move alike on every
+// monitor. A longer pause than this many of them is not caught up on.
+const PARTICLE_STEP_MS = 1000 / 60;
+const PARTICLE_MAX_STEPS = 6;
+
 class SampleDarkBackground {
   constructor() {
     this.container = document.getElementById("sample-dark-background");
@@ -57,7 +69,13 @@ class SampleDarkBackground {
     this.height = 0;
     this.dpr = 1;
     this.particles = [];
-    this.frameId = 0;
+    this.drawer = {
+      draw: (time) => this.draw(time),
+      every: (time) =>
+        time < this.pushedUntil ? PARTICLE_PUSHED_FRAME_MS : PARTICLE_FRAME_MS,
+    };
+    this.lastFrame = 0;
+    this.pushedUntil = 0;
     this.isAnimating = false;
     this.pointer = { x: -1000, y: -1000, active: false };
 
@@ -67,13 +85,14 @@ class SampleDarkBackground {
       if (!this.isActive()) return;
       this.resize();
       // A resized canvas is blank until it is drawn on again.
-      if (!this.isAnimating) this.drawFrame(false);
+      if (!this.isAnimating) this.drawFrame();
     };
     this._onPointerMove = (event) => {
       if (!this.isActive()) return;
       this.pointer.x = event.clientX;
       this.pointer.y = event.clientY;
       this.pointer.active = true;
+      this.pushedUntil = performance.now() + PARTICLE_PUSHED_MS;
     };
     this._onPointerLeave = () => {
       this.pointer.active = false;
@@ -133,7 +152,7 @@ class SampleDarkBackground {
 
     // A new pattern only when the background appears or changes size.
     if (!this.particles.length) this.resize();
-    if (prefersReducedMotion()) this.drawFrame(false);
+    if (prefersReducedMotion()) this.drawFrame();
     else this.start();
   }
 
@@ -148,9 +167,10 @@ class SampleDarkBackground {
   }
 
   resize() {
-    const bounds = this.canvas.getBoundingClientRect();
-    this.width = bounds.width || window.innerWidth;
-    this.height = bounds.height || window.innerHeight;
+    // The canvas covers the window. Asking the canvas its size would make the
+    // page be laid out in the middle of starting up.
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
@@ -165,13 +185,13 @@ class SampleDarkBackground {
   start() {
     if (this.isAnimating) return;
     this.isAnimating = true;
-    this.frameId = window.requestAnimationFrame(() => this.draw());
+    this.lastFrame = 0;
+    startDrawing(this.drawer);
   }
 
   stop() {
     this.isAnimating = false;
-    if (this.frameId) window.cancelAnimationFrame(this.frameId);
-    this.frameId = 0;
+    stopDrawing(this.drawer);
   }
 
   clear() {
@@ -180,35 +200,43 @@ class SampleDarkBackground {
     this.pointer.active = false;
   }
 
-  draw() {
+  draw(time) {
     if (!this.isAnimating || !this.isActive()) {
       this.stop();
       return;
     }
 
-    this.drawFrame(true);
-    this.frameId = window.requestAnimationFrame(() => this.draw());
+    const steps = this.lastFrame
+      ? Math.min(
+        (time - this.lastFrame) / PARTICLE_STEP_MS,
+        PARTICLE_MAX_STEPS,
+      )
+      : 1;
+    this.lastFrame = time;
+    this.drawFrame(steps);
   }
 
-  drawFrame(advanceParticles = true) {
+  // Draws the particles, after moving them on by `steps` 60 Hz frames.
+  drawFrame(steps = 0) {
     this.context.clearRect(0, 0, this.width, this.height);
+    const slowing = 0.992 ** steps;
     this.particles.forEach((particle, index) => {
-      if (advanceParticles && this.pointer.active) {
+      if (steps && this.pointer.active) {
         const dx = particle.x - this.pointer.x;
         const dy = particle.y - this.pointer.y;
         const distance = Math.hypot(dx, dy);
         if (distance < 145 && distance > 0) {
           const force = (145 - distance) / 145;
-          particle.vx += (dx / distance) * force * 0.018;
-          particle.vy += (dy / distance) * force * 0.018;
+          particle.vx += (dx / distance) * force * 0.018 * steps;
+          particle.vy += (dy / distance) * force * 0.018 * steps;
         }
       }
 
-      if (advanceParticles) {
-        particle.vx *= 0.992;
-        particle.vy *= 0.992;
-        particle.x += particle.vx;
-        particle.y += particle.vy;
+      if (steps) {
+        particle.vx *= slowing;
+        particle.vy *= slowing;
+        particle.x += particle.vx * steps;
+        particle.y += particle.vy * steps;
         if (particle.x < -10) particle.x = this.width + 10;
         if (particle.x > this.width + 10) particle.x = -10;
         if (particle.y < -10) particle.y = this.height + 10;

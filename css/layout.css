@@ -32,11 +32,15 @@ html body:not([data-theme-id]) {
   height: 100%;
   z-index: -1;
   pointer-events: none;
+  transition: backdrop-filter 0.5s ease;
+}
+
+/* A filter that changes nothing still costs, so there is one only with blur. */
+html.high-bg-blur #bg-blur-overlay {
   backdrop-filter: blur(var(--bg-blur, 0px)) brightness(var(--bg-brightness,
     1));
   -webkit-backdrop-filter: blur(var(--bg-blur, 0px))
     brightness(var(--bg-brightness, 1));
-  transition: backdrop-filter 0.5s ease;
 }
 
 /* The room the news feed takes above or below the columns (news.js). */

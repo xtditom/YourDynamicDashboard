@@ -124,14 +124,42 @@ body.gradient-mode-active {
     var(--gradient-color-1)
   );
   background-size: 300% 300%;
+}
+
+/* The moving gradient is a layer of its own, three windows wide, that is only
+   moved: a moving background would be painted again for every frame. */
+body.gradient-mode-active::after {
+  content: "";
+  position: fixed;
+  z-index: -2;
+  top: 0;
+  left: 0;
+  width: 300vw;
+  height: 100vh;
+  pointer-events: none;
+  background: linear-gradient(
+    var(--gradient-angle, 45deg),
+    var(--gradient-color-1),
+    var(--gradient-color-2),
+    var(--gradient-color-1)
+  ) 0 50% / 100% 300%;
   animation: gradient-animation 9.25s var(--gradient-timing, ease) infinite;
+}
+
+/* With motion reduced it stands where the gradient starts. */
+html.disable-animations body.gradient-mode-active::after {
+  background-position: 0 0;
 }
 
 body[style*="background-image"].gradient-mode-active {
   background-size: cover !important;
-  animation: none !important;
   background-position: center !important;
   background-repeat: no-repeat !important;
+}
+
+body[style*="background-image"].gradient-mode-active::after,
+body.has-custom-bg.gradient-mode-active::after {
+  content: none;
 }
 
 body.gradient-mode-active.transparency-active .widget-container,

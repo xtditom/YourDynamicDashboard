@@ -10,7 +10,7 @@ import {
 import { redrawWhenUnused, trackUserInput } from "../fields.js";
 import { bindSegmented, setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
-import { prefersReducedMotion } from "../motion.js";
+import { prefersReducedMotion, steppedEasing } from "../motion.js";
 import {
   applyDim,
   dimChoice,
@@ -3156,7 +3156,11 @@ export class SettingsManager {
       const randomTiming = timings[Math.floor(Math.random() * timings.length)];
 
       document.body.style.setProperty("--gradient-angle", `${randomAngle}deg`);
-      document.body.style.setProperty("--gradient-timing", randomTiming);
+      // Thirty times a second in each half of the 9.25 s cycle (themes.css).
+      document.body.style.setProperty(
+        "--gradient-timing",
+        steppedEasing(randomTiming, 139),
+      );
     }
 
     document.body.classList.add("gradient-mode-active");

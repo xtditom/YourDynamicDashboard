@@ -669,7 +669,13 @@ export class NewsManager {
       if (event.key === LOCK_KEY) this.scheduleAutoRefresh();
     });
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
+      // Ages are not redrawn in a hidden tab, and are at once when it is seen.
+      if (document.hidden) this.clearAgeTicker();
+      else {
+        if (state.get("newsEnabled") === true) {
+          this.updateLiveAge();
+          this.scheduleAgeTicker();
+        }
         const cache = state.get("newsCache") || CONFIG.defaults.newsCache;
         const interval = Number(state.get("newsRefreshIntervalMinutes"));
         if (
@@ -807,7 +813,9 @@ export class NewsManager {
 
   scheduleAgeTicker() {
     this.clearAgeTicker();
-    if (!this.container || state.get("newsEnabled") !== true) return;
+    if (
+      document.hidden || !this.container || state.get("newsEnabled") !== true
+    ) return;
     const cache = state.get("newsCache") || CONFIG.defaults.newsCache;
     if (!cache.fetchedAt) return;
     const timestamps = [

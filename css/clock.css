@@ -54,7 +54,7 @@ html[data-font-family="lexend"] #digital-clock-container {
 #clock-minutes,
 #clock-seconds {
   transition: opacity 1.5s ease-in-out;
-  animation: digit-glow 2s infinite;
+  animation: digit-glow 2s var(--ydd-stepped-ease) infinite;
   /* The glow while it does not pulse. */
   text-shadow:
     0 0 10px var(--glow-color),
@@ -111,7 +111,7 @@ body.gradient-mode-active {
   opacity: 0.85;
 }
 body.loaded .clock-separator {
-  animation: fade-in-out 2s infinite 2s;
+  animation: fade-in-out 2s var(--ydd-stepped-ease) infinite 2s;
 }
 
 /* Clock effects */
@@ -180,6 +180,10 @@ body.loaded .clock-separator {
   transform: scale(0.8);
   pointer-events: none;
   position: absolute;
+}
+/* Its glow is not animated while it cannot be seen. */
+.digital-active #analog-clock-svg {
+  animation: none;
 }
 .digital-active #digital-clock-container {
   opacity: 1;
@@ -309,7 +313,7 @@ html[data-font-family="lexend"] .world-clock-time {
   width: 100%;
   height: 100%;
   overflow: visible;
-  animation: analog-glow 2s infinite;
+  animation: analog-glow 2s var(--ydd-stepped-ease) infinite;
   filter: drop-shadow(0 0 15px var(--glow-color));
 }
 
@@ -350,6 +354,13 @@ html[data-font-family="lexend"] .world-clock-time {
   stroke-width: 12;
   stroke-linecap: round;
   transition: transform 1.8s cubic-bezier(0.19, 1, 0.22, 1);
+}
+/* Once they have swept to the time (clock.js). */
+.hands-settled #hour-hand,
+.hands-settled #minute-hand {
+  transition:
+    stroke 0.3s ease,
+    fill 0.3s ease;
 }
 
 /* Greeting and credit text */

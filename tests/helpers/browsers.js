@@ -132,6 +132,7 @@ async function edge(executable, work, flags) {
   const pending = new Map();
   const errors = [];
   const origins = new Map();
+  let frames = null;
   let lastId = 0;
   let dragged = null;
   socket.onmessage = ({ data }) => {
@@ -146,6 +147,16 @@ async function edge(executable, work, flags) {
       if (!origins.get(executionContextId)?.startsWith("http")) {
         errors.push(exception?.description);
       }
+    }
+    if (message.method === "Page.screencastFrame") {
+      const { sessionId, metadata, data } = message.params;
+      frames?.push({ time: metadata.timestamp, data });
+      socket.send(JSON.stringify({
+        id: ++lastId,
+        method: "Page.screencastFrameAck",
+        params: { sessionId },
+        sessionId: message.sessionId,
+      }));
     }
     if (message.method === "Input.dragIntercepted") {
       dragged?.(message.params.data);
@@ -249,6 +260,16 @@ async function edge(executable, work, flags) {
     },
     // The copy under test, for a check that adds a page to it.
     extension,
+    // Every frame the page shows for this long, with its time in seconds.
+    async record(milliseconds) {
+      frames = [];
+      await own("Page.startScreencast", { format: "jpeg", quality: 92 });
+      await sleep(milliseconds);
+      await own("Page.stopScreencast");
+      const taken = frames;
+      frames = null;
+      return taken;
+    },
     async click(x, y) {
       for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
         await own("Input.dispatchMouseEvent", {

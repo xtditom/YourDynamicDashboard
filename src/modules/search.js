@@ -217,6 +217,10 @@ export class Search {
       }
     });
     onMotionChange((reduced) => this.applyTypewriterMotion(reduced));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.pauseTypewriter();
+      else this.resumeTypewriter();
+    });
     this.pruneExpiredHistory();
 
     this.els.input.addEventListener("input", (e) => {
@@ -1751,6 +1755,11 @@ export class Search {
     if (holding) this._stopTypewriterTimers();
     else this.stopTypewriterEffect();
     if (!this.isSearchVisible()) return;
+    // A hidden tab types nothing; what it shows is read when the tab is.
+    if (document.hidden) {
+      if (!holding) this.showSuggestion();
+      return;
+    }
     if (prefersReducedMotion()) {
       this.showSuggestion();
       return;
@@ -1762,6 +1771,7 @@ export class Search {
     const runId = ++this._typewriterRunId;
 
     const hold = (text) => {
+      this._typingText = text;
       this._typewriterTimer = window.setTimeout(() => {
         this._typewriterTimer = null;
         let j = text.length;
@@ -1795,6 +1805,7 @@ export class Search {
         ) return;
 
         const text = this.nextSuggestion();
+        this._typingText = text;
         let i = 0;
         this._typewriterInterval = window.setInterval(() => {
           if (
@@ -1820,6 +1831,22 @@ export class Search {
 
     if (holding) hold(holding);
     else loop();
+  }
+
+  // What was being typed or erased is shown whole, and stays until the tab is
+  // seen again.
+  pauseTypewriter() {
+    if (!this._typewriterTimer && !this._typewriterInterval) return;
+    this._stopTypewriterTimers();
+    this.els.input.placeholder = this._typingText || "";
+  }
+
+  resumeTypewriter() {
+    if (
+      this._typewriterTimer || this._typewriterInterval ||
+      prefersReducedMotion()
+    ) return;
+    this.startTypewriterEffect({ holding: this.els.input.placeholder });
   }
 
   nextSuggestion() {

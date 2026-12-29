@@ -1,5 +1,6 @@
 import { state } from "../state.js";
 import { onMotionChange, prefersReducedMotion } from "../motion.js";
+import { startDrawing, stopDrawing } from "../frames.js";
 import { formatTime, showCustomPrompt } from "../utils.js";
 import { WorldClocks } from "./worldClocks.js";
 
@@ -16,6 +17,8 @@ const WEEKDAYS = [
 
 const DAILY_GREETING_STORAGE_KEY = "ydd_daily_greeting";
 const MAX_USER_NAME_LENGTH = 12;
+// At the second dot's speed, more drawings than this look the same.
+const SECOND_DOT_FRAME_MS = 1000 / 20;
 
 const GREETING_VARIANTS = Object.freeze({
   earlyMorning: [
@@ -144,7 +147,11 @@ export class Clock {
 
     this.currentGreeting = "";
     this._secondTimer = null;
-    this._animationFrame = null;
+    this._settleTimer = null;
+    this._secondDot = {
+      draw: () => this.updateSecondDot(new Date(), false),
+      every: () => SECOND_DOT_FRAME_MS,
+    };
     this._greetingDelayTimer = null;
     this._greetingTypingTimer = null;
     this._visibilityHandler = () => this.handleVisibilityChange();
@@ -189,38 +196,43 @@ export class Clock {
 
     onMotionChange((reduced) => {
       if (reduced) this.finishGreeting();
+      this.syncAnalogLoop();
     });
 
     this.syncAnalogLoop();
   }
 
+  // Once a second, just after the second changes.
   startSecondTimer() {
-    clearInterval(this._secondTimer);
+    clearTimeout(this._secondTimer);
     this._secondTimer = null;
     if (document.hidden) return;
-    this._secondTimer = window.setInterval(() => this.update(), 1000);
+    this._secondTimer = window.setTimeout(() => {
+      this.startSecondTimer();
+      this.update();
+    }, 1000 - (Date.now() % 1000) + 10);
   }
 
+  // The second dot sweeps, which needs more drawings than the once a second
+  // update gives. With motion reduced it steps with the other hands.
   syncAnalogLoop() {
-    const shouldAnimate = !document.hidden &&
-      state.get("clockType") === "analog";
-    if (!shouldAnimate) {
-      if (this._animationFrame !== null) {
-        cancelAnimationFrame(this._animationFrame);
-        this._animationFrame = null;
-      }
+    stopDrawing(this._secondDot);
+    if (state.get("clockType") !== "analog") {
+      clearTimeout(this._settleTimer);
+      this._settleTimer = null;
+      this.els.master.classList.remove("hands-settled");
       return;
     }
-    if (this._animationFrame !== null) return;
-    const animate = () => {
-      if (document.hidden || state.get("clockType") !== "analog") {
-        this._animationFrame = null;
-        return;
-      }
-      this.updateAnalog();
-      this._animationFrame = requestAnimationFrame(animate);
-    };
-    this._animationFrame = requestAnimationFrame(animate);
+    if (document.hidden) return;
+    this.updateAnalog();
+    if (!prefersReducedMotion()) startDrawing(this._secondDot);
+    // The hands sweep to the time as the clock appears. After that they creep
+    // too little to need a transition, and one that never ends would draw the
+    // page again on every frame (css/clock.css).
+    this._settleTimer ??= window.setTimeout(
+      () => this.els.master.classList.add("hands-settled"),
+      2000,
+    );
   }
 
   handleVisibilityChange() {
@@ -338,6 +350,8 @@ export class Clock {
     if (this.els.date) this.els.date.textContent = `${dateNum} ${monthName}`;
 
     this.worldClocks.update(now, format === "12");
+    // Not while hidden, so that the hands still sweep to the time when seen.
+    if (type === "analog" && !document.hidden) this.updateAnalog();
 
     if (now.getSeconds() === 0) this.updateGreeting();
   }
@@ -353,16 +367,18 @@ export class Clock {
     const hourDegrees = ((hours % 12) + minutes / 60) * 30;
     const minuteDegrees = (minutes + (reduced ? 0 : secondsWithMs / 60)) * 6;
 
-    const secondAngle = (reduced ? now.getSeconds() : secondsWithMs) * 6 - 90;
-    const radius = 85;
-    const radian = secondAngle * (Math.PI / 180);
-    const cx = 100 + radius * Math.cos(radian);
-    const cy = 100 + radius * Math.sin(radian);
-
     this.els.hourHand.style.transform = `rotate(${hourDegrees}deg)`;
     this.els.minuteHand.style.transform = `rotate(${minuteDegrees}deg)`;
-    this.els.secondDot.setAttribute("cx", cx);
-    this.els.secondDot.setAttribute("cy", cy);
+    this.updateSecondDot(now, reduced);
+  }
+
+  updateSecondDot(now, reduced) {
+    const seconds = now.getSeconds() +
+      (reduced ? 0 : now.getMilliseconds() / 1000);
+    const radius = 85;
+    const radian = (seconds * 6 - 90) * (Math.PI / 180);
+    this.els.secondDot.setAttribute("cx", 100 + radius * Math.cos(radian));
+    this.els.secondDot.setAttribute("cy", 100 + radius * Math.sin(radian));
   }
 
   // Greeting display

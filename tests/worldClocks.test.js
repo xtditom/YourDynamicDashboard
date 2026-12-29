@@ -143,8 +143,7 @@ test("the clock's one timer drives the world clocks", async (t) => {
     hideGreetings: "true",
   });
   const ticks = [];
-  browser.window.setInterval = (tick) => ticks.push(tick);
-  globalThis.window.clearInterval = () => {};
+  browser.window.setTimeout = (tick) => ticks.push(tick);
   const timers = t.mock.method(globalThis, "setInterval");
   browser.document.querySelector = () => new FakeElement("div");
   const tab = openTab();

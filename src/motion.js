@@ -13,6 +13,41 @@ export function prefersReducedMotion() {
     Boolean(window.matchMedia?.(QUERY).matches);
 }
 
+// The control points of the CSS easings the gradient may use.
+const EASINGS = {
+  ease: [0.25, 0.1, 0.25, 1],
+  "ease-in-out": [0.42, 0, 0.58, 1],
+  linear: [0, 0, 1, 1],
+};
+
+// An easing in flat steps, as a CSS linear() value. An animation timed with it
+// changes once a step, and only then is the page drawn again, so a long one
+// costs much less than one drawn on every frame of the screen.
+export function steppedEasing(name, steps) {
+  const [x1, y1, x2, y2] = EASINGS[name];
+  const curve = (first, second, t) =>
+    3 * first * t * (1 - t) ** 2 + 3 * second * t * t * (1 - t) + t ** 3;
+  const round = (value) => Number(value.toFixed(3));
+  const stops = [];
+  for (let step = 0; step < steps; step++) {
+    // The curve's value at this part of the time.
+    let low = 0;
+    let high = 1;
+    for (let halving = 0; halving < 20; halving++) {
+      const middle = (low + high) / 2;
+      if (curve(x1, x2, middle) < step / steps) low = middle;
+      else high = middle;
+    }
+    stops.push(
+      `${round(step ? curve(y1, y2, low) : 0)} ${round(step / steps * 100)}% ${
+        round((step + 1) / steps * 100)
+      }%`,
+    );
+  }
+  stops.push("1 100%");
+  return `linear(${stops.join(", ")})`;
+}
+
 // Called after the preference changes, for what scripts move themselves.
 export function onMotionChange(listener) {
   listeners.push(listener);

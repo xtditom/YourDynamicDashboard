@@ -13,6 +13,8 @@ This folder contains the application's core JavaScript and shared runtime servic
 - `secondStorage.js` handles larger IndexedDB-backed data such as backgrounds.
 - `controls.js` adds what CSS cannot to the shared controls: the segmented choice and the mouse-opened dropdown mark.
 - `modalLayers.js` gives the newest open dialog the keyboard. A new dialog registers with it instead of handling Escape and Tab itself.
+- `motion.js` follows the Reduce Motion choice and builds the stepped easing that timed animations use.
+- `frames.js` draws what scripts move continuously from one timer, in shared frames. Register with it instead of running a `requestAnimationFrame` loop, and draw no more often than the eye needs.
 - `theme-init.js`, `keywords.js`, and `utils.js` provide startup, search, and shared utility behavior.
 - `modules/` contains the individual dashboard features.
 
