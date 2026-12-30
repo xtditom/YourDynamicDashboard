@@ -591,32 +591,38 @@ async function requestNewsConsent(providers) {
     return requestNewsHostAccess(providers);
   }
   const result = await showCustomModal(
-    "News Feeds connects directly to the news endpoints of publishers you select. It retrieves headlines, publication times, and available images; YDD uses no relay, account, tracking profile, or custom server. Feed metadata is stored locally, while images load from publisher servers. Each publisher sees your IP address and browser details, as when you visit its site. Your browser will ask for access only to the selected publisher hosts. Denying the browser prompt keeps News off; disabling News or deselecting a publisher removes that host access.\n\nSelect Remember choice to skip this notice next time.",
+    "Headlines and pictures come straight from the publishers you pick, so " +
+      "they see what any website sees, such as your IP address and browser. " +
+      "YDD's developer receives none of it, and headlines are saved only in " +
+      "this browser.\n\nYour browser will ask to let YDD reach only those " +
+      "sites. Turning News off removes that access.",
     false,
     false,
     [
       {
-        text: "I Agree",
-        variant: "primary",
+        text: "Turn on",
         value: ({ checkboxChecked }) => ({
           action: "agree",
           remember: checkboxChecked,
 
           permissionRequest: requestNewsHostAccess(providers),
         }),
-        width: "130px",
+        width: "150px",
       },
       {
-        text: "Cancel",
+        text: "Not now",
         value: "cancel",
-        width: "130px",
+        width: "150px",
       },
     ],
     false,
     {
-      title: "Please Read",
-      checkbox: { label: "Remember choice" },
-      italicText: "Select Remember choice to skip this notice next time.",
+      title: "News Feeds",
+      checkbox: { label: "Don't show this note again" },
+      link: {
+        text: "Privacy Policy",
+        href: "privacy-policy.html#news-feeds",
+      },
     },
   );
   if (!result || result === "cancel" || result.action !== "agree") return false;
@@ -871,7 +877,7 @@ export class NewsManager {
       state.set("newsPermissionModelVersion", NEWS_PERMISSION_MODEL_VERSION);
       if (wasEnabled) {
         this.emitStatus(
-          "News was turned off so you can approve the new browser-controlled publisher permissions.",
+          "News is off for now. Turn it on again and your browser will ask about your publishers.",
         );
       }
       return;
@@ -883,7 +889,7 @@ export class NewsManager {
       return;
     }
     await this.disableNewsForMissingPermissions(
-      "News was turned off because publisher access is not granted. Enable News again to choose in the browser prompt.",
+      "News is off because YDD can't reach your publishers. Turn News on again to choose in your browser's prompt.",
     );
   }
 

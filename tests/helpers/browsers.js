@@ -594,6 +594,8 @@ async function firefox(executable, work, flags) {
       }),
     run,
     go,
+    // For a check that changes something of the browser's own.
+    inWindow,
     // The copy under test, for a check that adds a page to it.
     extension,
     move: (x, y) =>

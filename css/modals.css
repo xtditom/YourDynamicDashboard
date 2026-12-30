@@ -87,6 +87,11 @@
 .ydd-dialog-note {
   margin: -0.25rem 0 1rem;
 }
+.ydd-dialog-link,
+.settings-note a {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
 /* Confirm, notice and prompt dialogs (src/utils.js), which fade and grow in */
 .ydd-custom-modal-overlay {
   position: fixed;
@@ -1328,6 +1333,13 @@ body.transparency-active #welcome-modal-overlay {
 .ydd-welcome-footer > span {
   font-size: 0.7rem;
   line-height: 1.35;
+}
+
+/* The silver text around it has no colour of its own for a link to take. */
+.ydd-welcome-footer a {
+  color: #f7f7f7;
+  -webkit-text-fill-color: #f7f7f7;
+  text-decoration: underline;
 }
 
 .ydd-welcome-cta {

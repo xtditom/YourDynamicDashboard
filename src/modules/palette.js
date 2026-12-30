@@ -26,6 +26,10 @@ export const BANG_MAP = {
   "duckduckgo": { id: "duckduckgo", type: "engines" },
   "yd": { id: "yandex", type: "engines" },
   "yandex": { id: "yandex", type: "engines" },
+  "br": { id: "brave", type: "engines" },
+  "brave": { id: "brave", type: "engines" },
+  "eco": { id: "ecosia", type: "engines" },
+  "ecosia": { id: "ecosia", type: "engines" },
 
   // Platform commands
   "yt": { id: "youtube", type: "platforms" },
@@ -1007,6 +1011,8 @@ export class CommandPalette {
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!yt</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/yt</code>: YouTube<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!sp</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/sp</code>: Spotify<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!ddg</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/ddg</code>: DuckDuckGo<br>
+            • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!br</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/br</code>: Brave<br>
+            • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!eco</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/eco</code>: Ecosia<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!w</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/w</code>: Wikipedia<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!r</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/r</code>: Reddit
           </p>

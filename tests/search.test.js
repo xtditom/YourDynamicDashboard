@@ -315,7 +315,8 @@ test("with motion reduced, a failure message stays", async (t) => {
 function dialog(app) {
   const overlay = app.browser.document.body.children.at(-1);
   if (!overlay) return null;
-  const [, text, actions] = overlay.children[0].children;
+  const [, text] = overlay.children[0].children;
+  const actions = overlay.children[0].children.at(-1);
   return {
     text: text.textContent,
     press: (label) =>
@@ -501,6 +502,87 @@ test("a browser that cannot search says so", async (t) => {
   app.search.els.form.fire("submit");
   for (let n = 0; n < 10; n++) await Promise.resolve();
   assert.match(dialog(app).text, /default engine/);
+});
+
+// A browser keeps the manifest it loaded until the extension is reloaded, while
+// the dashboard's files are read afresh from disk.
+test("an extension loaded without the permission asks to be reloaded", async (t) => {
+  const app = await searchTab(t);
+  globalThis.chrome = {
+    runtime: { getManifest: () => ({ permissions: ["geolocation"] }) },
+  };
+  t.after(() => delete globalThis.chrome);
+  t.mock.method(console, "warn", () => {});
+  app.typed("two words");
+  assert.equal(
+    app.goes(() => app.search.els.form.fire("submit")),
+    undefined,
+    "no other engine in its place",
+  );
+  for (let n = 0; n < 10; n++) await Promise.resolve();
+  assert.match(dialog(app).text, /reloaded/);
+});
+
+test("the nine engines fill three rows of three", async (t) => {
+  const app = await searchTab(t);
+  assert.deepEqual(app.search.getProviders("engines").map(({ id }) => id), [
+    "browser",
+    "google",
+    "bing",
+    "yahoo",
+    "perplexity",
+    "duckduckgo",
+    "yandex",
+    "brave",
+    "ecosia",
+  ]);
+});
+
+test("Brave and Ecosia are searched, opened and found by their bangs", async (t) => {
+  const app = await searchTab(t);
+  // The list of recent searches is placed against the box.
+  app.input.getBoundingClientRect = () => ({ left: 0, bottom: 0, width: 0 });
+  for (
+    const [bang, id, name, origin] of [
+      ["!br ", "brave", "Brave", "https://search.brave.com"],
+      ["/brave ", "brave", "Brave", "https://search.brave.com"],
+      ["!eco ", "ecosia", "Ecosia", "https://www.ecosia.org"],
+      ["/ecosia ", "ecosia", "Ecosia", "https://www.ecosia.org"],
+    ]
+  ) {
+    app.typed(bang);
+    assert.deepEqual(app.state.get("searchProvider"), { id, type: "engines" });
+    assert.deepEqual(app.open(), [`Open ${name}`, origin, "_blank"]);
+    app.typed("two words");
+    assert.equal(
+      app.goes(() => app.search.els.form.fire("submit")),
+      `${origin}/search?q=two+words`,
+    );
+    assert.equal(app.state.get("searchHistory")[0].engineId, id);
+    app.search.setProvider("browser", "engines");
+  }
+});
+
+// Version 3.0.0 moved a stored Brave choice to Perplexity. That choice is
+// kept, as it cannot be told from one made since.
+for (const id of ["brave", "ecosia", "perplexity"]) {
+  test(`a stored ${id} choice is kept`, async (t) => {
+    const app = await searchTab(t, {
+      searchProvider: { id, type: "engines" },
+    });
+    assert.deepEqual(app.state.get("searchProvider"), { id, type: "engines" });
+    assert.equal(app.search.current.id, id);
+  });
+}
+
+test("an old Brave entry in history is searched with Brave", async (t) => {
+  const app = await searchTab(t, { searchProvider: google });
+  assert.equal(app.search._findHistoryEngine("brave").name, "Brave");
+  assert.equal(
+    app.goes(() => app.search._executeViaEngine("old", "brave")),
+    "https://search.brave.com/search?q=old",
+  );
+  assert.equal(app.state.get("searchHistory")[0].engineId, "brave");
 });
 
 test("the first voice search says who turns speech into text", async (t) => {

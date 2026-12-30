@@ -249,7 +249,50 @@
           </p>
         </section>
 
+        <!-- Who holds what -->
         <section>
+          <h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>
+            Who Gets What
+          </h2>
+          <p>
+            <strong>Saved in your browser:</strong> your settings, tasks, links,
+            wallpapers and search history.
+          </p>
+          <p>
+            <strong>Sent to other services, for the features you use:</strong>
+            your searches go to your search engine, your city or rounded
+            location to the weather services, website names to Google's icon
+            service, and what you are typing to the suggestion service. News,
+            random wallpapers and the dashboard font come from their own
+            providers, and voice search uses your browser's speech service. A
+            service that is contacted receives ordinary request details, such
+            as your IP address, and follows its own privacy policy.
+          </p>
+          <p>
+            <strong>Collected by YDD's developer:</strong> no analytics, no
+            accounts and no copy of your settings or history. Online suggestions
+            are the one part that passes through something the developer runs:
+            if you allow them and use YDD's relay, what you type goes through it
+            on Cloudflare. <a href="#external-services">External Services</a>
+            says what is and is not confirmed about that relay.
+          </p>
+        </section>
+
+        <section id="your-choices">
           <h2>
             <svg
               width="24"
@@ -288,7 +331,8 @@
                 The host name of each of your own links (for example
                 <code>example.com</code>, not the rest of the address) goes to
                 Google's icon service. For a shortcut, the website itself may
-                also be asked for its icon.
+                also be asked for its icon. In Chrome, this covers your most
+                visited sites too, if you show them.
               </p>
             </div>
             <div class="info-card">
@@ -516,7 +560,7 @@
         </section>
 
         <!-- News feeds -->
-        <section>
+        <section id="news-feeds">
           <h2>
             <svg
               width="24"
@@ -592,7 +636,7 @@
                 make elsewhere.
               </p>
             </div>
-            <div class="info-card">
+            <div class="info-card" id="microphone">
               <h3>🎙️ Microphone (Voice Search)</h3>
               <p>
                 <strong>Optional.</strong> Used only when you click the
@@ -644,7 +688,7 @@
         </section>
 
         <!-- External services -->
-        <section>
+        <section id="external-services">
           <h2>
             <svg
               width="24"

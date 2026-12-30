@@ -364,19 +364,7 @@ export function showCustomModal(
 
     const text = document.createElement("p");
     text.className = "ydd-dialog-text";
-
-    if (modalOptions?.italicText && message.includes(modalOptions.italicText)) {
-      const [before, after] = message.split(modalOptions.italicText);
-      text.append(
-        document.createTextNode(before),
-        Object.assign(document.createElement("em"), {
-          textContent: modalOptions.italicText,
-        }),
-        document.createTextNode(after),
-      );
-    } else {
-      text.textContent = message;
-    }
+    text.textContent = message;
 
     let checkboxInput = null;
     let checkboxRow = null;
@@ -453,12 +441,6 @@ export function showCustomModal(
         if (btnData.width) btn.style.width = btnData.width;
         btn.textContent = btnData.text;
         if (btnData.focus || btnData.value === "cancel") startOn ??= btn;
-        if (btnData.value === "cancel" && checkboxInput) {
-          btn.disabled = checkboxInput.checked;
-          checkboxInput.addEventListener("change", () => {
-            btn.disabled = checkboxInput.checked;
-          });
-        }
         // Waits for at least one choice.
         if (btnData.needsChoice) {
           btn.disabled = true;
@@ -508,8 +490,21 @@ export function showCustomModal(
     box.appendChild(text);
     if (checkboxRow) box.appendChild(checkboxRow);
     if (choiceList) box.appendChild(choiceList);
-    if (modalOptions?.note) {
-      box.appendChild(createEl("p", "ydd-dialog-note", modalOptions.note));
+    if (modalOptions?.note || modalOptions?.link) {
+      const line = createEl(
+        "p",
+        "ydd-dialog-note",
+        modalOptions.note ? `${modalOptions.note} ` : "",
+      );
+      if (modalOptions.link) {
+        // In a new tab, so that the question stays open.
+        const link = createEl("a", "ydd-dialog-link", modalOptions.link.text);
+        link.href = modalOptions.link.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        line.appendChild(link);
+      }
+      box.appendChild(line);
     }
     box.appendChild(btnContainer);
     overlay.appendChild(box);

@@ -85,7 +85,12 @@ function getEndpoint() {
 // mode: Firefox shows its prompt only then.
 export function requestSearchSuggestionConsent(endpointOverride = "") {
   const endpoint = endpointOverride || getEndpoint();
-  return ensureConsent("suggestions", { extra: `Current relay: ${endpoint}` });
+  // YDD's own service is described in the question: only another is named.
+  return ensureConsent("suggestions", {
+    extra: endpoint === ONLINE_SUGGESTION_ENDPOINT
+      ? ""
+      : `Your relay: ${endpoint}`,
+  });
 }
 
 loadCache();

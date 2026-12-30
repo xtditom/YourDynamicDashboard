@@ -167,12 +167,6 @@ export class Search {
   }
 
   getValidProvider(value) {
-    if (value?.id === "brave") {
-      const replacement = { id: "perplexity", type: "engines" };
-      state.set("searchProvider", replacement);
-      return replacement;
-    }
-
     const providers = this.getProviders(value?.type);
     if (
       Array.isArray(providers) &&
@@ -442,8 +436,6 @@ export class Search {
 
   saveSearch(query, engineId) {
     if (state.get("searchHistoryPaused")) return;
-
-    if (engineId === "brave") engineId = "perplexity";
 
     const now = Date.now();
     const cutoff = now - this.getHistoryMaxAge();
@@ -907,9 +899,10 @@ export class Search {
     infoBtn.addEventListener("click", () => {
       import("../utils.js").then(({ showCustomModal: scm }) => {
         scm(
-          "Searches are saved locally on your device up to 1,000 items. " +
-            "The oldest ones are deleted first. Searches are auto-deleted " +
-            "after your chosen timeframe. No data is ever sent to any server.",
+          "Your search history is saved only in this browser (up to 1,000 " +
+            "searches). Old entries are removed after the time you choose, " +
+            "and YDD never sends the saved list anywhere.\n\nWhen you search, " +
+            "that search goes to your search engine so it can show results.",
         );
       });
     });
@@ -1159,7 +1152,6 @@ export class Search {
   }
 
   _executeViaEngine(query, engineId) {
-    if (engineId === "brave") engineId = "perplexity";
     let provider = null;
     for (const type of ["engines", "platforms"]) {
       provider = this.getProviders(type).find((p) => p.id === engineId);
@@ -1183,9 +1175,17 @@ export class Search {
     }
     searchWithBrowser(query).catch((error) => {
       console.warn("Browser search failed:", error);
+      // The browser's copy of the manifest is older than the files on disk: a
+      // loaded extension gets a new permission only when it is reloaded.
+      const granted = globalThis.chrome?.runtime?.getManifest?.()?.permissions;
       void showCustomModal(
-        "The browser could not run this search with its default engine. " +
-          "Choose another engine from the list beside the search box.",
+        granted && !granted.includes("search")
+          ? "YDD needs to be reloaded before it can use your browser's " +
+            "search. Open your browser's Extensions page and choose Reload " +
+            "for YourDynamicDashboard. Until then, you can choose another " +
+            "engine from the list beside the search box."
+          : "The browser could not run this search with its default engine. " +
+            "Choose another engine from the list beside the search box.",
       );
     });
   }
@@ -1335,7 +1335,6 @@ export class Search {
 
   _findHistoryEngine(engineId) {
     if (!engineId) return null;
-    if (engineId === "brave") engineId = "perplexity";
     for (const type of ["engines", "platforms"]) {
       const found = this.getProviders(type).find((p) => p.id === engineId);
       if (found) return found;
@@ -2374,7 +2373,7 @@ export class Search {
     const nameField = createField(
       "Name",
       "text",
-      "e.g. Ecosia",
+      "e.g. Startpage",
       MAX_CUSTOM_SEARCH_NAME_LENGTH,
     );
     const urlField = createField(

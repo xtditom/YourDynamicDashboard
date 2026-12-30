@@ -833,6 +833,20 @@ export const SEARCH_PROVIDERS = {
       queryParam: "text",
       icon: "yandex.png",
     },
+    {
+      id: "brave",
+      name: "Brave",
+      url: "https://search.brave.com/search",
+      queryParam: "q",
+      icon: "brave.png",
+    },
+    {
+      id: "ecosia",
+      name: "Ecosia",
+      url: "https://www.ecosia.org/search",
+      queryParam: "q",
+      icon: "ecosia.png",
+    },
   ],
   platforms: [
     {

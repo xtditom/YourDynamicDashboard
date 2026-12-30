@@ -243,6 +243,26 @@ test("cleanup failures after a restore do not undo it", async () => {
   assert.equal(context.reloaded(), true);
 });
 
+// A backup from 2.x may name Brave, and Ecosia is new.
+for (const id of ["brave", "ecosia"]) {
+  test(`a restored ${id} choice and its history are applied`, async () => {
+    const context = await openSettings(current(), { image: PNG });
+    const backup = incoming();
+    const chosen = JSON.stringify({ id, type: "engines" });
+    backup.localStorage.searchProvider = chosen;
+    backup.localStorage.searchHistory = JSON.stringify([
+      { query: "old", engineId: id, timestamp: 1 },
+    ]);
+    await context.restore(backup);
+    assert.equal(context.reloaded(), true);
+    assert.equal(context.storage.getItem("searchProvider"), chosen);
+    assert.equal(
+      JSON.parse(context.storage.getItem("searchHistory"))[0].engineId,
+      id,
+    );
+  });
+}
+
 test("an invalid item goes to recovery and is named, not applied", async () => {
   const context = await openSettings(current(), { image: PNG });
   const backup = incoming();

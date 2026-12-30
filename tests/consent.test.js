@@ -114,7 +114,7 @@ test("an upgrade sends nothing until a category is allowed, one by one", async (
   ]);
 
   const done = app.prompt.askAboutCategoriesInUse();
-  const dialog = await waitForModal(document, /YDD now asks/);
+  const dialog = await waitForModal(document, /YDD now checks/);
   assert.deepEqual(dialog.buttons, ["Allow selected", "Not now"]);
   const choice = boxes(document);
   assert.deepEqual(Object.keys(choice), ["location", "icons", "suggestions"]);
@@ -150,7 +150,7 @@ test("'Not now' keeps every setting and sends nothing", async (t) => {
   const app = await dashboard();
 
   const done = app.prompt.askAboutCategoriesInUse();
-  (await waitForModal(document, /YDD now asks/)).click("Not now");
+  (await waitForModal(document, /YDD now checks/)).click("Not now");
   await done;
   await settle();
 
@@ -273,7 +273,7 @@ test("the first link that needs an icon is asked about, once", async (t) => {
     ]);
 
   add(HOSTS[0]);
-  const dialog = await waitForModal(document, /host name/);
+  const dialog = await waitForModal(document, /website's name/);
   dialog.click("Not now");
   await closed();
   assert.equal(answers(storage).icons, false);
@@ -281,6 +281,54 @@ test("the first link that needs an icon is asked about, once", async (t) => {
   add(HOSTS[1]);
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal(modals(document).length, 0);
+});
+
+const within = (element) => [element, ...element.children.flatMap(within)];
+
+test("the question pushes neither answer and leads to the policy", async (t) => {
+  const { document } = fresh(t);
+  const prompt = await openTab().load("modules/consentPrompt.js");
+  const done = prompt.ensureConsent("icons");
+  const dialog = await waitForModal(document, /website's name/);
+  const parts = within(document.body.children.find((element) =>
+    element.classList.contains("ydd-custom-modal-overlay")
+  ));
+  const buttons = parts.filter((part) =>
+    part.classList.contains("ydd-button")
+  );
+  assert.deepEqual(
+    buttons.map((button) => [
+      button.textContent,
+      button.classList.contains("ydd-button--primary"),
+      button.style.width,
+    ]),
+    [["Allow", false, "150px"], ["Not now", false, "150px"]],
+  );
+  const link = parts.find((part) => part.classList.contains("ydd-dialog-link"));
+  assert.equal(link.href, "privacy-policy.html#your-choices");
+  assert.equal(link.target, "_blank");
+  dialog.click("Not now");
+  assert.equal(await done, false);
+});
+
+test("only a relay of the user's own is named in the question", async (t) => {
+  const { document } = fresh(t);
+  const { requestSearchSuggestionConsent } = await openTab().load(
+    "modules/suggestions.js",
+  );
+  const first = requestSearchSuggestionConsent();
+  const ours = await waitForModal(document, /DuckDuckGo/);
+  assert.doesNotMatch(ours.message, /https:/);
+  ours.click("Not now");
+  await first;
+
+  const second = requestSearchSuggestionConsent("https://relay.example.org/");
+  const theirs = await waitForModal(
+    document,
+    /Your relay: https:\/\/relay\.example\.org\//,
+  );
+  theirs.click("Not now");
+  await second;
 });
 
 test("a city search asks first, and sends nothing when refused", async (t) => {

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openTab, setupBrowser } from "./helpers/env.js";
 import { FakeElement } from "./helpers/dom.js";
+import { waitForModal } from "./helpers/modals.js";
 
 const INTERVAL_MS = 2 * 60000;
 
@@ -78,4 +79,29 @@ test("an attempt that cannot be saved is not repeated at once", async (t) => {
   assert.equal(context.requests, 2);
   assert.equal(context.news.unsavedAttemptAt, 0);
   fullInterval(nextRefreshIn(context));
+});
+
+test("the note before News can be turned down with its box ticked", async (t) => {
+  const context = await newsFeed(t);
+  context.state.set("newsEnabled", false);
+  const asked = context.news.applyConfiguration({
+    enabled: true,
+    providerIds: ["bbc"],
+    categoryIds: ["top"],
+  });
+  const note = await waitForModal(context.document, /publishers you pick/);
+  assert.deepEqual(note.buttons, ["Turn on", "Not now"]);
+  const within = (element) => [element, ...element.children.flatMap(within)];
+  const parts = within(context.document.body);
+  const box = parts.find((part) => part.classList.contains("ydd-check"));
+  box.checked = true;
+  box.fire("change");
+  assert.equal(
+    parts.find((part) => part.textContent === "Not now").disabled,
+    false,
+  );
+  note.click("Not now");
+  assert.equal(await asked, false);
+  assert.equal(context.state.get("newsEnabled"), false);
+  assert.notEqual(context.state.get("newsConsentRemembered"), true);
 });

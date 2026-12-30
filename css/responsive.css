@@ -95,6 +95,12 @@
     overflow-y: auto !important;
   }
 
+  /* A privacy question takes the height it needs to show both its answers. */
+  .modal-box.ydd-dialog:has(.ydd-modal-choices),
+  .modal-box.ydd-dialog:has(.ydd-dialog-note) {
+    max-height: calc(100vh - 2rem) !important;
+  }
+
   .popup-container {
     left: 1rem !important;
     right: auto !important;

@@ -12,28 +12,34 @@ export const CONSENT_CATEGORIES = Object.freeze({
   location: Object.freeze({
     title: "Location & City Search",
     // The line beside its switch in Full Settings.
-    short: "Weather and city search: Open-Meteo, and BigDataCloud for " +
-      "Detect Location.",
-    detail: "YDD sends the city names you search for to Open-Meteo, and your " +
-      "location rounded to about 1 km to Open-Meteo for the forecast. Detect " +
-      "Location also sends it to BigDataCloud to find the city name.",
+    short: "For weather and city search. Uses Open-Meteo, plus BigDataCloud " +
+      "for Detect Location.",
+    detail: "For your weather, YDD sends the city you search for, or your " +
+      "area (rounded to about 1 km), to Open-Meteo. Detect Location also " +
+      "sends the area to BigDataCloud to name your city. YDD's developer " +
+      "doesn't get it.",
     firefoxType: "locationInfo",
   }),
   icons: Object.freeze({
     title: "Website Icons",
-    short: "Icons for your links: Google's icon service, or the site itself.",
-    detail: "YDD sends the host name of each of your own links (for example " +
-      "example.com) to Google's icon service, or asks that site for its " +
-      "icon. Without this, a letter is shown.",
+    short: "For the icons on your links. Website names go to Google or the " +
+      "site.",
+    // Firefox has its own icons for the sites you visit most.
+    detail: "For the icons on your links" +
+      (isFirefox() ? "" : " and any most visited sites you show") +
+      ", YDD sends just the website's name (like example.com) to Google, or " +
+      "asks the website. YDD's developer doesn't get it. Without this, " +
+      "you'll see letters.",
     firefoxType: "browsingActivity",
   }),
   suggestions: Object.freeze({
     title: "Online Suggestions",
-    short: "What you type goes to the suggestion relay, or your own.",
-    detail: "Online search suggestions send only what you are currently " +
-      "typing to the selected suggestion relay, which requests suggestions " +
-      "from its provider. Submitted search history is not sent. Suggestions " +
-      "are cached in this browser and deleted after 24 hours.",
+    short: "Suggests searches as you type, through YDD's relay to " +
+      "DuckDuckGo, or your own relay.",
+    detail: "To suggest searches, YDD sends what you're typing to DuckDuckGo " +
+      "through the developer's relay on Cloudflare, or to your own relay. " +
+      "Your search history isn't sent. Suggestions stay in this browser for " +
+      "up to 24 hours.",
     firefoxType: "searchTerms",
   }),
 });

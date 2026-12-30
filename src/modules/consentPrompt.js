@@ -22,8 +22,14 @@ import {
 import { canRequestIcon } from "../validators.js";
 import { widgetVisibility } from "../widgetVisibility.js";
 
-const SETTINGS_NOTE =
-  "You can change this at any time in Full Settings, under Privacy.";
+const settingsNote = (several) =>
+  `Optional. Change ${several ? "these" : "this"} any time in Full Settings, ` +
+  "under Privacy.";
+
+const policyLink = (section) => ({
+  text: "Privacy Policy",
+  href: `privacy-policy.html#${section}`,
+});
 
 const warn = (error) => console.warn("[YDD] Data permissions:", error);
 
@@ -34,8 +40,8 @@ function showConsentCard(categories, { upgrade = false, extra = "" } = {}) {
   const only = categories.length === 1
     ? CONSENT_CATEGORIES[categories[0]]
     : null;
-  const intro = "YDD now asks before it sends data for these features. Your " +
-    "settings are kept, and nothing is sent until you allow it.";
+  const intro = "YDD now checks with you first. Your settings are kept, and " +
+    "nothing is sent unless you allow it.";
   let message = intro;
   if (only) {
     message = upgrade ? `${intro}\n\n${only.title}: ${only.detail}` : [
@@ -79,24 +85,25 @@ function showConsentCard(categories, { upgrade = false, extra = "" } = {}) {
     false,
     false,
     [
+      // The two answers look alike, so that neither is pushed.
       {
         text: only ? "Allow" : "Allow selected",
-        variant: "primary",
         width: "150px",
         needsChoice: !only,
         value: ({ chosen }) => ({ allowed: settle(only ? categories : chosen) }),
       },
-      { text: "Not now", value: "cancel", width: "130px" },
+      { text: "Not now", value: "cancel", width: "150px" },
     ],
     false,
     {
-      title: upgrade ? "Your privacy choices" : only.title,
+      title: upgrade ? "Choose what to turn on" : only.title,
       choices: only ? null : categories.map((name) => ({
         id: name,
         label: CONSENT_CATEGORIES[name].title,
         detail: CONSENT_CATEGORIES[name].detail,
       })),
-      note: SETTINGS_NOTE,
+      note: settingsNote(!only),
+      link: policyLink("your-choices"),
       signal: controller.signal,
     },
   ).then((result) => {
@@ -234,17 +241,18 @@ export function watchForIconConsent() {
 export async function confirmVoiceNotice() {
   if (voiceNoticeAccepted()) return true;
   const answer = await showCustomModal(
-    "Voice Search uses your browser's own speech service. What you say is " +
-      "sent to that service (run by your browser's maker, for example Google " +
-      "or Microsoft) to be turned into text. YDD does not record or keep audio.",
+    "Voice Search turns your words into text using your browser's own speech " +
+      "service. Depending on the browser, that happens on your device or with " +
+      "the browser's maker (such as Google or Microsoft). YDD doesn't record " +
+      "or keep any audio.\n\nYou can hide the microphone in Full Settings.",
     false,
     false,
     [
-      { text: "Continue", variant: "primary", value: true, width: "130px" },
-      { text: "Not now", value: "cancel", width: "130px" },
+      { text: "Continue", value: true, width: "150px" },
+      { text: "Not now", value: "cancel", width: "150px" },
     ],
     false,
-    { title: "Voice Search" },
+    { title: "Voice Search", link: policyLink("microphone") },
   );
   if (answer !== true) return false;
   acceptVoiceNotice();

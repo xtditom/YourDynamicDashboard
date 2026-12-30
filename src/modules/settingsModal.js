@@ -862,14 +862,15 @@ export class FullSettingsModal {
     this.els.fsSearchSuggestionProxy = proxyInput;
     const proxyRow = this._row(
       "Custom Suggestion Relay",
-      "Optional HTTPS endpoint accepting ?q= and returning a suggestions array.",
+      "Advanced: your own https:// relay (takes ?q=, returns suggestions). " +
+        "Its owner decides what it keeps.",
       proxyControl,
     );
     this.els.fsSearchSuggestionProxyRow = proxyRow;
     this.els.fsSearchSection = this._section("Search Suggestions", [
       this._row(
         "Dynamic Search Suggestions",
-        "Choose local history only or add online autocomplete.",
+        "Your past searches only, or online suggestions too.",
         suggestionModeSelect,
       ),
       proxyRow,
@@ -1343,15 +1344,26 @@ export class FullSettingsModal {
     // One switch for each thing YDD may send. Turning one off stops its
     // requests in every open tab and keeps the settings that use it.
     this.els.fsConsent = {};
-    pane.appendChild(this._section(
-      "Privacy",
-      CONSENT_NAMES.map((name) => {
+    const privacyNote = this._el("p", { className: "settings-note" }, [
+      "Your settings, tasks and search history are saved in this browser. " +
+        "The features above are optional: each sends only what it needs, and " +
+        "only while it is on. ",
+      this._el("a", {
+        href: "privacy-policy.html#your-choices",
+        target: "_blank",
+        rel: "noopener noreferrer",
+        textContent: "Privacy Policy",
+      }),
+    ]);
+    pane.appendChild(this._section("Privacy", [
+      ...CONSENT_NAMES.map((name) => {
         const toggle = this._toggle(`fs-consent-${name}`);
         this.els.fsConsent[name] = toggle.input;
         const { title, short } = CONSENT_CATEGORIES[name];
         return this._row(title, short, toggle.wrapper);
       }),
-    ));
+      privacyNote,
+    ]));
 
     const backupBtn = this._el("button", {
       type: "button",
@@ -1613,7 +1625,7 @@ export class FullSettingsModal {
           const relay = state.get("searchSuggestionProxyUrl");
           if (
             !(await requestSearchSuggestionConsent(
-              relay || "your custom relay",
+              relay || "not added yet",
             ))
           ) {
             state.set("searchSuggestionMode", previousMode);
@@ -2364,7 +2376,7 @@ export class FullSettingsModal {
       this._el("p", {
         className: "fs-news-help",
         textContent:
-          "Choose providers before enabling News. Your browser requests access only to these publisher hosts.",
+          "Choose your publishers first. Your browser asks to let YDD reach only their sites.",
       }),
       providerGrid,
     ]);
@@ -2466,7 +2478,7 @@ export class FullSettingsModal {
     pane.appendChild(this._el("p", {
       className: "fs-news-privacy fs-news-footer",
       textContent:
-        "Publisher access is optional and browser-controlled. YDD requests only selected hosts, removes access when a provider is deselected or News is disabled, and stores only feed metadata locally. No relay, account, or tracking profile is used.",
+        "News comes straight from the publishers you pick. YDD's developer receives none of it, and headlines are saved only in this browser. Turning News off removes its access.",
     }));
 
     const applyNewsDraft = async (
