@@ -279,10 +279,17 @@
   gap: 0.5rem;
   max-height: 300px;
   overflow-y: auto;
-  padding-right: 4px;
+  /* The same room in both lists, whether or not one scrolls. */
+  scrollbar-gutter: stable;
 }
 .fs-key-grid::-webkit-scrollbar {
   width: 5px;
+}
+/* That room is set just outside the section, so the rows are as wide as it. */
+@supports selector(::-webkit-scrollbar) {
+  .fs-key-grid {
+    margin-right: -5px;
+  }
 }
 .fs-key-grid::-webkit-scrollbar-thumb {
   background: var(--bg-interactive);

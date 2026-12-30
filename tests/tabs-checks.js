@@ -333,9 +333,7 @@ export async function checkTabs(browser, only = "") {
         tab,
         `return byId("fs-link-ai").value === ${JSON.stringify(value)} &&
            JSON.parse(localStorage.getItem("linkTargets")).ai ===
-             ${JSON.stringify(value)} &&
-           byId("fs-link-reset-ai").classList.contains("is-invisible") ===
-             ${value === "_blank"};`,
+             ${JSON.stringify(value)};`,
       );
     for (const value of ["_self", "_blank"]) {
       await choose(first, "fs-link-ai", value);

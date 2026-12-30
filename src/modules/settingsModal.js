@@ -3359,91 +3359,16 @@ export class FullSettingsModal {
     return button;
   }
 
-  // The key and link lists are drawn again after every change. The control that
-  // had the keyboard gets it back; a reset button that has just gone hands it
-  // to its row.
+  // The key list is drawn again after every change. The control that had the
+  // keyboard gets it back.
   _holdFocus(container) {
     const active = document.activeElement;
     const id = active && container.contains(active) ? active.id : "";
     const visible = Boolean(id) && active.matches(":focus-visible");
     return () => {
       if (!id) return;
-      let target = document.getElementById(id);
-      if (target?.classList.contains("is-invisible")) {
-        target = target.closest(".key-row")
-          ?.querySelector("input:checked, input[type=checkbox]");
-      }
-      target?.focus({ preventScroll: true, focusVisible: visible });
+      document.getElementById(id)?.focus({ preventScroll: true, focusVisible: visible });
     };
-  }
-
-  async _resetKeyBinding(action) {
-    const defaults = DEFAULT_KEY_MAP[action];
-    if (!defaults) return;
-
-    const currentMap = state.get("keyMap") || {};
-    const defaultKey = defaults.key;
-    const getEntry = (entry) =>
-      typeof entry === "string" ? { key: entry, enabled: true } : entry || {};
-    const conflictAction = Object.keys(currentMap).find((key) => {
-      if (key === action) return false;
-      const entry = getEntry(currentMap[key]);
-      return entry.enabled !== false && entry.key === defaultKey;
-    });
-
-    if (conflictAction) {
-      const conflictLabel = KEY_LABELS[conflictAction] || conflictAction;
-      const decision = await showCustomModal(
-        `The default key “${defaultKey.toUpperCase()}” is already assigned to ${conflictLabel}. Swap the two keys so both shortcuts remain available?`,
-        true,
-        false,
-        [
-          {
-            text: "Swap keys",
-            value: "swap",
-            width: "120px",
-            variant: "primary",
-          },
-          {
-            text: "Cancel",
-            value: "cancel",
-            width: "120px",
-          },
-        ],
-      );
-      if (decision !== "swap") return;
-
-      const displaced = getEntry(currentMap[action]);
-      const displacedKey = displaced.key;
-      const displacedOwner = Object.keys(currentMap).find((key) => {
-        if (key === action || key === conflictAction) return false;
-        const entry = getEntry(currentMap[key]);
-        return entry.enabled !== false && entry.key === displacedKey;
-      });
-      if (!displacedKey || displacedKey === defaultKey || displacedOwner) {
-        await showCustomModal(
-          "These shortcuts already contain another key conflict. Change the conflicting shortcut first, then try resetting this one again.",
-        );
-        return;
-      }
-
-      state.update("keyMap", (map) => ({
-        ...map,
-        [action]: structuredClone(defaults),
-        [conflictAction]: {
-          ...getEntry(map?.[conflictAction]),
-          key: displaced.key || defaults.key,
-        },
-      }));
-      this._renderKeyEditor();
-      return;
-    }
-
-    state.update(
-      "keyMap",
-      (map) => ({ ...map, [action]: structuredClone(defaults) }),
-    );
-    this._renderKeyEditor();
   }
 
   // Key editor
@@ -3488,25 +3413,13 @@ export class FullSettingsModal {
       row.appendChild(label);
 
       const controls = this._el("div", { className: "key-controls" });
-      const baseline = DEFAULT_KEY_MAP[action];
-      const changed = !baseline ||
-        data.key !== baseline.key ||
-        data.enabled !== baseline.enabled;
-      const resetButton = this._createResetIconButton(
-        `Reset ${labelText}`,
-        () => this._resetKeyBinding(action),
-      );
-      resetButton.id = `fs-key-reset-${action}`;
-      resetButton.classList.toggle("is-invisible", !changed);
-
       if (data.fixed) {
         const status = this._el("span", {
           className: `key-fixed-status ${data.enabled ? "active" : "inactive"}`,
           textContent: data.enabled ? "ACTIVE" : "INACTIVE",
           style: {
             fontWeight: "bold",
-            padding: "0.4rem 1rem",
-            minWidth: "60px",
+            padding: "0.4rem 0.25rem",
             textAlign: "center",
             fontSize: "0.85rem",
             color: data.enabled
@@ -3617,7 +3530,6 @@ export class FullSettingsModal {
         this._renderKeyEditor();
       });
       controls.appendChild(toggleLabel);
-      controls.appendChild(resetButton);
 
       row.appendChild(controls);
       container.appendChild(row);
@@ -3664,20 +3576,11 @@ export class FullSettingsModal {
     }
     this._linkRows ||= this._buildLinkDirectionRows(container);
 
-    const restoreFocus = this._holdFocus(container);
-    const defaults = CONFIG.defaults.linkTargets;
-    Object.entries(this._linkRows).forEach(
-      ([key, { choice, resetButton }]) => {
-        choice.value = (targets[key] || "_blank") === "_blank"
-          ? "_blank"
-          : "_self";
-        resetButton.classList.toggle(
-          "is-invisible",
-          targets[key] === defaults[key],
-        );
-      },
-    );
-    restoreFocus();
+    Object.entries(this._linkRows).forEach(([key, { choice }]) => {
+      choice.value = (targets[key] || "_blank") === "_blank"
+        ? "_blank"
+        : "_self";
+    });
   }
 
   _buildLinkDirectionRows(container) {
@@ -3692,17 +3595,6 @@ export class FullSettingsModal {
     container.replaceChildren();
     return Object.fromEntries(
       Object.entries(labels).map(([key, labelText]) => {
-        const resetButton = this._createResetIconButton(
-          `Reset ${labelText}`,
-          () => {
-            state.update("linkTargets", (stored) => ({
-              ...stored,
-              [key]: CONFIG.defaults.linkTargets[key],
-            }));
-            this._renderLinkDirectionEditor();
-          },
-        );
-        resetButton.id = `fs-link-reset-${key}`;
         const row = this._el("div", { className: "key-row" });
         const name = this._el("span", {
           id: `fs-link-${key}-label`,
@@ -3725,10 +3617,10 @@ export class FullSettingsModal {
         });
 
         const controls = this._el("div", { className: "key-controls" });
-        controls.append(choice, resetButton);
+        controls.append(choice);
         row.appendChild(controls);
         container.appendChild(row);
-        return [key, { row, choice, resetButton }];
+        return [key, { row, choice }];
       }),
     );
   }

@@ -292,27 +292,33 @@ test("deleting a saved theme keeps one saved in another tab", async () => {
   );
 });
 
-test("resetting a key keeps a key changed in another tab", async () => {
-  const { storage } = setupBrowser();
+test("switching a shortcut off keeps a key changed in another tab", async () => {
+  const { storage, document } = setupBrowser();
+  document.createTextNode ||= (text) => ({ textContent: text });
   const first = await openTab().state();
   const tab = openTab();
+  const list = document.createElement("div");
   const modal = await make(
     tab,
     "modules/settingsModal.js",
     "FullSettingsModal",
-    { _renderKeyEditor() {} },
+    { els: { fsKeyList: list } },
   );
-  (await tab.state()).get("keyMap");
+  modal._renderKeyEditor();
+  // The rows follow the order of the labels; "Toggle Date" is the eighth.
+  const [, controls] = list.children[7].children;
+  const toggle = controls.children[1].children[0];
+  assert.equal(toggle.getAttribute("id"), "fs-key-date");
 
   first.update("keyMap", (map) => ({
     ...map,
-    date: { key: "j", enabled: true },
     clock: { key: "k", enabled: true },
   }));
-  await modal._resetKeyBinding("date");
+  toggle.checked = true;
+  toggle.fire("change");
 
   assert.equal(stored(storage, "keyMap").clock.key, "k");
-  assert.notEqual(stored(storage, "keyMap").date.key, "j");
+  assert.equal(stored(storage, "keyMap").date.enabled, true);
 });
 
 test("hearing of another tab's changes writes nothing", async () => {

@@ -566,7 +566,8 @@ body.transparency-active .ydd-custom-modal-overlay {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.5rem;
+  /* Controls end where those of the setting rows do. */
+  padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--bg-interactive);
 }
 .key-row > span {
@@ -585,14 +586,20 @@ body.transparency-active .ydd-custom-modal-overlay {
   background-color: var(--bg-tertiary);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
-  padding: 0.4rem 1rem;
+  padding: 0.4rem 0.25rem;
   border-radius: 6px;
-  min-width: 60px;
   text-align: center;
   cursor: pointer;
   font-family: monospace;
   font-size: 1rem;
   transition: all 0.2s;
+}
+/* One width, so that keys and switches line up and nothing moves while a
+   button says "Taken!". */
+.key-btn,
+.key-fixed-status {
+  box-sizing: border-box;
+  width: 6.5rem;
 }
 .key-btn:hover {
   border-color: var(--accent-color);

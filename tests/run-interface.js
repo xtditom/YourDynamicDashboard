@@ -34,7 +34,7 @@ import { FakeElement, lazyElements } from "./helpers/dom.js";
 import { danger } from "./danger-checks.js";
 import { inplace } from "./inplace-checks.js";
 import { motion } from "./motion-checks.js";
-import { recent, widgetsettings } from "./refinement-checks.js";
+import { recent, rows, widgetsettings } from "./refinement-checks.js";
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(
@@ -2868,6 +2868,8 @@ const GROUPS = {
   recent: (browser) => recent(browser, { base, check, click, open, press, q }),
   widgetsettings: (browser) =>
     widgetsettings(browser, { base, check, click, open, press, q, stored }),
+  rows: (browser) =>
+    rows(browser, { base, check, click, open, press, q, stored }),
 };
 
 for (const browserName of wanted.length ? wanted : ["edge"]) {

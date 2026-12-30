@@ -982,14 +982,14 @@ async function linkDirection(browser, name) {
     check("links: apps and AI tools open where chosen",
       opened.join() === "_self,_self", opened.join());
   }
-  // A reset puts its own row back, and hands on the keyboard it had.
-  await click("#fs-link-reset-news");
-  const afterReset = await run(
+  // Back to the default by its own option, which keeps the keyboard.
+  await click("#fs-link-news label:nth-child(1)");
+  const afterDefault = await run(
     `return document.activeElement.id + " " +
        document.querySelector("#fs-link-news-_blank").checked;`,
   );
-  check("links: a reset button hands the focus to its row",
-    afterReset === "fs-link-news-_blank true", afterReset);
+  check("links: the default can be chosen again",
+    afterDefault === "fs-link-news-_blank true", afterDefault);
 
   // Another tab changes it, with a shortcut focused and the bar scrolled.
   for (let n = 0; n < 3; n++) {

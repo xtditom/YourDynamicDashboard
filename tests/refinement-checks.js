@@ -1,5 +1,6 @@
-// The compact recent searches list and the settings that follow the widgets
-// shown, in a real browser. Run by run-interface.js.
+// The compact recent searches list, the settings that follow the widgets
+// shown, and the Link Direction and shortcut rows, in a real browser. Run by
+// run-interface.js.
 
 import { otherTab, sleep } from "./helpers/browsers.js";
 
@@ -438,4 +439,192 @@ export async function widgetsettings(
     first === true && again === true,
     JSON.stringify({ first, again }),
   );
+}
+
+// Link Direction, Keyboard Shortcuts and the order of Mini Settings.
+export async function rows(
+  browser,
+  { base, check, click, open, press, q, stored },
+) {
+  const links = {
+    ai: "_self",
+    apps: "_blank",
+    shortcuts: "_self",
+    searchOpen: "_blank",
+    news: "_blank",
+  };
+  await open(
+    browser,
+    base({
+      linkTargets: links,
+      keyMap: {
+        todo: { key: "q", enabled: true },
+        settings: { key: "s", enabled: true },
+        apps: { key: "g", enabled: false },
+      },
+    }),
+  );
+  const read = async (script) => JSON.parse(await browser.run(script));
+  const say = JSON.stringify;
+
+  await click(browser, "#settings-toggle-button");
+  const order = await read(
+    `const rows = [...document.querySelector("#widget-control-select")
+       .closest(".setting-row").parentElement.children];
+     const at = (id) => rows.findIndex((row) =>
+       row.querySelector("#" + id));
+     return JSON.stringify(["custom-location-input", "widget-control-select",
+       "search-suggestion-mode-select"].map(at));`,
+  );
+  check(
+    "rows: Mini has Widget Control between Weather Location and Search " +
+      "Suggestions",
+    order[0] >= 0 && order[1] === order[0] + 1 && order[2] === order[1] + 1,
+    say(order),
+  );
+
+  await click(browser, "#open-full-settings-btn");
+  await click(browser, "#fs-tab-data-button");
+  const EXTRAS = "#fs-tab-data";
+  const resets = await read(
+    `return JSON.stringify([...document.querySelectorAll(
+       ".fs-key-grid button:not(.key-btn)")].map((b) => b.id || b.title));`,
+  );
+  check(
+    "rows: no reset button in Link Direction or Keyboard Shortcuts",
+    resets.length === 0,
+    say(resets),
+  );
+
+  // Right edges of each kind of control, and both edges of the key fields.
+  const edges = () =>
+    read(
+      `const list = (s) => [...new Set([...document.querySelectorAll(s)]
+         .map((el) => Math.round(el.getBoundingClientRect().right)))];
+       return JSON.stringify({
+         setting: list("#fs-hide-voice-toggle ~ .slider"),
+         link: list(".fs-key-grid .ydd-segmented"),
+         toggle: list(".fs-key-grid .key-controls .slider"),
+         field: list(".fs-key-grid .key-btn, .fs-key-grid .key-fixed-status"),
+         left: [...new Set([...document.querySelectorAll(
+           ".fs-key-grid .key-btn, .fs-key-grid .key-fixed-status")]
+           .map((el) => Math.round(el.getBoundingClientRect().left)))],
+       });`,
+    );
+  const aligned = await edges();
+  check(
+    "rows: segmented controls and switches end where the setting rows' " +
+      "switches do, and the key fields line up",
+    ["setting", "link", "toggle", "field", "left"]
+      .every((kind) => aligned[kind].length === 1) &&
+      Math.abs(aligned.link[0] - aligned.setting[0]) <= 1 &&
+      Math.abs(aligned.toggle[0] - aligned.setting[0]) <= 1,
+    say(aligned),
+  );
+
+  const shown = () =>
+    read(
+      `const by = (id) => document.getElementById(id);
+       return JSON.stringify({
+         links: ["ai", "apps", "shortcuts", "searchOpen", "news"]
+           .map((key) => by("fs-link-" + key).value).join(),
+         todo: by("fs-key-button-todo").textContent,
+         apps: by("fs-key-apps").checked,
+         appsOff: by("fs-key-button-apps").disabled,
+       });`,
+    );
+  const saved = await shown();
+  check(
+    "rows: saved choices show",
+    saved.links === "_self,_blank,_self,_blank,_blank" && saved.todo === "Q" &&
+      !saved.apps && saved.appsOff,
+    say(saved),
+  );
+
+  await click(browser, '#fs-link-ai input[value="_blank"] ~ span');
+  await click(browser, '#fs-link-apps input[value="_self"] ~ span');
+  const chosen = await stored(browser, "linkTargets");
+  check(
+    "rows: a link choice is saved, the default included",
+    chosen.ai === "_blank" && chosen.apps === "_self" &&
+      chosen.shortcuts === "_self",
+    say(chosen),
+  );
+
+  // Rebinding: a taken key, a reserved one, then a free one.
+  const rebind = async (name) => {
+    await click(browser, "#fs-key-button-todo");
+    await press(browser, name);
+    await sleep(150);
+    return {
+      text: await browser.run(
+        `return document.getElementById("fs-key-button-todo").textContent;`,
+      ),
+      edges: await edges(),
+      key: (await stored(browser, "keyMap")).todo.key,
+    };
+  };
+  const taken = await rebind("s");
+  await sleep(1100);
+  const reserved = await rebind("z");
+  await sleep(1100);
+  check(
+    "rows: a taken or reserved key is refused, and nothing moves meanwhile",
+    taken.text === "Taken!" && taken.key === "q" &&
+      reserved.text === "Reserved!" && reserved.key === "q" &&
+      say(taken.edges) === say(aligned) &&
+      say(reserved.edges) === say(aligned),
+    say({ taken, reserved }),
+  );
+  const free = await rebind("y");
+  check(
+    "rows: a free key is saved",
+    free.text === "Y" && free.key === "y",
+    say(free),
+  );
+  await click(browser, "#fs-key-todo ~ .slider");
+  const off = (await stored(browser, "keyMap")).todo;
+  const offButton = await browser.run(
+    `return document.getElementById("fs-key-button-todo").disabled;`,
+  );
+  await click(browser, "#fs-key-todo ~ .slider");
+  const on = (await stored(browser, "keyMap")).todo;
+  check(
+    "rows: a shortcut can be switched off and on",
+    !off.enabled && off.key === "y" && offButton && on.enabled,
+    say({ off, offButton, on }),
+  );
+
+  await click(browser, "#fs-reset-keys");
+  await browser.run(
+    `[...document.querySelectorAll(".ydd-custom-modal-overlay button")]
+       .find((b) => b.textContent === "Yes").click();`,
+  );
+  await sleep(500);
+  const reset = await stored(browser, "keyMap");
+  check(
+    "rows: Reset Keyboard Shortcuts restores the defaults",
+    reset.todo.key === "t" && reset.todo.enabled && reset.apps.key === "g" &&
+      reset.apps.enabled && !reset.clock.enabled,
+    say(reset),
+  );
+
+  // Narrow: labels stay clear of the controls.
+  await browser.resize(500, 844);
+  await sleep(600);
+  const crowded = await read(
+    `return JSON.stringify([...document.querySelectorAll(
+       "${EXTRAS} .key-row")].filter((row) => {
+         const [label, controls] = row.children;
+         return row.scrollWidth > row.clientWidth ||
+           label.getBoundingClientRect().right >
+             controls.getBoundingClientRect().left;
+       }).map((row) => row.children[0].textContent));`,
+  );
+  check(
+    "rows: nothing overlaps or overflows in a 500px window",
+    crowded.length === 0,
+    say(crowded),
+  );
+  await browser.resize(1366, 768);
 }
