@@ -922,6 +922,13 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   flex: 1;
   min-width: 0;
 }
+/* The relay address is set once and seldom read: quieter until it is being
+   edited. Disabled, it looks as every disabled field does. */
+#fs-suggestion-relay-url:not(:focus, :disabled) {
+  border-color: color-mix(in srgb, var(--_edge) 65%, transparent);
+  background-color: color-mix(in srgb, var(--_fill) 45%, transparent);
+  color: color-mix(in srgb, var(--_field-ink, var(--_ink)) 78%, var(--_fill));
+}
 @media (max-width: 700px) {
   .fs-suggestion-proxy-control {
     width: 100%;
