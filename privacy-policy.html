@@ -6,7 +6,9 @@
     <meta name="color-scheme" content="dark light" />
     <title>Privacy Policy - YourDynamicDashboard</title>
     <link rel="icon" href="assets/icons/icon48.png" />
-    <!-- Self-contained: no scripts, and nothing loaded from another site. -->
+    <!-- Nothing is loaded from another site. The one script, a local file,
+         marks the section being read in the contents list. -->
+    <script src="src/policyNav.js" defer></script>
     <style>
     /* Theme tokens. Text and link colours keep at least 4.5:1 on their
        backgrounds in both themes. */
@@ -93,7 +95,6 @@
     /* Page header */
     .page-header {
       border-bottom: 1px solid var(--line);
-      border-top: 4px solid var(--brand);
       background: linear-gradient(var(--tint), transparent);
     }
 
@@ -176,6 +177,14 @@
     .contents a:focus-visible {
       border-left-color: var(--brand);
       color: var(--text);
+    }
+
+    /* The section being read: tint and weight as well as colour */
+    .contents a[aria-current] {
+      border-left-color: var(--brand);
+      background: var(--tint);
+      color: var(--text);
+      font-weight: 600;
     }
 
     /* Sections */
@@ -419,8 +428,8 @@
           <li><a href="#news-feeds">News feeds</a></li>
           <li><a href="#permissions">Permissions</a></li>
           <li><a href="#external-services">External services</a></li>
-          <li><a href="#open-source">Open source</a></li>
           <li><a href="#data-use">Use of your data</a></li>
+          <li><a href="#open-source">Open source</a></li>
         </ul>
       </nav>
 
@@ -489,8 +498,11 @@
         <section id="your-choices">
           <h2>Your privacy choices</h2>
           <p>
-            Three features send data to other services, and each has its own
-            choice. Nothing in one of them is sent until you allow it.
+            Three features each have their own choice, and nothing is sent for
+            one of them until you allow it. They are not the only features that
+            contact other services: searching, News, Random Wallpaper, Voice
+            Search and the dashboard font do so without one of these choices, as
+            described elsewhere on this page.
           </p>
 
           <div class="cards">
@@ -986,6 +998,18 @@
           </p>
         </section>
 
+        <section id="data-use">
+          <h2>Use of your data</h2>
+          <p>
+            YourDynamicDashboard's use of the information it receives, including
+            through browser APIs, adheres to the Chrome Web Store User Data
+            Policy, including the Limited Use requirements. Data is used only to
+            provide the features you use. It is not sold, not used for
+            advertising or to judge creditworthiness, and not passed on except
+            as this policy describes.
+          </p>
+        </section>
+
         <section id="open-source">
           <h2>Open source transparency</h2>
           <p>
@@ -1001,18 +1025,6 @@
               rel="noopener noreferrer"
               >github.com/xtditom/YourDynamicDashboard</a
             >
-          </p>
-        </section>
-
-        <section id="data-use">
-          <h2>Use of your data</h2>
-          <p>
-            YourDynamicDashboard's use of the information it receives, including
-            through browser APIs, adheres to the Chrome Web Store User Data
-            Policy, including the Limited Use requirements. Data is used only to
-            provide the features you use. It is not sold, not used for
-            advertising or to judge creditworthiness, and not passed on except
-            as this policy describes.
           </p>
         </section>
       </main>
