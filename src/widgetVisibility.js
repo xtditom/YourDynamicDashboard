@@ -1,0 +1,16 @@
+// Which cards the Widget Control choice shows. The cards and their settings
+// both follow it. Only that choice decides: a card hidden by a small window or
+// by Zen Mode keeps its settings.
+
+const SEARCH = ["all", "search-only", "search-weather", "search-quote"];
+const WEATHER = ["all", "weather-only", "search-weather", "weather-quote"];
+const QUOTE = ["all", "quote-only", "search-quote", "weather-quote"];
+
+export function widgetVisibility(control) {
+  const choice = control || "all";
+  return {
+    search: SEARCH.includes(choice),
+    weather: WEATHER.includes(choice),
+    quote: QUOTE.includes(choice),
+  };
+}

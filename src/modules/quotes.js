@@ -1,5 +1,6 @@
 import { state } from "../state.js";
 import { onMotionChange, prefersReducedMotion } from "../motion.js";
+import { widgetVisibility } from "../widgetVisibility.js";
 import { CONFIG, QUOTES } from "../config.js";
 import {
   MAX_CUSTOM_QUOTES,
@@ -141,16 +142,8 @@ export class QuoteWidget {
   applyWidgetVisibility() {
     const control = state.get("widgetControl") || "all";
 
-    const showSearch = ["all", "search-only", "search-weather", "search-quote"]
-      .includes(control);
-    const showWeather = [
-      "all",
-      "weather-only",
-      "search-weather",
-      "weather-quote",
-    ].includes(control);
-    const showQuote = ["all", "quote-only", "search-quote", "weather-quote"]
-      .includes(control);
+    const { search: showSearch, weather: showWeather, quote: showQuote } =
+      widgetVisibility(control);
 
     let weatherAnim = null, searchAnim = null, quoteAnim = null;
     let searchDelay = null;

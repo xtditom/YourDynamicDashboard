@@ -57,6 +57,7 @@ import {
   syncSuggestionModeSelect,
   validateCustomSuggestionRelay,
 } from "./suggestions.js";
+import { widgetVisibility } from "../widgetVisibility.js";
 import { createSegmented, setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
 import { dimChoice } from "../wallpaperDim.js";
@@ -811,13 +812,12 @@ export class FullSettingsModal {
     this.els.fsTempUnitRow = tempUnitRow;
     this.els.fsTempDisplayRow = tempDisplayRow;
 
-    pane.appendChild(
-      this._section("Weather", [
-        locRow,
-        tempUnitRow,
-        tempDisplayRow,
-      ]),
-    );
+    this.els.fsWeatherSection = this._section("Weather", [
+      locRow,
+      tempUnitRow,
+      tempDisplayRow,
+    ]);
+    pane.appendChild(this.els.fsWeatherSection);
 
     const suggestionModeSelect = this._dropdown("fs-search-suggestion-mode", [
       ["history-only", "History Only"],
@@ -854,16 +854,18 @@ export class FullSettingsModal {
       proxyControl,
     );
     this.els.fsSearchSuggestionProxyRow = proxyRow;
-    pane.appendChild(this._section("Search Suggestions", [
+    this.els.fsSearchSection = this._section("Search Suggestions", [
       this._row(
         "Dynamic Search Suggestions",
         "Choose local history only or add online autocomplete.",
         suggestionModeSelect,
       ),
       proxyRow,
-    ]));
+    ]);
+    pane.appendChild(this.els.fsSearchSection);
 
-    pane.appendChild(this._buildQuotesSection());
+    this.els.fsQuotesSection = this._buildQuotesSection();
+    pane.appendChild(this.els.fsQuotesSection);
 
     return pane;
   }
@@ -929,7 +931,11 @@ export class FullSettingsModal {
         this._childDialog = null;
         if (!this.isOpen) return;
         this.overlay.inert = false;
-        button.focus({ preventScroll: true });
+        // Another tab may have hidden the card, and its button, meanwhile.
+        const back = button.closest(".hidden")
+          ? this.els.fsWidgetControl
+          : button;
+        back.focus({ preventScroll: true });
       },
     });
   }
@@ -1381,6 +1387,11 @@ export class FullSettingsModal {
     const appsToggle = this._toggle("fs-apps-toggle");
     const aiToggle = this._toggle("fs-ai-toggle");
     const voiceToggle = this._toggle("fs-hide-voice-toggle");
+    this.els.fsHideVoiceRow = this._row(
+      "Hide Voice Search",
+      "Hide the microphone button.",
+      voiceToggle.wrapper,
+    );
     this.els.fsTodoToggle = todoToggle.input;
     this.els.fsAppsToggle = appsToggle.input;
     this.els.fsAiToggle = aiToggle.input;
@@ -1403,11 +1414,7 @@ export class FullSettingsModal {
           "Hide the AI Tools & Socials button.",
           aiToggle.wrapper,
         ),
-        this._row(
-          "Hide Voice Search",
-          "Hide the microphone button.",
-          voiceToggle.wrapper,
-        ),
+        this.els.fsHideVoiceRow,
       ]),
     );
 
@@ -3044,13 +3051,15 @@ export class FullSettingsModal {
         state.get("darkMode") === true;
     }
 
-    const widgetControl = state.get("widgetControl") || "all";
-    const weatherVisible = [
-      "all",
-      "weather-only",
-      "search-weather",
-      "weather-quote",
-    ].includes(widgetControl);
+    // Each card's own settings show only while the card does.
+    const shown = widgetVisibility(state.get("widgetControl"));
+    const show = (element, on) => element?.classList.toggle("hidden", !on);
+    show(this.els.fsWeatherSection, shown.weather);
+    show(this.els.fsSearchSection, shown.search);
+    show(this.els.fsQuotesSection, shown.quote);
+    show(this.els.fsHideVoiceRow, shown.search);
+    show(this._linkRows?.searchOpen?.row, shown.search);
+
     const latitude = state.get("yd_lat");
     const longitude = state.get("yd_lon");
     const hasLocation = latitude !== null &&
@@ -3065,7 +3074,7 @@ export class FullSettingsModal {
       Number(latitude) <= 90 &&
       Number(longitude) >= -180 &&
       Number(longitude) <= 180;
-    const temperatureDisabled = !weatherVisible || !hasLocation;
+    const temperatureDisabled = !shown.weather || !hasLocation;
     setDisabled(
       this.els.fsTempUnit,
       this.els.fsTempUnitRow,
@@ -3720,7 +3729,7 @@ export class FullSettingsModal {
         controls.append(choice, resetButton);
         row.appendChild(controls);
         container.appendChild(row);
-        return [key, { choice, resetButton }];
+        return [key, { row, choice, resetButton }];
       }),
     );
   }

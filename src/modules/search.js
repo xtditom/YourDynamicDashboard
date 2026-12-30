@@ -3,6 +3,7 @@ import { setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import { onMotionChange, prefersReducedMotion } from "../motion.js";
+import { widgetVisibility } from "../widgetVisibility.js";
 import {
   CONFIG,
   SEARCH_PROVIDERS,
@@ -346,10 +347,7 @@ export class Search {
   }
 
   isSearchVisible() {
-    const control = state.get("widgetControl") || "all";
-    return ["all", "search-only", "search-weather", "search-quote"].includes(
-      control,
-    );
+    return widgetVisibility(state.get("widgetControl")).search;
   }
 
   syncTypewriterVisibility() {

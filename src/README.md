@@ -6,6 +6,7 @@ This folder contains the application's core JavaScript and shared runtime servic
 - `config.js` stores defaults, providers, shortcuts, and fixed application data.
 - `state.js`, `storageKeys.js`, and `validators.js` manage validated local state and persisted data.
 - `items.js` gives list items (shortcuts, tasks) stable ids and holds the small list operations.
+- `widgetVisibility.js` says which cards Widget Control shows, for the cards and for their settings.
 - `appearance.js` names the stored keys that make up the theme and background.
 - `fields.js` keeps an editor from redrawing, or saving a field, that the user has not finished with or never typed in.
 - `recovery.js` keeps the originals of stored data that could not be used as it was, and offers them for download.

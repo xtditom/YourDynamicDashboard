@@ -1,5 +1,6 @@
 import { setBusy } from "../controls.js";
 import { state } from "../state.js";
+import { widgetVisibility } from "../widgetVisibility.js";
 import { WEATHER_CACHE_KEY } from "../storageKeys.js";
 import {
   chooseGeocodingResult,
@@ -165,10 +166,7 @@ export class Weather {
   }
 
   isWeatherVisible() {
-    const control = state.get("widgetControl") || "all";
-    return ["all", "weather-only", "search-weather", "weather-quote"].includes(
-      control,
-    );
+    return widgetVisibility(state.get("widgetControl")).weather;
   }
 
   syncRefreshTimer() {

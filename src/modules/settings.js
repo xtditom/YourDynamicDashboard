@@ -72,6 +72,7 @@ import {
   requestSearchSuggestionConsent,
   syncSuggestionModeSelect,
 } from "./suggestions.js";
+import { widgetVisibility } from "../widgetVisibility.js";
 import {
   isNavigableUrl,
   isValidImageDataUrl,
@@ -1830,8 +1831,21 @@ export class SettingsManager {
     }
   }
 
+  // Mini Settings shows the settings of the cards that are shown. Their stored
+  // values are left alone, so they are there when a card comes back.
+  updateWidgetSettings() {
+    const shown = widgetVisibility(state.get("widgetControl"));
+    const show = (row, on) => row?.classList.toggle("hidden", !on);
+    show(this.els.tempDisplay?.closest(".setting-row"), shown.weather);
+    show(this.els.locInput?.closest(".api-key-section"), shown.weather);
+    show(
+      this.els.searchSuggestionMode?.closest(".setting-row"),
+      shown.search,
+    );
+  }
+
   updateTempTogglesState() {
-    const widgetControl = state.get("widgetControl") || "all";
+    this.updateWidgetSettings();
     const lat = state.get("yd_lat");
     const lon = state.get("yd_lon");
 
@@ -1848,13 +1862,8 @@ export class SettingsManager {
       Number(lon) >= -180 &&
       Number(lon) <= 180;
 
-    const weatherHidden = [
-      "search-only",
-      "quote-only",
-      "search-quote",
-      "nothing",
-    ].includes(widgetControl);
-    const shouldDisable = weatherHidden || !hasLocation;
+    const shouldDisable = !hasLocation ||
+      !widgetVisibility(state.get("widgetControl")).weather;
 
     [this.els.tempUnit, this.els.tempDisplay].forEach((toggleEl) => {
       if (toggleEl) {

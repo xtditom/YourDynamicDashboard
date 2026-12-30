@@ -5,7 +5,8 @@
 // Escape in the settings popup, destructive controls, controls kept current and
 // in place, the tab lists, the color painted before the
 // modules load, fallback letters, a theme preset with full storage, what the
-// keyboard reaches with dialogs open, and the recent searches list. Runs in headless Edge or Firefox with
+// keyboard reaches with dialogs open, the recent searches list, and the
+// settings that follow the widgets shown. Runs in headless Edge or Firefox with
 // a throwaway profile.
 //
 //   node tests/run-interface.js [edge] [firefox]
@@ -33,7 +34,7 @@ import { FakeElement, lazyElements } from "./helpers/dom.js";
 import { danger } from "./danger-checks.js";
 import { inplace } from "./inplace-checks.js";
 import { motion } from "./motion-checks.js";
-import { recent } from "./refinement-checks.js";
+import { recent, widgetsettings } from "./refinement-checks.js";
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(
@@ -2865,6 +2866,8 @@ const GROUPS = {
   motion: (browser) =>
     motion(browser, { base, check, click, open, press, q, shot, stored, flags }),
   recent: (browser) => recent(browser, { base, check, click, open, press, q }),
+  widgetsettings: (browser) =>
+    widgetsettings(browser, { base, check, click, open, q, stored }),
 };
 
 for (const browserName of wanted.length ? wanted : ["edge"]) {
