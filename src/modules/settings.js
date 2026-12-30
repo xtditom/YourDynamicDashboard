@@ -72,7 +72,7 @@ import {
   requestSearchSuggestionConsent,
   syncSuggestionModeSelect,
 } from "./suggestions.js";
-import { widgetVisibility } from "../widgetVisibility.js";
+import { setCardSettings, widgetVisibility } from "../widgetVisibility.js";
 import {
   isNavigableUrl,
   isValidImageDataUrl,
@@ -1832,14 +1832,19 @@ export class SettingsManager {
     }
   }
 
-  // Mini Settings shows the settings of the cards that are shown. Their stored
-  // values are left alone, so they are there when a card comes back.
+  // Mini Settings' settings of a card that is off are unavailable until it is
+  // on again. Their stored values are left alone.
   updateWidgetSettings() {
     const shown = widgetVisibility(state.get("widgetControl"));
-    const show = (row, on) => row?.classList.toggle("hidden", !on);
-    show(this.els.tempDisplay?.closest(".setting-row"), shown.weather);
-    show(this.els.locInput?.closest(".api-key-section"), shown.weather);
-    show(
+    setCardSettings(
+      this.els.tempDisplay?.closest(".setting-row"),
+      shown.weather,
+    );
+    setCardSettings(
+      this.els.locInput?.closest(".api-key-section"),
+      shown.weather,
+    );
+    setCardSettings(
       this.els.searchSuggestionMode?.closest(".setting-row"),
       shown.search,
     );

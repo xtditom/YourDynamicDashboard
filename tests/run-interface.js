@@ -2867,7 +2867,7 @@ const GROUPS = {
     motion(browser, { base, check, click, open, press, q, shot, stored, flags }),
   recent: (browser) => recent(browser, { base, check, click, open, press, q }),
   widgetsettings: (browser) =>
-    widgetsettings(browser, { base, check, click, open, q, stored }),
+    widgetsettings(browser, { base, check, click, open, press, q, stored }),
 };
 
 for (const browserName of wanted.length ? wanted : ["edge"]) {

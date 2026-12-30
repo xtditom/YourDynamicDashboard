@@ -637,7 +637,7 @@ textarea.ydd-field {
 }
 
 /* A disabled setting row is already dimmed as a whole. */
-.setting-row:is(.disabled, .is-dimmed)
+.setting-row:is(.disabled, .is-dimmed):not(.widget-off, .widget-off *)
   :is(
     .ydd-button,
     .ydd-select,
@@ -646,6 +646,30 @@ textarea.ydd-field {
     .ydd-switch input:disabled + .slider
   ) {
   opacity: 1;
+}
+
+/* Settings of a card that Widget Control has off (src/widgetVisibility.js):
+   controls look as disabled ones do. Labels are dimmed less, to stay readable
+   on the fainter themes. A row that is disabled as well is not dimmed again. */
+.widget-off.setting-row.disabled,
+.widget-off .setting-row.disabled {
+  opacity: 1;
+}
+
+.widget-off :is(.label, .fs-section-title, .settings-note),
+.widget-off.key-row > span {
+  opacity: 0.75;
+}
+
+.widget-off
+  :is(
+    .ydd-button,
+    .ydd-select,
+    .ydd-segmented,
+    .ydd-field,
+    .ydd-switch .slider
+  ) {
+  opacity: 0.45;
 }
 
 /* Windows contrast themes: the browser's own dropdown and arrow, since drawn

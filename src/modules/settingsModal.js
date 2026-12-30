@@ -57,7 +57,7 @@ import {
   syncSuggestionModeSelect,
   validateCustomSuggestionRelay,
 } from "./suggestions.js";
-import { widgetVisibility } from "../widgetVisibility.js";
+import { setCardSettings, widgetVisibility } from "../widgetVisibility.js";
 import { createSegmented, setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
 import { dimChoice } from "../wallpaperDim.js";
@@ -931,8 +931,8 @@ export class FullSettingsModal {
         this._childDialog = null;
         if (!this.isOpen) return;
         this.overlay.inert = false;
-        // Another tab may have hidden the card, and its button, meanwhile.
-        const back = button.closest(".hidden")
+        // Another tab may have turned the card, and its button, off meanwhile.
+        const back = button.closest("[inert]")
           ? this.els.fsWidgetControl
           : button;
         back.focus({ preventScroll: true });
@@ -3051,14 +3051,13 @@ export class FullSettingsModal {
         state.get("darkMode") === true;
     }
 
-    // Each card's own settings show only while the card does.
+    // Each card's own settings are available only while the card is on.
     const shown = widgetVisibility(state.get("widgetControl"));
-    const show = (element, on) => element?.classList.toggle("hidden", !on);
-    show(this.els.fsWeatherSection, shown.weather);
-    show(this.els.fsSearchSection, shown.search);
-    show(this.els.fsQuotesSection, shown.quote);
-    show(this.els.fsHideVoiceRow, shown.search);
-    show(this._linkRows?.searchOpen?.row, shown.search);
+    setCardSettings(this.els.fsWeatherSection, shown.weather);
+    setCardSettings(this.els.fsSearchSection, shown.search);
+    setCardSettings(this.els.fsQuotesSection, shown.quote);
+    setCardSettings(this.els.fsHideVoiceRow, shown.search);
+    setCardSettings(this._linkRows?.searchOpen?.row, shown.search);
 
     const latitude = state.get("yd_lat");
     const longitude = state.get("yd_lon");
