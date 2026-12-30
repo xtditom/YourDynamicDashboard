@@ -389,3 +389,37 @@ test("the cache is not backed up, and a tab from before a restore leaves it", as
   await settle();
   assert.equal(storage.getItem(CACHE_KEY), null);
 });
+
+// What reaches the browser's Errors page is a warning or an error.
+const warned = (log) =>
+  log.filter(([level, first]) => level === "warn" && first === "Weather Error:");
+
+test("a failure while online is warned about, with its cause", async () => {
+  const { requests, log } = browserWith(located(OSLO));
+  await startWeather();
+  requests[0].fail();
+  await settle();
+  assert.equal(warned(log).length, 1);
+  assert.equal(warned(log)[0][2].message, "Failed to fetch");
+});
+
+test("having no connection is noted, not warned about", async () => {
+  const { document, requests, log } = browserWith(located(OSLO));
+  navigator.onLine = false;
+  await startWeather();
+  requests[0].fail();
+  await settle();
+  assert.equal(warned(log).length, 0);
+  assert.equal(card(document).condition, "Weather Unavailable");
+});
+
+test("a request dropped because the tab is leaving is not warned about", async () => {
+  const { window, requests, log } = browserWith(located(OSLO));
+  await startWeather();
+  window.fire("beforeunload");
+  requests[0].fail();
+  await settle();
+  assert.equal(warned(log).length, 0);
+  // Nothing is listened for once no request is out.
+  assert.equal(window.listenerCount("beforeunload"), 0);
+});

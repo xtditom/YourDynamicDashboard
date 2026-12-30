@@ -353,6 +353,12 @@ export class Weather {
     const controller = new AbortController();
     this._weatherController = controller;
     this._pending = place;
+    // Going to another page makes the browser drop the request, which then
+    // looks like a failed one. Listened for only while a request is out, as
+    // Firefox may not keep a page with this listener for Back.
+    let leaving = false;
+    const noteLeaving = () => (leaving = true);
+    window.addEventListener("beforeunload", noteLeaving);
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${
       roundCoordinate(place.latitude)
     }&longitude=${roundCoordinate(place.longitude)}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=celsius&timezone=auto`;
@@ -380,12 +386,22 @@ export class Weather {
     } catch (error) {
       if (requestId !== this._weatherRequestId) return;
       this._pending = null;
-      console.warn("Weather Error:", error);
+      // Neither of the two expected ones is a fault: they are noted, not warned
+      // about. The `online` event asks again when a connection returns.
+      const expected = leaving
+        ? "the tab is leaving"
+        : navigator.onLine === false
+        ? "offline"
+        : "";
+      if (expected) console.info(`No forecast, ${expected}:`, error);
+      else console.warn("Weather Error:", error);
       const current = this.getLocation();
       if (!isSamePlace(current, place)) return this.fetchData();
       if (!this.showSaved(current) && this.els.condition) {
         this.els.condition.textContent = "Weather Unavailable";
       }
+    } finally {
+      window.removeEventListener("beforeunload", noteLeaving);
     }
   }
 

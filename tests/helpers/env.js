@@ -169,7 +169,7 @@ export function setupBrowser(initialStorage = {}) {
   };
 
   // The source logs warnings on the paths under test; keep test output readable.
-  for (const level of ["log", "warn", "error"]) {
+  for (const level of ["log", "info", "warn", "error"]) {
     console[level] = (...args) => log.push([level, ...args]);
   }
 
