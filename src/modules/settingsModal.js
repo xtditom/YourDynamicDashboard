@@ -22,6 +22,7 @@ import { syncFontSelect } from "./fontLoader.js";
 import {
   bindTabKeys,
   chooseGeocodingResult,
+  completeDefaultTask,
   createHoverPauseTimer,
   fetchJson,
   GEOCODING_TIMEOUT_MS,
@@ -1587,7 +1588,11 @@ export class FullSettingsModal {
 
     this.els.fsWidgetControl.addEventListener(
       "change",
-      (e) => state.set("widgetControl", e.target.value),
+      (e) => {
+        if (state.set("widgetControl", e.target.value)) {
+          completeDefaultTask("wt-cards");
+        }
+      },
     );
     this.els.fsManageQuotes.addEventListener(
       "click",

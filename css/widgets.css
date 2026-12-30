@@ -622,6 +622,38 @@ html[data-font-family="lexend"] #search-input::placeholder {
   padding: 1px 0;
 }
 
+/* Welcome tasks: how far along, and the way out. */
+.welcome-tasks-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.welcome-tasks-footer.hidden {
+  display: none;
+}
+.welcome-tasks-skip {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.welcome-tasks-skip:hover {
+  color: var(--text-primary);
+}
+.welcome-tasks-skip:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
 .pinned-task-dot {
   display: none;
 }

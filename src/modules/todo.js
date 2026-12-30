@@ -6,6 +6,9 @@ import {
   newItemId,
 } from "../items.js";
 import {
+  completeDefaultTask,
+  dismissWelcomeTasks,
+  isWelcomeTask,
   markDefaultTaskComplete,
   markDefaultTaskIncomplete,
 } from "../utils.js";
@@ -36,6 +39,9 @@ export class TodoManager {
       input: document.getElementById("todo-input"),
       pinnedWidget: document.getElementById("pinned-tasks-widget"),
       pinnedList: document.getElementById("pinned-tasks-list"),
+      welcomeFooter: document.getElementById("welcome-tasks-footer"),
+      welcomeProgress: document.getElementById("welcome-tasks-progress"),
+      welcomeSkip: document.getElementById("welcome-tasks-skip"),
     };
     this.draggedItemId = null;
     this.isEditing = false;
@@ -74,6 +80,12 @@ export class TodoManager {
 
     this.els.popup.addEventListener("click", (e) => e.stopPropagation());
 
+    this.els.welcomeSkip?.addEventListener("click", () => {
+      dismissWelcomeTasks();
+      // The button goes with the card; the tasks are found here.
+      this.els.btn.focus();
+    });
+
     state.subscribe((key) => {
       if (key === "todos") {
         this.draggedItemId = null;
@@ -83,6 +95,7 @@ export class TodoManager {
         else this.render();
       }
       if (key === "showTodo") this.updateVisibility();
+      if (key === "welcomeRewardShown") this.renderPinned();
     });
 
     this.updateVisibility();
@@ -111,7 +124,7 @@ export class TodoManager {
     }
 
     let full = false;
-    state.update("todos", (todos = []) => {
+    const saved = state.update("todos", (todos = []) => {
       full = todos.length >= MAX_TASKS;
       if (full) return undefined;
       return [...todos, {
@@ -125,6 +138,8 @@ export class TodoManager {
       showTaskMessage(
         "You can only have a maximum of 20 tasks. Please delete some before adding more.",
       );
+    } else if (saved) {
+      completeDefaultTask("wt-todo");
     }
   }
 
@@ -241,7 +256,7 @@ export class TodoManager {
     const todo = this.findTask(ref);
     if (!todo) return;
     const completed = !todo.completed;
-    if (completed && String(todo.id).startsWith("dt-")) {
+    if (completed && isWelcomeTask(todo.id)) {
       markDefaultTaskComplete(String(todo.id));
       return;
     }
@@ -254,7 +269,7 @@ export class TodoManager {
       stored.completed = completed;
     });
     if (unpinned) showTaskMessage(PIN_LIMIT_MESSAGE);
-    if (!completed && String(todo.id).startsWith("dt-")) {
+    if (!completed && isWelcomeTask(todo.id)) {
       markDefaultTaskIncomplete(String(todo.id));
     }
   }
@@ -483,6 +498,7 @@ export class TodoManager {
     const pinnedTasks = state.get("showTodo")
       ? this.getNormalizedTodos().filter((t) => t.pinned && !t.completed)
       : [];
+    this.renderWelcomeFooter(pinnedTasks);
 
     if (pinnedTasks.length === 0) {
       this.els.pinnedWidget.classList.add("hidden");
@@ -508,6 +524,21 @@ export class TodoManager {
         this.els.pinnedList.appendChild(li);
       });
     }
+  }
+
+  // Under the pinned tasks while welcome tasks are among them.
+  renderWelcomeFooter(pinnedTasks) {
+    const { welcomeFooter, welcomeProgress } = this.els;
+    if (!welcomeFooter) return;
+    const offered = !state.get("welcomeRewardShown") &&
+      pinnedTasks.some((task) => isWelcomeTask(task.id));
+    welcomeFooter.classList.toggle("hidden", !offered);
+    if (!offered) return;
+    const mine = this.getNormalizedTodos()
+      .filter((task) => isWelcomeTask(task.id));
+    welcomeProgress.textContent = `${
+      mine.filter((task) => task.completed).length
+    } of ${mine.length} done`;
   }
 
   updateVisibility() {

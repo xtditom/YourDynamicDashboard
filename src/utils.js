@@ -1,6 +1,11 @@
 import { openModalLayer } from "./modalLayers.js";
 import { canRequestIcon } from "./validators.js";
 import { isAllowed } from "./consent.js";
+import {
+  LEGACY_WELCOME_TASKS,
+  OLD_ENGINE_TASK_TEXT,
+  WELCOME_TASKS,
+} from "./config.js";
 
 // Notifications
 const NOTIFICATION_SOUND_URL =
@@ -356,7 +361,7 @@ export function showCustomModal(
     title.id = `ydd-modal-title-${Date.now()}`;
     box.setAttribute("aria-labelledby", title.id);
     if (isCelebration) {
-      title.textContent = "🎉 Congratulations 🎊";
+      title.textContent = modalOptions?.title || "You're all set";
     } else {
       title.textContent = modalOptions?.title ||
         (isConfirm ? "Confirm Action" : "Notice");
@@ -634,37 +639,56 @@ export function showCustomPrompt(message, defaultValue = "", options = {}) {
 
 import { state } from "./state.js";
 
-// Onboarding task helpers
-export function completeDefaultTask(taskIdOrText) {
+// Welcome tasks
+//
+// A short list of things to try, two of them pinned to the dashboard at a time.
+// `welcomeRewardShown` says it is finished with: completed or skipped.
+const welcomeTexts = new Map(
+  [...WELCOME_TASKS, ...LEGACY_WELCOME_TASKS].map((task) => [task.id, task.text]),
+);
+
+export function isWelcomeTask(id) {
+  return welcomeTexts.has(String(id));
+}
+
+// The list a person has: the old one if any of its tasks is known.
+function welcomeList(todos, completedIds) {
+  const known = [...todos.map((task) => task.id), ...completedIds].map(String);
+  return LEGACY_WELCOME_TASKS.some((task) => known.includes(task.id))
+    ? LEGACY_WELCOME_TASKS
+    : WELCOME_TASKS;
+}
+
+// Takes every id the action may stand for, in either list.
+export function completeDefaultTask(...taskIds) {
   if (!state.get("defaultTasksPinned")) return;
 
-  let idStr = null;
+  const found = [];
   state.update("todos", (todos = []) => {
-    const task = todos.find(
-      (t) => t.id === taskIdOrText || t.text === taskIdOrText,
-    );
-    if (!task) return undefined;
-    idStr = String(task.id);
-    if (task.completed) return undefined;
-    task.completed = true;
-    return todos;
+    let changed = false;
+    todos.forEach((task) => {
+      if (!taskIds.includes(String(task.id))) return;
+      found.push(String(task.id));
+      if (!task.completed) changed = task.completed = true;
+    });
+    return changed ? todos : undefined;
   });
-  if (idStr === null) return;
+  if (!found.length) return;
 
-  state.update(
-    "completedDefaultTaskIds",
-    (ids = []) => ids.includes(idStr) ? undefined : [...ids, idStr],
-  );
+  state.update("completedDefaultTaskIds", (ids = []) => {
+    const added = found.filter((id) => !ids.includes(id));
+    return added.length ? [...ids, ...added] : undefined;
+  });
   progressDefaultTasks();
 }
 
-export function markDefaultTaskComplete(taskIdOrText) {
-  completeDefaultTask(taskIdOrText);
+export function markDefaultTaskComplete(taskId) {
+  completeDefaultTask(taskId);
 }
 
-export function markDefaultTaskIncomplete(taskIdOrText) {
+export function markDefaultTaskIncomplete(taskId) {
   if (!state.get("defaultTasksPinned")) return;
-  const idStr = String(taskIdOrText);
+  const idStr = String(taskId);
   state.update("completedDefaultTaskIds", (ids = []) => {
     const next = ids.filter((id) => String(id) !== idStr);
     return next.length === ids.length ? undefined : next;
@@ -672,11 +696,35 @@ export function markDefaultTaskIncomplete(taskIdOrText) {
   progressDefaultTasks();
 }
 
+// Browser Default took Google's place in the search box, so these words no
+// longer describe it. Only the untouched text is changed.
+function rewordEngineTask() {
+  state.update("todos", (todos = []) => {
+    const task = todos.find(
+      (item) => item.id === "dt-4" && item.text === OLD_ENGINE_TASK_TEXT,
+    );
+    if (!task) return undefined;
+    task.text = welcomeTexts.get("dt-4");
+    return todos;
+  });
+}
+
 export function initializeDefaultTasks() {
-  if (state.get("defaultTasksPinned")) return;
   // Unreadable stored tasks are not replaced without a user action.
   if (state.holdsUnusableValue("todos")) return;
+  rewordEngineTask();
+  if (state.get("defaultTasksPinned")) return;
+
+  // Nothing stored: a new user. Anyone else keeps the list they have.
+  const isNew = localStorage.getItem("todos") === null;
   state.update("todos", (todos = []) => {
+    if (isNew) {
+      return WELCOME_TASKS.map((task, index) => ({
+        ...task,
+        completed: false,
+        pinned: index < 2,
+      }));
+    }
     let slots = 2;
     todos.forEach((task) => {
       if (
@@ -696,59 +744,63 @@ export function initializeDefaultTasks() {
 
 export function progressDefaultTasks() {
   if (!state.get("defaultTasksPinned")) return;
+  if (state.get("welcomeRewardShown")) return;
 
-  const defaultTaskSequence = ["dt-1", "dt-2", "dt-3", "dt-4", "dt-5"];
+  const completedIds = state.get("completedDefaultTaskIds") || [];
+  const ids = welcomeList(state.get("todos") || [], completedIds)
+    .map((task) => task.id);
 
   state.update("todos", (todos = []) => {
-    const remaining = todos.filter(
-      (t) => defaultTaskSequence.includes(String(t.id)) && !t.completed,
-    );
-    let tasksToPin = 2 - remaining.filter((t) => t.pinned).length;
-    if (tasksToPin <= 0 || remaining.length === 0) return undefined;
-    for (const id of defaultTaskSequence) {
-      if (tasksToPin <= 0) break;
-      const task = todos.find((t) => String(t.id) === id);
-      if (task && !task.completed && !task.pinned) {
-        task.pinned = true;
-        tasksToPin--;
-      }
-    }
+    const open = ids
+      .map((id) => todos.find((task) => String(task.id) === id))
+      .filter((task) => task && !task.completed);
+    const next = open
+      .filter((task) => !task.pinned)
+      .slice(0, Math.max(0, 2 - open.filter((task) => task.pinned).length));
+    if (!next.length) return undefined;
+    next.forEach((task) => (task.pinned = true));
     return todos;
   });
 
   const todos = state.get("todos") || [];
-  let completedDefaultsCount = 0;
-  defaultTaskSequence.forEach((id) => {
-    const task = todos.find((t) => String(t.id) === id);
-    if (!task || task.completed) {
-      completedDefaultsCount++;
-    }
-  });
+  const stored = (id) => todos.find((task) => String(task.id) === id);
+  // A deleted task counts as dealt with, not as completed.
+  if (!ids.every((id) => !stored(id) || stored(id).completed)) return;
+  state.set("welcomeRewardShown", true);
 
-  const completedIds = state.get("completedDefaultTaskIds") || [];
-  let validCompletions = completedIds.length;
-  defaultTaskSequence.forEach((id) => {
-    const task = todos.find((t) => String(t.id) === id);
-    if (task && task.completed && !completedIds.includes(id)) {
-      validCompletions++;
-    }
-  });
-
-  const rewardShown = state.get("welcomeRewardShown");
-  if (completedDefaultsCount === 5 && !rewardShown) {
-    state.set("welcomeRewardShown", true);
-
-    if (validCompletions >= 3) {
-      setTimeout(() => {
-        showCustomModal(
-          "You have completed the Welcome Tasks. We are happy to see you are here. Feel free to give a review on Store after using YourDynamicDashboard.",
-          false,
-          false,
-          null,
-          true,
-        );
-      }, 500);
-    }
+  const completed = ids.filter((id) =>
+    completedIds.includes(id) || stored(id)?.completed
+  );
+  if (completed.length >= Math.ceil(ids.length / 2)) {
+    setTimeout(showWelcomeDone, 500);
   }
+}
+
+function showWelcomeDone() {
+  showCustomModal(
+    "You've finished the welcome tasks. Enjoy your new tab!",
+    false,
+    false,
+    [{
+      text: "Done",
+      value: true,
+      variant: "primary",
+      width: "120px",
+      focus: true,
+    }],
+    true,
+  );
+}
+
+// Skipping removes the welcome tasks that still say what YDD wrote. One whose
+// words were changed is the person's own now.
+export function dismissWelcomeTasks() {
+  if (!state.set("welcomeRewardShown", true)) return;
+  state.update("todos", (todos = []) => {
+    const kept = todos.filter((task) =>
+      !isWelcomeTask(task.id) || task.text !== welcomeTexts.get(String(task.id))
+    );
+    return kept.length === todos.length ? undefined : kept;
+  });
 }
 // [src/utils.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)

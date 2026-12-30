@@ -129,25 +129,29 @@
   max-width: 90%;
   text-align: left;
 }
-.modal-box.ydd-dialog--celebration {
-  max-width: 550px;
-  padding: 2.5rem 2rem;
-}
 .modal-box.ydd-dialog h2 {
   margin-bottom: 1rem;
 }
-.modal-box.ydd-dialog--celebration h2 {
-  font-size: 1.8rem;
+/* A tick above the title; decoration, so it has no spoken text. */
+.ydd-dialog--celebration h2::before {
+  content: "✓";
+  content: "✓" / "";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 1rem;
+  border: 2px solid var(--accent-color);
+  border-radius: 50%;
+  font-size: 1.5rem;
+  color: var(--text-primary);
 }
 .ydd-dialog-text {
   margin-bottom: 1.5rem;
   color: var(--text-secondary);
   font-size: 0.95rem;
   white-space: pre-line;
-}
-.ydd-dialog--celebration .ydd-dialog-text {
-  font-size: 1.2rem;
-  line-height: 1.6;
 }
 .ydd-dialog-eyebrow {
   margin-bottom: 0.8rem;

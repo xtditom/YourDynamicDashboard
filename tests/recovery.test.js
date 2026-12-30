@@ -122,7 +122,7 @@ test("if the copy cannot be saved, the write is refused", async () => {
   const { state, storage, document, downloads } = await load(stored);
   storage.quota = storage.size;
   const before = storage.snapshot();
-  assert.equal(state.set("todos", []), false);
+  assert.equal(state.set("todos", task), false);
   assert.deepEqual(storage.snapshot(), before);
   const notice = await waitForModal(document, /was not saved/);
   assert.match(notice.message, /tasks/);

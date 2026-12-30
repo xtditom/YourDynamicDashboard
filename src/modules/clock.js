@@ -265,7 +265,7 @@ export class Clock {
       // Confirmed as offered: another tab may have saved a newer name since.
       if (name !== currentName) state.set("userName", name);
       import("../utils.js").then((utils) => {
-        utils.completeDefaultTask("dt-3");
+        utils.completeDefaultTask("dt-3", ...(name ? ["wt-name"] : []));
       });
     }
   }

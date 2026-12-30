@@ -2112,7 +2112,11 @@ export class SettingsManager {
     if (this.els.widgetControl) {
       this.els.widgetControl.addEventListener(
         "change",
-        (e) => state.set("widgetControl", e.target.value),
+        (e) => {
+          if (state.set("widgetControl", e.target.value)) {
+            completeDefaultTask("wt-cards");
+          }
+        },
       );
     }
 
@@ -2172,7 +2176,7 @@ export class SettingsManager {
         }
 
         import("../utils.js").then((utils) => {
-          utils.completeDefaultTask("dt-5");
+          utils.completeDefaultTask("dt-5", "wt-theme");
         });
       });
     }
@@ -2186,7 +2190,7 @@ export class SettingsManager {
         }
 
         import("../utils.js").then((utils) => {
-          utils.completeDefaultTask("dt-5");
+          utils.completeDefaultTask("dt-5", "wt-theme");
         });
       });
     }
@@ -2224,7 +2228,7 @@ export class SettingsManager {
           this.disableAutoTheme();
 
           import("../utils.js").then((utils) => {
-            utils.completeDefaultTask("dt-5");
+            utils.completeDefaultTask("dt-5", "wt-theme");
           });
 
           if (state.get("darkMode")) {
@@ -2867,7 +2871,7 @@ export class SettingsManager {
       ? this.applyGradientTheme(theme, true, false, options)
       : this.applyNormalTheme(theme, false, false, options);
     if (!saved) return false;
-    completeDefaultTask("dt-5");
+    completeDefaultTask("dt-5", "wt-theme");
     return true;
   }
 
@@ -4556,6 +4560,7 @@ export class SettingsManager {
         rememberDim("upload", level, file.size);
         await this._showUpload(file);
         this._userChangeSaved();
+        completeDefaultTask("wt-theme");
         return true;
       });
     } catch (error) {
@@ -4892,6 +4897,7 @@ export class SettingsManager {
     if (full) await atLimit();
     if (!saved || full) return false;
     this.renderShortcutEditor();
+    completeDefaultTask("wt-shortcut");
     return true;
   }
 
@@ -5436,6 +5442,7 @@ export class SettingsManager {
         [],
       );
       this._scheduleRandomBackgroundRefresh();
+      if (userChange) completeDefaultTask("wt-theme");
       return true;
     } catch (err) {
       if (isCurrent()) {

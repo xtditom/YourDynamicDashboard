@@ -14,6 +14,7 @@ import {
   SEARCH_SUGGESTIONS,
 } from "../config.js";
 import {
+  completeDefaultTask,
   createHoverPauseTimer,
   createLetterIcon,
   getIconUrl,
@@ -2804,6 +2805,7 @@ export class Search {
     this.updateUI();
     this.updateButtons();
     this.renderProviderDropdown();
+    completeDefaultTask("wt-engine");
   }
 
   updateUI() {

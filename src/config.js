@@ -3,6 +3,29 @@
 export const BROWSER_SEARCH_ID = "browser";
 
 // Core configuration
+// The welcome tasks a new user gets, in the order they are offered. Each can be
+// done with no permission, account or online service, and fits the 50
+// characters a task may have.
+export const WELCOME_TASKS = Object.freeze([
+  { id: "wt-name", text: "Double-click the greeting to add your name" },
+  { id: "wt-engine", text: "Click the search box icon to pick an engine" },
+  { id: "wt-theme", text: "Choose a theme or wallpaper in Settings" },
+  { id: "wt-shortcut", text: "Add a favorite site in Full Settings" },
+  { id: "wt-cards", text: "Choose your cards in Settings, Widget Control" },
+  { id: "wt-todo", text: "Add a task of your own to the To-Do list" },
+]);
+
+// The tasks up to 3.0.0. Someone who has them keeps them.
+export const LEGACY_WELCOME_TASKS = Object.freeze([
+  { id: "dt-1", text: "Checkout the Setting for Functions & Customization" },
+  { id: "dt-2", text: "Click INFO button in the corner of Settings" },
+  { id: "dt-3", text: "Double-Click the Greeting text to set your Name" },
+  { id: "dt-4", text: "Click the icon in the Search Box to change it" },
+  { id: "dt-5", text: "Go to Settings > Appearance & select a Theme" },
+]);
+// What dt-4 said while Google was what the search box showed.
+export const OLD_ENGINE_TASK_TEXT = "Click the Google icon in Search Box to change it";
+
 export const CONFIG = {
   defaults: {
     clockFormat: "12",
@@ -64,38 +87,7 @@ export const CONFIG = {
     tiktokToolUseCount: 0,
     perplexityUseCount: 0,
     themeGeneratorUseCount: 0,
-    todos: [
-      {
-        id: "dt-1",
-        text: "Checkout the Setting for Functions & Customization",
-        completed: false,
-        pinned: false,
-      },
-      {
-        id: "dt-2",
-        text: "Click INFO button in the corner of Settings",
-        completed: false,
-        pinned: false,
-      },
-      {
-        id: "dt-3",
-        text: "Double-Click the Greeting text to set your Name",
-        completed: false,
-        pinned: false,
-      },
-      {
-        id: "dt-4",
-        text: "Click the Google icon in Search Box to change it",
-        completed: false,
-        pinned: false,
-      },
-      {
-        id: "dt-5",
-        text: "Go to Settings > Appearance & select a Theme",
-        completed: false,
-        pinned: false,
-      },
-    ],
+    todos: [],
     welcomeText: "Click to edit",
     searchProvider: { id: BROWSER_SEARCH_ID, type: "engines" },
     googleAiSearchActive: false,
