@@ -1,6 +1,7 @@
 import { AI_TOOLS, CONFIG, SOCIAL_LINKS } from "../config.js";
 import { setBusy } from "../controls.js";
 import { openModalLayer } from "../modalLayers.js";
+import { onConsentChange } from "../consent.js";
 import { state } from "../state.js";
 import {
   createLetterIcon,
@@ -136,6 +137,10 @@ export class AiTools {
         this.enforceMinimumVisibleTools();
         this.renderAll();
       }
+    });
+
+    onConsentChange((changed) => {
+      if (changed.has("icons")) this.renderAll();
     });
 
     this.switchTab(this.activeTab === "social" ? "social" : "ai");

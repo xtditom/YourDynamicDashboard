@@ -52,6 +52,41 @@
   cursor: pointer;
   user-select: none;
 }
+/* One choice to a line, in the privacy dialog */
+.ydd-modal-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: -0.25rem 0 1rem;
+  text-align: left;
+}
+.ydd-modal-choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  cursor: pointer;
+}
+.ydd-modal-choices .ydd-check {
+  flex: none;
+  margin-top: 0.1rem;
+}
+.ydd-modal-choices strong,
+.ydd-modal-choices small {
+  display: block;
+  line-height: 1.4;
+}
+.ydd-modal-choices strong {
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+.ydd-modal-choices small,
+.ydd-dialog-note {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+.ydd-dialog-note {
+  margin: -0.25rem 0 1rem;
+}
 /* Confirm, notice and prompt dialogs (src/utils.js), which fade and grow in */
 .ydd-custom-modal-overlay {
   position: fixed;
@@ -72,6 +107,13 @@
   transition:
     opacity 0.3s ease,
     transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+/* A long question stays reachable in a short window. */
+.modal-box.ydd-dialog:has(.ydd-modal-choices),
+.modal-box.ydd-dialog:has(.ydd-dialog-note) {
+  box-sizing: border-box;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
 }
 /* It takes focus itself when none of its answers is safe to start on. */
 .modal-box.ydd-dialog:focus {

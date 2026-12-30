@@ -204,7 +204,7 @@
       <header>
         <h1>Privacy Policy</h1>
         <p class="subtitle">YourDynamicDashboard Extension</p>
-        <span class="last-updated">Last Updated: December 29, 2026</span>
+        <span class="last-updated">Last Updated: December 30, 2026</span>
       </header>
 
       <!-- Policy content -->
@@ -234,14 +234,85 @@
           </p>
           <p>
             <strong>The Short Version:</strong> YourDynamicDashboard does not
-            sell personal data, create advertising profiles, or include YDD
-            behavioral analytics. Most dashboard data, including search
-            history and location preferences, stays in your browser. Search
-            suggestions default to <strong>History Only</strong>, which makes
-            no autocomplete network requests. If you explicitly enable an
-            online mode, the text currently being typed and ordinary network
-            metadata are processed by the selected suggestion relay and its
-            provider as described below.
+            sell personal data, show advertising, build advertising profiles or
+            include analytics. Your settings, lists and search history are
+            stored in your browser. Weather and city search, website icons and
+            online search suggestions send nothing until you allow each of them,
+            and you can turn each one off again. A search goes to your browser's
+            default engine unless you pick another. The dashboard font comes
+            from Google Fonts. News, random wallpapers and voice search contact
+            their services only when you use them.
+          </p>
+        </section>
+
+        <section>
+          <h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M9 12l2 2 4-4"></path>
+              <circle cx="12" cy="12" r="10"></circle>
+            </svg>
+            Your Privacy Choices
+          </h2>
+          <p>
+            Three features send data to other services, and each has its own
+            choice. Nothing in one of them is sent until you allow it.
+          </p>
+
+          <div class="info-grid">
+            <div class="info-card">
+              <h3>📍 Location &amp; City Search</h3>
+              <p>
+                City names you search for, for the weather or a world clock, go
+                to Open-Meteo. Your saved location, rounded to two decimals
+                (about 1 km), goes to Open-Meteo to update the forecast. If you
+                use Detect Location, the rounded position also goes to
+                BigDataCloud to find the city name.
+              </p>
+            </div>
+            <div class="info-card">
+              <h3>🖼️ Website Icons</h3>
+              <p>
+                The host name of each of your own links (for example
+                <code>example.com</code>, not the rest of the address) goes to
+                Google's icon service. For a shortcut, the website itself may
+                also be asked for its icon.
+              </p>
+            </div>
+            <div class="info-card">
+              <h3>🌐 Online Suggestions</h3>
+              <p>
+                The text you are typing in the search box goes to the suggestion
+                relay you chose. Your submitted search history is not sent.
+              </p>
+            </div>
+          </div>
+
+          <p>
+            <strong>How you are asked.</strong> YDD asks when you first use one
+            of these features. If you used some of them in an earlier version, a
+            new tab lists only those, each with its own box. In Chrome and Edge,
+            YDD asks in its own dialog and keeps your answers in this browser.
+            In Firefox, the browser's own permission prompt decides, and Firefox
+            keeps the answer (as location, browsing activity and search terms
+            data).
+          </p>
+          <p>
+            <strong>Saying no, or changing your mind.</strong> “Not now” leaves
+            the feature off and keeps your saved city, links and settings. Turn
+            a choice on or off at any time in Full Settings, under Privacy.
+            Turning one off stops new requests at once in every open tab, and
+            cached suggestions are deleted. A backup does not contain your
+            choices, restoring one never turns them on, and Reset All clears
+            them.
           </p>
         </section>
 
@@ -287,11 +358,11 @@
                 Your submitted search queries are stored locally on your device
                 to provide the Quick Search History feature. They are never
                 uploaded to a YDD account or suggestion database. When you
-                submit a search, the query is sent to your selected search
-                provider so that provider can return results. A suggestion is
-                added to local history only if you select or submit it as a
-                search. Search history can be paused, cleared, or configured to
-                auto-delete after 30, 90, 180, or 365 days.
+                submit a search, the query goes to the search engine you chose,
+                or to your browser's default engine, so that it can return
+                results. A suggestion is added to local history only if you
+                select or submit it as a search. Search history can be paused,
+                cleared, or set to delete itself after 30, 90, 180 or 365 days.
               </p>
             </div>
             <div class="info-card">
@@ -320,14 +391,46 @@
               <h3>📦 Backups</h3>
               <p>
                 A backup file is created only when you request one. It may
-                contain local settings, search history, the selected suggestion
-                mode, remembered consent, a saved custom relay URL, and your
-                uploaded wallpaper, also while it is kept out of sight. Online
-                suggestion cache entries are excluded. You control where the
-                downloaded backup file is stored or shared.
+                contain local settings, search history, your saved city and
+                coordinates, the selected suggestion mode, a saved custom relay
+                address, and your uploaded wallpaper, also while it is kept out
+                of sight. It does not contain your privacy choices or cached
+                suggestions. You control where the file is stored or shared.
               </p>
             </div>
           </div>
+        </section>
+
+        <section>
+          <h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            Searching
+          </h2>
+          <p>
+            <strong>Browser Default</strong> is the default. YDD hands your
+            search to your browser's search function, which uses the engine set
+            in your browser's settings. YDD does not read or change that
+            setting.
+          </p>
+          <p>
+            If you pick another engine or platform from the list, YDD opens that
+            service's search address with your query in it, and with Google's AI
+            badge on it asks Google for AI Mode. <strong>Open</strong> goes to
+            the chosen service's home page. An engine you chose in an earlier
+            version is kept.
+          </p>
         </section>
 
         <!-- Search suggestions -->
@@ -364,8 +467,9 @@
             <div class="info-card">
               <h3>History + Online</h3>
               <p>
-                After consent, the current typed prefix goes through YDD's
-                Cloudflare relay to DuckDuckGo. Local history remains first.
+                With Online Suggestions allowed, the text you are typing goes
+                through YDD's Cloudflare relay to DuckDuckGo. Local history
+                remains first.
               </p>
             </div>
             <div class="info-card full-width">
@@ -400,10 +504,10 @@
           </div>
 
           <p>
-            Online modes require consent. Selecting
-            <strong>Remember choice</strong> saves consent locally. Choose
-            History Only to stop online requests; clearing extension data also
-            removes local history, preferences, and suggestion cache data.
+            Online modes need the Online Suggestions choice described above. To
+            stop online requests, choose History Only or turn that choice off.
+            Clearing the extension's data also removes local history,
+            preferences and the suggestion cache.
           </p>
         </section>
 
@@ -451,8 +555,10 @@
             publisher servers when displayed, and story links open the
             publisher's site. Publishers and network providers may receive
             ordinary delivery metadata, such as an IP address, and apply their
-            own privacy policies. Disabling News or deselecting a provider asks
-            the browser to remove the corresponding optional host access.
+            own privacy policies. In Chrome and Edge, images are loaded without
+            cookies; in Firefox your browser may send a publisher's cookies with
+            its images. Disabling News or deselecting a provider asks the
+            browser to remove the corresponding optional host access.
           </p>
         </section>
 
@@ -475,47 +581,58 @@
           </h2>
           <div class="info-grid">
             <div class="info-card">
-              <h3>🎙️ Microphone (Voice Search)</h3>
+              <h3>🔎 Search (Browser Default)</h3>
               <p>
-                <strong>Optional.</strong> Used only when you click the
-                microphone icon or press 'V'. We use your browser's native
-                <code>Web Speech API</code>. Audio is processed by your browser
-                vendor (e.g., Google for Chrome) to convert speech to text. We
-                do not record or store your voice. Depending on browser support,
-                processing may happen locally or through the browser vendor's
-                speech service; YDD does not force or control that choice.
+                Used only to pass a search you make to your browser's default
+                engine. It cannot change your search settings or see searches you
+                make elsewhere.
               </p>
             </div>
             <div class="info-card">
-              <h3>📍 Geolocation</h3>
+              <h3>🎙️ Microphone (Voice Search)</h3>
               <p>
-                <strong>Strictly Opt-In.</strong> This extension does not track
-                your location in the background. If you manually click "Detect
-                Location", YDD asks for confirmation before reading your
-                coordinates. YDD declares geolocation as an extension permission
-                because browsers require it for location access from extension
-                pages. YDD only requests your current position after you click a
-                location button and confirm the privacy notice. If allowed, your
-                coordinates are sent directly to the weather providers and
-                saved locally. We do not store or monitor this data on a YDD
-                server.
+                <strong>Optional.</strong> Used only when you click the
+                microphone or press <code>V</code>. Before the first use, YDD
+                tells you that your browser's speech service turns the audio
+                into text: the browser's maker (for example Google or Microsoft)
+                processes it, or your device does, depending on the browser. YDD
+                does not record or keep audio. “Hide Voice Search” in Full
+                Settings removes the feature.
               </p>
             </div>
             <div class="info-card full-width">
-              <h3>🌐 Online Search Suggestions</h3>
+              <h3>📍 Geolocation</h3>
               <p>
-                <strong>Strictly Opt-In.</strong> History Only is the default.
-                History + Online uses YDD's restricted Cloudflare relay and
-                DuckDuckGo; History + Custom uses the HTTPS relay entered by the
-                user. The extension does not request a broad browser host
-                permission for this feature. See “Search Suggestions” above for
-                the exact transmission and retention details.
+                <strong>Optional.</strong> YDD reads your position only when you
+                click Detect Location, with Location &amp; City Search allowed
+                and after your browser's own location prompt. The position is
+                saved in your browser. YDD declares the geolocation permission
+                because browsers require it for extension pages, and does not
+                track your location in the background.
+              </p>
+              <p>
+                While a location is saved and the choice is on, the rounded
+                coordinates are sent to Open-Meteo when a new tab finds the
+                forecast out of date, and then about every 30 minutes while the
+                tab is visible.
+              </p>
+            </div>
+            <div class="info-card full-width">
+              <h3>⭐ Top Sites (Most Visited)</h3>
+              <p>
+                <strong>Optional.</strong> Your browser asks for this permission
+                when you turn on Most Visited sites. YDD reads the list of your
+                most visited sites to show them as shortcuts. Firefox supplies
+                their icons itself, and nothing is sent for them. In Chrome,
+                their icons are fetched only with Website Icons allowed; without
+                it, a letter is shown. Most Visited is not available in
+                Microsoft Edge.
               </p>
             </div>
             <div class="info-card full-width">
               <h3>📁 Storage</h3>
               <p>
-                Used to save your preferences so they persist every time you
+                Used to save your preferences so they are there every time you
                 open a new tab.
               </p>
             </div>
@@ -550,6 +667,20 @@
             receiving the connection and intervening infrastructure. Each
             provider processes data under its own terms and privacy policy.
           </p>
+          <p>
+            Your browser also identifies the extension on some of these
+            requests, such as weather and online suggestion requests. Firefox
+            sends the extension's internal address, which contains an
+            identifier that is random for each installation, so a service
+            could recognise the same installation over time. Chrome and Edge
+            send the extension's public ID, which is the same for everyone.
+          </p>
+          <p>
+            In Chrome and Edge, YDD asks the browser to load images, icons and
+            fonts from other sites without cookies. Firefox has no such setting,
+            so it may send cookies it holds for those sites, according to your
+            browser settings.
+          </p>
 
           <div class="info-grid">
             <div class="info-card">
@@ -574,24 +705,26 @@
             <div class="info-card">
               <h3>BigDataCloud</h3>
               <p>
-                Used for "Reverse Geocoding" (converting raw GPS coordinates
-                into a readable City Name) only when the auto-detect location
-                feature is used.
+                Turns a detected position, rounded to about 1 km, into a city
+                name. Used only when you click Detect Location.
               </p>
             </div>
             <div class="info-card">
               <h3>Cloudflare / YDD Suggestion Relay</h3>
               <p>
                 Hosts the built-in autocomplete relay. Cloudflare processes the
-                typed prefix and normal network/security metadata while routing
-                the request. Worker observability is disabled, but Cloudflare
-                may process Network Data and short-lived cached responses under
-                its own policy.<br /><br /><a
-                  href="https://www.cloudflare.com/policies/privacy/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >cloudflare.com/policies/privacy</a
-                >
+                typed text and normal network and security data while routing
+                the request, under its own policy. The relay's source and
+                configuration are in the project's repository
+                (<code>worker/suggestions</code>). As published there, it passes
+                the text to DuckDuckGo, lets a response be cached for up to five
+                minutes, writes no logs of its own and has Workers observability
+                turned off.
+              </p>
+              <p>
+                <strong>Not yet confirmed:</strong> that the deployed relay runs
+                exactly this source with these
+                settings.<br /><br /><a href="https://www.cloudflare.com/policies/privacy/" target="_blank" rel="noopener noreferrer" >cloudflare.com/policies/privacy</a >
               </p>
             </div>
             <div class="info-card">
@@ -624,10 +757,15 @@
             <div class="info-card full-width">
               <h3>Website Icons (Favicons)</h3>
               <p>
-                <strong>Shortcuts.</strong> A shortcut without an uploaded icon,
-                including the built-in and Most Visited ones, asks Google's
-                favicon service for one. Google receives the website's host name
-                (not the rest of the address) with ordinary network metadata.
+                <strong>Only with Website Icons allowed.</strong> A shortcut
+                without an uploaded icon asks Google's favicon service for one.
+                Google receives the website's host name (not the rest of the
+                address) with ordinary network data. Links to YouTube, LinkedIn,
+                Facebook, Reddit and Amazon use icons that come with YDD, so
+                nothing is requested for them. Chrome and Edge send no cookies
+                with icon requests. Firefox may send cookies it already holds
+                for Google or the website, so Google may be able to connect
+                these requests with your Google account.
               </p>
               <p>
                 Your browser requests <code>/favicon.ico</code> directly from a
@@ -639,11 +777,10 @@
                 skipped too.
               </p>
               <p>
-                The direct request happens when a new tab loads, even if you have
-                not visited the site. The website receives it with ordinary
-                network metadata, and your browser may send some of its cookies,
-                according to your browser settings. If neither step gives an
-                icon, a letter is shown.
+                The direct request happens when a new tab loads, even if you
+                have not visited the site. The website receives it with ordinary
+                network data, and in Firefox your browser may send some of its
+                cookies. If neither step gives an icon, a letter is shown.
               </p>
               <p>
                 <strong>Custom apps, AI tools, social links and search
@@ -673,16 +810,19 @@
             <div class="info-card full-width">
               <h3>Google Fonts</h3>
               <p>
-                The selected dashboard font is loaded on demand from Google's
-                font delivery service. Lexend mode also loads Inter for the
-                clock and temperature display to preserve the original styling.
+                The selected dashboard font is loaded from Google's font service
+                when a new tab needs it, which shares your IP address and
+                browser details with Google. Chrome and Edge send no cookies
+                with it. Lexend mode also loads Inter for the clock and
+                temperature display.
               </p>
             </div>
             <div class="info-card full-width">
               <h3>Picsum.photos</h3>
               <p>
-                Used to fetch random, high-quality wallpaper images if you
-                explicitly use the "Random Wallpaper" feature in settings.
+                Used only if you use Random Wallpaper. The request names an
+                image size based on your screen, and your schedule may fetch a
+                new image on later tabs.
               </p>
             </div>
           </div>
@@ -707,8 +847,9 @@
             Open Source Transparency
           </h2>
           <p>
-            We believe in "Trust, but Verify". The entire source code for
-            YourDynamicDashboard is available publicly.
+            We believe in "Trust, but Verify". The source code of the
+            YourDynamicDashboard extension and of the built-in suggestion relay
+            is available publicly.
           </p>
           <p>
             You can audit the code yourself on GitHub: <br /><a
@@ -716,6 +857,32 @@
               target="_blank"
               >github.com/xtditom/YourDynamicDashboard</a
             >
+          </p>
+        </section>
+        <section>
+          <h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            Use of Your Data
+          </h2>
+          <p>
+            YourDynamicDashboard's use of the information it receives, including
+            through browser APIs, adheres to the Chrome Web Store User Data
+            Policy, including the Limited Use requirements. Data is used only to
+            provide the features you use. It is not sold, not used for
+            advertising or to judge creditworthiness, and not passed on except
+            as this policy describes.
           </p>
         </section>
       </main>

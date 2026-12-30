@@ -1,5 +1,6 @@
 import { openModalLayer } from "./modalLayers.js";
 import { canRequestIcon } from "./validators.js";
+import { isAllowed } from "./consent.js";
 
 // Notifications
 const NOTIFICATION_SOUND_URL =
@@ -137,12 +138,45 @@ export function getIconUrl(url) {
   }
 }
 
-// The image of a custom app, tool or search engine: its uploaded icon, else
-// Google's for a public address. Null: show a letter and request nothing. A
-// stored Google address is not used, as it can name a local host.
+// Icons of the built-in shortcuts, which need no request.
+const BUNDLED_ICONS = Object.freeze({
+  "youtube.com": "assets/shortcuts/youtube.png",
+  "linkedin.com": "assets/shortcuts/linkedin.png",
+  "facebook.com": "assets/shortcuts/facebook.png",
+  "reddit.com": "assets/shortcuts/reddit.png",
+  "amazon.com": "assets/shortcuts/amazon.png",
+});
+
+export function getBundledIcon(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    if (protocol !== "https:" && protocol !== "http:") return null;
+    const host = hostname.replace(/^www\./, "");
+    return Object.hasOwn(BUNDLED_ICONS, host) ? BUNDLED_ICONS[host] : null;
+  } catch {
+    return null;
+  }
+}
+
+// The image of a custom app, tool or search engine: its uploaded icon, else a
+// bundled one, else Google's for a public address if website icons are allowed.
+// Null: show a letter and request nothing. A stored Google address is not used,
+// as it can name a local host.
 export function getItemIcon({ icon, url }) {
   if (icon?.startsWith("data:image/")) return icon;
-  return canRequestIcon(url) ? getIconUrl(url) : null;
+  const bundled = getBundledIcon(url);
+  if (bundled) return bundled;
+  return canRequestIcon(url) && isAllowed("icons") ? getIconUrl(url) : null;
+}
+
+// Hands a query to the browser, which searches with the engine set in its own
+// settings and shows the results in this tab. YDD changes no browser setting.
+export async function searchWithBrowser(query) {
+  const api = globalThis.browser?.search?.query
+    ? globalThis.browser
+    : globalThis.chrome;
+  if (!api?.search?.query) throw new Error("This browser has no search API.");
+  await api.search.query({ text: query, disposition: "CURRENT_TAB" });
 }
 
 export function createLetterIcon(name, className) {
@@ -197,6 +231,11 @@ export function bindTabKeys(tabs) {
 }
 
 // Geocoding helpers
+// About 1 km. A location is rounded before it is sent; what is stored is not.
+export function roundCoordinate(value) {
+  return Math.round(Number(value) * 100) / 100;
+}
+
 export function isValidCoordinate(value, min, max) {
   if (
     value === null ||
@@ -357,6 +396,30 @@ export function showCustomModal(
       checkboxRow.append(checkboxInput, checkboxLabel);
     }
 
+    // Several independent choices, none of them on to begin with.
+    const choiceInputs = [];
+    let choiceList = null;
+    if (modalOptions?.choices) {
+      choiceList = createEl("div", "ydd-modal-choices");
+      modalOptions.choices.forEach(({ id, label, detail }) => {
+        const row = createEl("label");
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.className = "ydd-check";
+        input.value = id;
+        const words = createEl("span");
+        words.append(
+          createEl("strong", "", label),
+          createEl("small", "", detail),
+        );
+        row.append(input, words);
+        choiceList.appendChild(row);
+        choiceInputs.push(input);
+      });
+    }
+    const chosen = () =>
+      choiceInputs.filter((input) => input.checked).map((input) => input.value);
+
     const btnContainer = document.createElement("div");
     btnContainer.className = "ydd-dialog-actions";
 
@@ -396,11 +459,21 @@ export function showCustomModal(
             btn.disabled = checkboxInput.checked;
           });
         }
+        // Waits for at least one choice.
+        if (btnData.needsChoice) {
+          btn.disabled = true;
+          choiceInputs.forEach((input) =>
+            input.addEventListener("change", () => {
+              btn.disabled = !chosen().length;
+            })
+          );
+        }
         btn.onclick = () =>
           cleanup(
             typeof btnData.value === "function"
               ? btnData.value({
                 checkboxChecked: checkboxInput?.checked === true,
+                chosen: chosen(),
               })
               : btnData.value,
           );
@@ -434,10 +507,18 @@ export function showCustomModal(
     box.appendChild(title);
     box.appendChild(text);
     if (checkboxRow) box.appendChild(checkboxRow);
+    if (choiceList) box.appendChild(choiceList);
+    if (modalOptions?.note) {
+      box.appendChild(createEl("p", "ydd-dialog-note", modalOptions.note));
+    }
     box.appendChild(btnContainer);
     overlay.appendChild(box);
     const release = openModalLayer(box, {
       dismiss: () => cleanup(isConfirm ? false : null),
+    });
+    // Closed from outside: the question was answered somewhere else.
+    modalOptions?.signal?.addEventListener("abort", () => cleanup(null), {
+      once: true,
     });
     document.body.appendChild(overlay);
     playNotificationSound();

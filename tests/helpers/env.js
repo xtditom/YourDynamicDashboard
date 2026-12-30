@@ -92,6 +92,17 @@ function createLocks() {
   };
 }
 
+// The answers of a user who allowed everything (src/consent.js), for tests of
+// what happens after that.
+export const CONSENTED = Object.freeze({
+  dataConsent: JSON.stringify({
+    location: true,
+    icons: true,
+    suggestions: true,
+    voice: true,
+  }),
+});
+
 // Fresh storage and browser globals. Call at the start of every test.
 export function setupBrowser(initialStorage = {}) {
   const storage = new MemoryStorage(initialStorage);

@@ -2,7 +2,9 @@
 // from the browser's own time zone data, summer time included, so only adding
 // a city sends anything over the network. The clock's timer drives them.
 
+import { isAllowed } from "../consent.js";
 import { state } from "../state.js";
+import { ensureConsent } from "./consentPrompt.js";
 import {
   chooseGeocodingResult,
   createEl,
@@ -66,6 +68,11 @@ export function dayLabel(offset) {
 // Adds nothing, and says why through `fail`, unless a place with a known time
 // zone was found and chosen. `signal` aborts when the form is left.
 async function findCity({ city }, { signal, fail }) {
+  if (!isAllowed("location") && !(await ensureConsent("location"))) {
+    fail("City search needs Location & City Search to be allowed.");
+    return null;
+  }
+  if (signal.aborted) return null;
   try {
     const results = getGeocodingResults(
       await fetchJson(

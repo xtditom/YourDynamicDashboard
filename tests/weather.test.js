@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openTab, settle, setupBrowser } from "./helpers/env.js";
+import { CONSENTED, openTab, settle, setupBrowser } from "./helpers/env.js";
 
 const MINUTE = 60000;
 const CACHE_KEY = "ydd_weather_cache";
@@ -60,7 +60,7 @@ function fakeNetwork() {
 }
 
 function browserWith(storage) {
-  const browser = setupBrowser(storage);
+  const browser = setupBrowser({ ...CONSENTED, ...storage });
   browser.window.setInterval = () => 0;
   return { ...browser, requests: fakeNetwork() };
 }

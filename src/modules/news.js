@@ -591,7 +591,7 @@ async function requestNewsConsent(providers) {
     return requestNewsHostAccess(providers);
   }
   const result = await showCustomModal(
-    "News Feeds connects directly to the news endpoints of publishers you select. It retrieves headlines, publication times, and available images; YDD uses no relay, account, tracking profile, or custom server. Feed metadata is stored locally, while images load from publisher servers. Your browser will ask for access only to the selected publisher hosts. Denying the browser prompt keeps News off; disabling News or deselecting a publisher removes that host access.\n\nSelect Remember choice to skip this notice next time.",
+    "News Feeds connects directly to the news endpoints of publishers you select. It retrieves headlines, publication times, and available images; YDD uses no relay, account, tracking profile, or custom server. Feed metadata is stored locally, while images load from publisher servers. Each publisher sees your IP address and browser details, as when you visit its site. Your browser will ask for access only to the selected publisher hosts. Denying the browser prompt keeps News off; disabling News or deselecting a publisher removes that host access.\n\nSelect Remember choice to skip this notice next time.",
     false,
     false,
     [

@@ -1,5 +1,6 @@
 import { CONFIG, GOOGLE_APPS } from "../config.js";
 import { openModalLayer } from "../modalLayers.js";
+import { onConsentChange } from "../consent.js";
 import { state } from "../state.js";
 import {
   createHoverPauseTimer,
@@ -92,6 +93,8 @@ export class AppGrid {
     });
 
     document.addEventListener("click", (event) => {
+      // A dialog over the grid, such as a question about icons, is not outside.
+      if (event.target.closest?.(".ydd-custom-modal-overlay")) return;
       if (this._actionModalOpen || this.appModal) return;
       if (
         this.els.popup.classList.contains("visible") &&
@@ -128,6 +131,9 @@ export class AppGrid {
       ) {
         this.render();
       }
+    });
+    onConsentChange((changed) => {
+      if (changed.has("icons")) this.render();
     });
     this.updateVisibility();
   }

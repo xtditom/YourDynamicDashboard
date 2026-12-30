@@ -1,5 +1,10 @@
 import { state } from "./state.js";
 import { followMotionPreference, prefersReducedMotion } from "./motion.js";
+import { loadConsent } from "./consent.js";
+import {
+  askAboutCategoriesInUse,
+  watchForIconConsent,
+} from "./modules/consentPrompt.js";
 import { startDrawing, stopDrawing } from "./frames.js";
 import { openModalLayer } from "./modalLayers.js";
 import { applyFontFamily } from "./modules/fontLoader.js";
@@ -272,6 +277,13 @@ class SampleDarkBackground {
 
 // Application startup
 document.addEventListener("DOMContentLoaded", () => {
+  // Firefox is asked what it allows before anything that could send starts.
+  const loading = loadConsent();
+  if (loading) loading.then(start);
+  else start();
+});
+
+function start() {
   initializeGlowDefault();
   applyFontFamily(state.get("fontFamily"));
   followMotionPreference();
@@ -441,16 +453,22 @@ document.addEventListener("DOMContentLoaded", () => {
   initialize("Dark signal theme gesture", () => new DarkSignalThemeGesture());
   initialize("Keyboard", () => new KeyboardManager());
   initialize("Command Palette", () => new CommandPalette());
-  initialize("Welcome popup", () => manageWelcomePopup());
+  // Asked after the welcome: about settings that were in use before YDD asked,
+  // then about website icons when a link added here first needs one.
+  const askForConsent = () => {
+    watchForIconConsent();
+    void askAboutCategoriesInUse();
+  };
+  initialize("Welcome popup", () => manageWelcomePopup(askForConsent));
 
   setTimeout(() => document.body.classList.add("loaded"), 100);
-});
+}
 
 // Welcome popup
-function manageWelcomePopup() {
+function manageWelcomePopup(done) {
   const overlay = document.getElementById("welcome-modal-overlay");
 
-  if (!overlay) return;
+  if (!overlay) return done();
 
   const versionKey = "welcomeShown_v3.0.0";
   const alreadyShown = localStorage.getItem(versionKey);
@@ -462,6 +480,7 @@ function manageWelcomePopup() {
     overlay.inert = true;
     release?.();
     localStorage.setItem(versionKey, "true");
+    done();
   };
 
   if (!alreadyShown && state.get("zenMode") !== true) {
@@ -471,7 +490,7 @@ function manageWelcomePopup() {
     const dialog = document.getElementById("welcome-modal");
     release = openModalLayer(dialog, { dismiss: closeWelcome });
     dialog?.focus({ preventScroll: true });
-  }
+  } else done();
 
   overlay
     .querySelectorAll("[data-welcome-dismiss]")

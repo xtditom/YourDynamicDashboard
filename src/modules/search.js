@@ -4,7 +4,10 @@ import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import { onMotionChange, prefersReducedMotion } from "../motion.js";
 import { widgetVisibility } from "../widgetVisibility.js";
+import { isAllowed, onConsentChange, voiceNoticeAccepted } from "../consent.js";
+import { confirmVoiceNotice } from "./consentPrompt.js";
 import {
+  BROWSER_SEARCH_ID,
   CONFIG,
   SEARCH_PROVIDERS,
   SEARCH_SUGGESTION_MODES,
@@ -18,6 +21,7 @@ import {
   makeKeyboardInteractive,
   openLink,
   playNotificationSound,
+  searchWithBrowser,
   showCustomModal,
 } from "../utils.js";
 import { BANG_MAP } from "./palette.js";
@@ -88,6 +92,14 @@ export class Search {
 
     this._dropdownHomeParent = this.els.dropdown?.parentNode || this.els.form;
     this._dropdownHomeNextSibling = this.els.dropdown?.nextSibling || null;
+    // Google was the default before Browser Default, and a default is not
+    // stored: with its AI badge on, Google had been chosen.
+    if (
+      state.get("googleAiSearchActive") === true &&
+      !state.load("searchProvider").stored
+    ) {
+      state.set("searchProvider", { id: GOOGLE_PROVIDER_ID, type: "engines" });
+    }
     this.current = this.getValidProvider(state.get("searchProvider"));
     this.customSearchEditMode = false;
     this._customSearchDragSourceId = null;
@@ -106,6 +118,7 @@ export class Search {
     this.isListening = false;
     this._voiceStartPending = false;
     this._voiceStartId = 0;
+    this._voiceNoticeOpen = false;
     this._voicePlaceholderBeforeStart = null;
     this._typewriterTimer = null;
     this._typewriterInterval = null;
@@ -218,6 +231,18 @@ export class Search {
       }
     });
     onMotionChange((reduced) => this.applyTypewriterMotion(reduced));
+    onConsentChange((changed) => {
+      if (changed.has("icons")) {
+        this.renderProviderDropdown();
+        this.updateUI();
+      }
+      if (changed.has("suggestions")) {
+        this._cancelOnlineSuggestions();
+        this._onlineSuggestions = [];
+        this._onlineRequestCompletedQuery = "";
+        if (this._historyDropdownEl) this.renderSuggestionsForCurrentInput();
+      }
+    });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.pauseTypewriter();
       else this.resumeTypewriter();
@@ -471,11 +496,12 @@ export class Search {
       this._onlineSuggestions = [];
     }
 
-    const online = isOnlineSuggestionMode(mode) ? this._onlineSuggestions : [];
+    const onlineOn = isOnlineSuggestionMode(mode) && isAllowed("suggestions");
+    const online = onlineOn ? this._onlineSuggestions : [];
 
     this._renderSuggestionSections(history, online);
 
-    if (isOnlineSuggestionMode(mode)) {
+    if (onlineOn) {
       this._scheduleOnlineSuggestions(rawQuery);
     } else {
       this._cancelOnlineSuggestions();
@@ -1146,9 +1172,22 @@ export class Search {
 
     this._markGoogleAiSearchUsed(provider);
     this.saveSearch(query, engineId);
+    this._runSearch(provider, query);
+  }
 
-    const url = this.buildProviderUrl(provider, query);
-    window.location.href = url;
+  // Browser Default hands the query to the browser; the others have an address.
+  _runSearch(provider, query) {
+    if (provider.id !== BROWSER_SEARCH_ID) {
+      window.location.href = this.buildProviderUrl(provider, query);
+      return;
+    }
+    searchWithBrowser(query).catch((error) => {
+      console.warn("Browser search failed:", error);
+      void showCustomModal(
+        "The browser could not run this search with its default engine. " +
+          "Choose another engine from the list beside the search box.",
+      );
+    });
   }
 
   buildProviderUrl(provider, query) {
@@ -1491,6 +1530,22 @@ export class Search {
     if (this.isListening || this._voiceStartPending) return;
     const SpeechRecognition = this.getSpeechRecognitionConstructor();
     if (!SpeechRecognition || !this.isVoiceButtonAvailable()) return;
+
+    // Before the first use: where the audio goes.
+    if (!voiceNoticeAccepted()) {
+      if (this._voiceNoticeOpen) return;
+      this._voiceNoticeOpen = true;
+      let accepted = false;
+      try {
+        accepted = await confirmVoiceNotice();
+      } finally {
+        this._voiceNoticeOpen = false;
+      }
+      if (
+        !accepted || this.isListening || this._voiceStartPending ||
+        !this.isVoiceButtonAvailable()
+      ) return;
+    }
 
     const startId = ++this._voiceStartId;
     this._voiceStartPending = true;
@@ -2781,7 +2836,8 @@ export class Search {
     const hasText = this.els.input.value.trim().length > 0;
     const provider = this.getProvider(this.current.id, this.current.type);
 
-    if (hasText) {
+    // The browser's engine has no address to open, so the button stays Search.
+    if (hasText || this.current.id === BROWSER_SEARCH_ID) {
       this.els.searchBtn.classList.remove("hidden");
       this.els.openBtn.classList.add("hidden");
     } else {
@@ -3007,16 +3063,18 @@ export class Search {
   handleSubmit(e) {
     if (e.preventDefault) e.preventDefault();
     const query = this.els.input.value.trim();
-    if (!query) return;
+    if (!query) {
+      // Search stays on screen for Browser Default with nothing typed.
+      if (this.current.id === BROWSER_SEARCH_ID) this.els.input.focus();
+      return;
+    }
 
     const provider = this.getProvider(this.current.id, this.current.type);
     if (!provider) return;
 
     this._markGoogleAiSearchUsed(provider);
     this.saveSearch(query, this.current.id);
-    const url = this.buildProviderUrl(provider, query);
-
-    window.location.href = url;
+    this._runSearch(provider, query);
   }
 }
 // [src/modules/search.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)

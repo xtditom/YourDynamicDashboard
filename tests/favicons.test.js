@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openTab, setupBrowser } from "./helpers/env.js";
+import { CONSENTED, openTab, setupBrowser } from "./helpers/env.js";
 import { FakeElement, lazyElements } from "./helpers/dom.js";
 
 const google = (host) =>
@@ -64,7 +64,7 @@ const UNSUPPORTED = [
 ];
 
 async function load(storage = {}) {
-  const browser = setupBrowser(storage);
+  const browser = setupBrowser({ ...CONSENTED, ...storage });
   const tab = openTab();
   return { ...browser, tab, state: await tab.state() };
 }

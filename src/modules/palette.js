@@ -12,6 +12,8 @@ import { openLink } from "../utils.js";
 // Bang command map
 export const BANG_MAP = {
   // Search commands
+  "d": { id: "browser", type: "engines" },
+  "default": { id: "browser", type: "engines" },
   "g": { id: "google", type: "engines" },
   "google": { id: "google", type: "engines" },
   "b": { id: "bing", type: "engines" },
@@ -1000,6 +1002,7 @@ export class CommandPalette {
         <div class="info-item" style="background: rgba(0, 0, 0, 0.15); padding: 1.2rem; border-radius: 8px;">
           <strong style="display: block; color: var(--text-primary); margin-bottom: 0.25rem; font-size: 0.95rem;">🎯 Search Engine Bang Shortcuts (!yt, !g, /sp, /w, etc.)</strong>
           <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6;">
+            • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!d</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/d</code>: Browser Default<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!g</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/g</code>: Google<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!yt</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/yt</code>: YouTube<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!sp</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/sp</code>: Spotify<br>

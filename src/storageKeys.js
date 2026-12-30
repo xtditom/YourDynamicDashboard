@@ -27,10 +27,16 @@ import { WALLPAPER_DIM_KEY } from "./wallpaperDim.js";
 // of the owned entries: nothing backs it up, restores it or clears it.
 export const DATA_EPOCH_KEY = "ydd_data_epoch";
 
+// What the user has allowed to be sent (consent.js). Internal: a reset clears
+// it, and no backup holds it, so a restore can never give consent.
+export const CONSENT_KEY = "dataConsent";
+
 export const STATE_SCHEMA_VERSION = 1;
 export const STATE_VERSION_PREFIX = "ydd_state_version:";
 
 // Storage key registry
+// hideGpsConsent is no longer read (consent.js); it stays so that backups and
+// Reset still cover what earlier versions stored.
 const EXTRA_STORAGE_KEYS = [
   "activeToolTab",
   "aiToolsOrder",
@@ -116,6 +122,7 @@ const INTERNAL_STORAGE_KEYS = new Set([
   WEATHER_CACHE_KEY,
   WALLPAPER_DIM_KEY,
   WALLPAPER_ACTION_KEY,
+  CONSENT_KEY,
 ]);
 const BACKGROUND_URL_KEYS = new Set([
   "backgroundImage",

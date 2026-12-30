@@ -185,7 +185,12 @@ async function voiceTab(t, values = {}) {
   let recognition = null;
   const app = await searchTab(
     t,
-    { disableAnimations: false, ...values },
+    {
+      disableAnimations: false,
+      // The notice before the first voice search has been answered.
+      dataConsent: { voice: true },
+      ...values,
+    },
     (browser) => {
       navigator.mediaDevices = {
         getUserMedia: () =>
@@ -404,4 +409,136 @@ test("a change of widgets leaves a voice message alone", async (t) => {
   app.state.set("widgetControl", "search-only");
   app.wait(20000);
   assert.equal(app.shown(), "Requesting microphone...");
+});
+
+// ---- Browser Default ----
+
+// The extension API's search, which the browser answers.
+function browserSearch(t, fails = false) {
+  const queries = [];
+  globalThis.chrome = {
+    search: {
+      query: async (options) => {
+        queries.push(options);
+        if (fails) throw new Error("no");
+      },
+    },
+  };
+  t.after(() => delete globalThis.chrome);
+  return queries;
+}
+
+const browserDefault = { id: "browser", type: "engines" };
+
+test("a new dashboard searches with the browser's own engine", async (t) => {
+  const app = await searchTab(t);
+  const queries = browserSearch(t);
+  assert.deepEqual(app.state.get("searchProvider"), browserDefault);
+  // There is no address to open, so the button is Search from the start.
+  assert.equal(app.openBtn.classList.contains("hidden"), true);
+  assert.equal(app.searchBtn.classList.contains("hidden"), false);
+
+  // Search with nothing typed goes nowhere.
+  app.search.els.form.fire("submit");
+  assert.equal(queries.length, 0);
+  assert.equal(app.state.get("searchHistory")?.length || 0, 0);
+
+  app.typed("two words");
+  assert.equal(
+    app.goes(() => app.search.els.form.fire("submit")),
+    undefined,
+    "no address of YDD's choosing",
+  );
+  assert.deepEqual(queries, [
+    { text: "two words", disposition: "CURRENT_TAB" },
+  ]);
+  assert.deepEqual(
+    app.state.get("searchHistory").map((item) => item.engineId),
+    ["browser"],
+  );
+
+  // From history, with whatever it was first searched with.
+  app.search._executeViaEngine("again", "browser");
+  assert.equal(queries.at(-1).text, "again");
+});
+
+test("an engine chosen earlier is kept, and AI Mode stays Google's", async (t) => {
+  const app = await searchTab(t, {
+    searchProvider: google,
+    // Its hint needs a laid-out box.
+    googleAiSearchHintShownCount: 99,
+  });
+  const queries = browserSearch(t);
+  // The list of recent searches is placed against the box.
+  app.input.getBoundingClientRect = () => ({ left: 0, bottom: 0, width: 0 });
+  assert.deepEqual(app.state.get("searchProvider"), google);
+  app.search.setProvider("browser", "engines");
+  assert.equal(app.openBtn.classList.contains("hidden"), true);
+
+  // The badge beside Google goes to Google.
+  app.search.toggleGoogleAiSearch();
+  assert.deepEqual(app.state.get("searchProvider"), google);
+  app.typed("two words");
+  assert.equal(
+    app.goes(() => app.search.els.form.fire("submit")),
+    "https://www.google.com/search?q=two+words&udm=50",
+  );
+  assert.equal(queries.length, 0);
+
+  // !d goes back to the browser, which AI Mode does not follow.
+  app.typed("!d ");
+  assert.deepEqual(app.state.get("searchProvider"), browserDefault);
+  app.typed("two words");
+  app.search.els.form.fire("submit");
+  assert.equal(queries.length, 1);
+});
+
+test("a browser that cannot search says so", async (t) => {
+  const app = await searchTab(t);
+  browserSearch(t, true);
+  t.mock.method(console, "warn", () => {});
+  app.typed("two words");
+  app.search.els.form.fire("submit");
+  for (let n = 0; n < 10; n++) await Promise.resolve();
+  assert.match(dialog(app).text, /default engine/);
+});
+
+test("the first voice search says who turns speech into text", async (t) => {
+  // Without the typing placeholder, only the dialog uses the timers.
+  const app = await voiceTab(t, {
+    dataConsent: {},
+    disableAnimations: true,
+  });
+  await app.start();
+  assert.match(dialog(app).text, /speech/i);
+  await answerDialog(app, (shown) => shown.press("Not now"));
+  assert.equal(app.microphone.requests, 0);
+  assert.equal(
+    JSON.parse(app.browser.storage.getItem("dataConsent"))?.voice,
+    undefined,
+  );
+
+  await app.start();
+  await answerDialog(app, (shown) => shown.press("Continue"));
+  assert.equal(app.microphone.requests, 1);
+  assert.equal(
+    JSON.parse(app.browser.storage.getItem("dataConsent")).voice,
+    true,
+  );
+});
+
+test("an upgrade with the AI badge on keeps Google", async (t) => {
+  // Google was the default then, so no engine was ever stored.
+  const app = await searchTab(t, {
+    googleAiSearchActive: true,
+    googleAiSearchHintShownCount: 99,
+  });
+  assert.deepEqual(app.state.get("searchProvider"), google);
+  assert.equal(app.openBtn.title, "Open Google AI Mode");
+  app.state.set("googleAiSearchActive", false);
+  assert.deepEqual(app.open(), [
+    "Open Google",
+    "https://www.google.com",
+    "_blank",
+  ]);
 });

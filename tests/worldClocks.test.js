@@ -8,7 +8,7 @@ process.env.TZ = "Asia/Dhaka";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openTab, settle, setupBrowser } from "./helpers/env.js";
+import { CONSENTED, openTab, settle, setupBrowser } from "./helpers/env.js";
 import { FakeElement } from "./helpers/dom.js";
 import { closed, modals, waitForModal } from "./helpers/modals.js";
 import { openSettings } from "./helpers/restore.js";
@@ -198,7 +198,7 @@ const place = (name, timezone, extra = {}) => ({
 // The dialog, with the city search answered by `results` (a list, an Error, or
 // a function). Requests are recorded.
 async function dialog(t, storage = {}, results = []) {
-  const context = await load(storage);
+  const context = await load({ ...CONSENTED, ...storage });
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     requests.push(String(url));

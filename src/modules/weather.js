@@ -1,4 +1,6 @@
 import { setBusy } from "../controls.js";
+import { isAllowed, onConsentChange } from "../consent.js";
+import { ensureConsent } from "./consentPrompt.js";
 import { state } from "../state.js";
 import { widgetVisibility } from "../widgetVisibility.js";
 import { WEATHER_CACHE_KEY } from "../storageKeys.js";
@@ -8,6 +10,7 @@ import {
   GEOCODING_TIMEOUT_MS,
   getGeocodingResults,
   isValidCoordinate,
+  roundCoordinate,
   showCustomModal,
 } from "../utils.js";
 import { SettingsManager } from "./settings.js";
@@ -106,6 +109,7 @@ export class Weather {
       location: document.getElementById("location"),
       icon: document.getElementById("weather-icon"),
       updated: document.getElementById("weather-updated"),
+      allowBtn: document.getElementById("weather-consent-btn"),
     };
     this._weatherRequestId = 0;
     this._weatherController = null;
@@ -114,6 +118,7 @@ export class Weather {
     this._forecast = null;
     this._pending = null;
     this._shownPlace = null;
+    this._shownOff = false;
     this._showsFigures = false;
     this._searchRequestId = 0;
     this._searchController = null;
@@ -142,6 +147,18 @@ export class Weather {
     if (this.els.gpsBtn) {
       this.els.gpsBtn.addEventListener("click", () => this.detectLocation());
     }
+    this.els.allowBtn?.addEventListener(
+      "click",
+      () => void ensureConsent("location"),
+    );
+    // Withdrawn: what is under way is stopped. Allowed: the forecast is asked
+    // for.
+    onConsentChange((changed) => {
+      if (!changed.has("location")) return;
+      this.cancelRequest();
+      if (!isAllowed("location")) this._searchController?.abort();
+      void this.fetchData();
+    });
 
     document.addEventListener("visibilitychange", this._visibilityHandler);
     window.addEventListener("online", this._onlineHandler);
@@ -204,6 +221,7 @@ export class Weather {
     // One search at a time. The field and button stay usable while busy, so
     // that neither loses the keyboard.
     if (!city || this.els.locInput?.readOnly) return;
+    if (!isAllowed("location") && !(await ensureConsent("location"))) return;
     const requestId = ++this._searchRequestId;
     this._searchController?.abort();
     const controller = new AbortController();
@@ -310,6 +328,7 @@ export class Weather {
       this.cancelRequest();
       this._shownPlace = null;
       this.showNote("");
+      this.els.allowBtn?.classList.add("hidden");
       if (this.els.setupUI) this.els.setupUI.classList.remove("hidden");
       if (this.els.detailsUI) this.els.detailsUI.style.display = "none";
       if (this.els.currentUI) this.els.currentUI.style.display = "none";
@@ -321,7 +340,8 @@ export class Weather {
     if (this.els.currentUI) this.els.currentUI.style.display = "";
 
     const forecast = this.showSaved(place);
-    if (forecast && isFresh(forecast)) {
+    // Without consent the saved forecast stays and nothing is asked for.
+    if (!isAllowed("location") || (forecast && isFresh(forecast))) {
       this.cancelRequest();
       return;
     }
@@ -333,8 +353,9 @@ export class Weather {
     const controller = new AbortController();
     this._weatherController = controller;
     this._pending = place;
-    const url =
-      `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=celsius&timezone=auto`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${
+      roundCoordinate(place.latitude)
+    }&longitude=${roundCoordinate(place.longitude)}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=celsius&timezone=auto`;
 
     try {
       const values = readForecast(
@@ -374,25 +395,36 @@ export class Weather {
   // forecast used. Nothing shown for another place is left on the card.
   showSaved(place) {
     const forecast = this.forecastFor(place);
+    const off = !isAllowed("location");
     if (forecast) {
       this.render(forecast.current, forecast.daily, place);
-      this.showNote(isFresh(forecast) ? "" : updatedNote(forecast.fetchedAt));
+      // With updates off, the button says why the figures age.
+      this.showNote(
+        off || isFresh(forecast) ? "" : updatedNote(forecast.fetchedAt),
+      );
     } else {
       // Figures of another place, or ones that have since expired, are cleared.
-      if (this._showsFigures || !isSamePlace(this._shownPlace, place)) {
-        this.showPlaceholders();
+      if (
+        this._showsFigures || off !== this._shownOff ||
+        !isSamePlace(this._shownPlace, place)
+      ) {
+        this.showPlaceholders(off);
       }
       this.showCity(place.city);
       this.showNote("");
     }
+    this.els.allowBtn?.classList.toggle("hidden", !off);
     this._shownPlace = place;
+    this._shownOff = off;
     return forecast;
   }
 
-  showPlaceholders() {
+  showPlaceholders(off = false) {
     this._showsFigures = false;
     if (this.els.condition) {
-      this.els.condition.textContent = "Loading Weather...";
+      this.els.condition.textContent = off
+        ? "Weather is off"
+        : "Loading Weather...";
     }
     if (this.els.humidity) this.els.humidity.textContent = "--%";
     if (this.els.bar) this.els.bar.style.width = "0%";

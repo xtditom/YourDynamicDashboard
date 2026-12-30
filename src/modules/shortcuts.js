@@ -1,5 +1,11 @@
+import { isAllowed, isFirefox, onConsentChange } from "../consent.js";
 import { state } from "../state.js";
-import { createLetterIcon, getIconUrl, showCustomModal } from "../utils.js";
+import {
+  createLetterIcon,
+  getBundledIcon,
+  getIconUrl,
+  showCustomModal,
+} from "../utils.js";
 import { CONFIG } from "../config.js";
 import {
   FALLBACK_ICON_PATH,
@@ -46,11 +52,18 @@ const PLACEHOLDER_SIZE = 16;
 
 // Where a shortcut's icon may come from, best first; none means a letter. The
 // stored `icon` address is never requested: it can name a local host.
-export function getShortcutIconSources({ url, customIcon }) {
+// `browserIcon`, set for a visited site in Firefox, is the browser's own image
+// of it: then nothing is requested, even when it is empty.
+export function getShortcutIconSources({ url, customIcon, browserIcon }) {
   const own = customIcon ? [customIcon] : [];
   // Nothing is requested for an address YDD will not open.
   if (!isNavigableUrl(url)) return customIcon ? own : [FALLBACK_ICON_PATH];
-  if (isLocalAddress(url)) return own;
+  const bundled = getBundledIcon(url);
+  if (bundled) return [...own, bundled];
+  if (browserIcon !== undefined) {
+    return browserIcon ? [...own, browserIcon] : own;
+  }
+  if (isLocalAddress(url) || !isAllowed("icons")) return own;
   return [...own, getIconUrl(url), new URL("/favicon.ico", url).href];
 }
 
@@ -140,6 +153,11 @@ export class Shortcuts {
         this.updateVisibility();
       }
       if (key === "linkTargets") this.updateLinkTargets();
+    });
+
+    // Website icons allowed or withdrawn, here or in another tab.
+    onConsentChange((changed) => {
+      if (changed.has("icons")) this.render();
     });
 
     this.updateVisibility();
@@ -248,7 +266,11 @@ export class Shortcuts {
 
     let normalized = [];
     try {
-      const sites = await api.topSites.get();
+      // Firefox hands over the icons it already has, so none is asked for.
+      const firefox = isFirefox();
+      const sites = await (firefox
+        ? api.topSites.get({ includeFavicon: true })
+        : api.topSites.get());
       const seenHosts = new Set();
       normalized = (Array.isArray(sites) ? sites : [])
         .map((site) => {
@@ -267,6 +289,13 @@ export class Shortcuts {
             icon: getIconUrl(site.url),
             source: "most-visited",
             hostKey,
+            ...(firefox
+              ? {
+                browserIcon: String(site.favicon || "").startsWith("data:image/")
+                  ? site.favicon
+                  : "",
+              }
+              : {}),
           };
         })
         .filter(Boolean);

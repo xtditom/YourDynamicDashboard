@@ -2,6 +2,17 @@ import { state } from "../state.js";
 import { itemByRef, withoutSavedTheme } from "../items.js";
 import { redrawWhenUnused, trackUserInput } from "../fields.js";
 import {
+  CONSENT_CATEGORIES,
+  CONSENT_NAMES,
+  isAllowed,
+  onConsentChange,
+} from "../consent.js";
+import {
+  allowFromSettings,
+  ensureConsent,
+  withdrawConsent,
+} from "./consentPrompt.js";
+import {
   isUserPickerInput,
   pendingThemeColor,
   toPickerColor,
@@ -984,7 +995,7 @@ export class FullSettingsModal {
     this.els.fsFontFamily = fontSelect;
     const fontRow = this._row(
       "Font Style",
-      "Choose the dashboard font.",
+      "Choose the dashboard font, loaded from Google Fonts.",
       fontSelect,
     );
     this.els.fsFontFamilyRow = fontRow;
@@ -1125,7 +1136,11 @@ export class FullSettingsModal {
       this._section("Wallpaper", [
         this._row("Your Wallpaper", "Upload your own image.", bgControls),
         keptRow,
-        this._row("Random Wallpaper", "Images from Lorem Picsum.", rndControls),
+        this._row(
+          "Random Wallpaper",
+          "Images from Lorem Picsum, sized for your screen.",
+          rndControls,
+        ),
         blurRow,
         dimRow,
       ]),
@@ -1324,6 +1339,19 @@ export class FullSettingsModal {
   // Data settings
   buildDataPane() {
     const pane = this._el("div");
+
+    // One switch for each thing YDD may send. Turning one off stops its
+    // requests in every open tab and keeps the settings that use it.
+    this.els.fsConsent = {};
+    pane.appendChild(this._section(
+      "Privacy",
+      CONSENT_NAMES.map((name) => {
+        const toggle = this._toggle(`fs-consent-${name}`);
+        this.els.fsConsent[name] = toggle.input;
+        const { title, short } = CONSENT_CATEGORIES[name];
+        return this._row(title, short, toggle.wrapper);
+      }),
+    ));
 
     const backupBtn = this._el("button", {
       type: "button",
@@ -1557,6 +1585,18 @@ export class FullSettingsModal {
       "click",
       () => this._openListManager(WORLD_CLOCK_LIST, this.els.fsManageClocks),
     );
+    for (const name of CONSENT_NAMES) {
+      const input = this.els.fsConsent?.[name];
+      input?.addEventListener("change", () => {
+        if (!input.checked) {
+          withdrawConsent(name);
+          return;
+        }
+        void allowFromSettings(name).then(() => {
+          input.checked = isAllowed(name);
+        });
+      });
+    }
     this.els.fsQuoteSource.addEventListener("change", () => {
       state.set("quoteSource", this.els.fsQuoteSource.value);
       this._syncQuoteSettings();
@@ -1959,6 +1999,17 @@ export class FullSettingsModal {
 
   // State synchronization
   subscribeState() {
+    // Allowed or withdrawn: here, in another tab or in the browser's settings.
+    onConsentChange((changed) => {
+      this._syncConsentToggles();
+      if (changed.has("icons") && this.isOpen) {
+        redrawWhenUnused(
+          this.els.fsShortcutList,
+          () => this._renderShortcutEditor(),
+        );
+      }
+    });
+
     state.subscribe((key, value, meta) => {
       if (!this.isOpen) return;
       this._renderRecoveryRow();
@@ -2108,7 +2159,15 @@ export class FullSettingsModal {
   }
 
   // Modal population
+  _syncConsentToggles() {
+    for (const name of CONSENT_NAMES) {
+      const input = this.els.fsConsent?.[name];
+      if (input) input.checked = isAllowed(name);
+    }
+  }
+
   populateAll() {
+    this._syncConsentToggles();
     ["clockFormat", "clockType", "tempUnit", "tempDisplayMode"].forEach(
       (key) => this._showChoice(key, state.get(key)),
     );
@@ -2213,7 +2272,7 @@ export class FullSettingsModal {
     this._childDialog?.close();
     this._saveSearchSuggestionProxy();
     const validationId = ++this._searchSuggestionValidationId;
-    const shouldValidateRelay =
+    const shouldValidateRelay = isAllowed("suggestions") &&
       state.get("searchSuggestionMode") === "history-custom" &&
       this._searchSuggestionRelayValidationPending === true;
     const relayToValidate = state.get("searchSuggestionProxyUrl");
@@ -2752,6 +2811,7 @@ export class FullSettingsModal {
     if (this.els.fsLocInput.readOnly) return;
     const city = this.els.fsLocInput.value.trim();
     if (!city) return;
+    if (!isAllowed("location") && !(await ensureConsent("location"))) return;
     const requestId = ++this._locationRequestId;
     this._locationController?.abort();
     const controller = new AbortController();

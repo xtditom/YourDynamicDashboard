@@ -1,3 +1,7 @@
+// The search engine set in the browser's own settings. YDD does not know which
+// one that is: the query is handed to the browser (utils.searchWithBrowser).
+export const BROWSER_SEARCH_ID = "browser";
+
 // Core configuration
 export const CONFIG = {
   defaults: {
@@ -93,12 +97,13 @@ export const CONFIG = {
       },
     ],
     welcomeText: "Click to edit",
-    searchProvider: { id: "google", type: "engines" },
+    searchProvider: { id: BROWSER_SEARCH_ID, type: "engines" },
     googleAiSearchActive: false,
     googleAiSearchUsed: false,
     googleAiSearchHintShownCount: 0,
     searchSuggestionMode: "history-only",
     searchSuggestionProxyUrl: "",
+    // No longer read (consent.js). Kept so that backups and Reset cover it.
     searchSuggestionConsentRemembered: false,
     searchSuggestionBadgeDismissed: false,
     customSearchEngines: [],
@@ -779,6 +784,13 @@ export const SOCIAL_LINKS = [
 // Search provider definitions
 export const SEARCH_PROVIDERS = {
   engines: [
+    {
+      id: BROWSER_SEARCH_ID,
+      name: "Browser Default",
+      url: "",
+      queryParam: "",
+      icon: "browser.svg",
+    },
     {
       id: "google",
       name: "Google",

@@ -1,5 +1,7 @@
 import { state } from "../state.js";
 import { isAppearanceKey } from "../appearance.js";
+import { isAllowed, onConsentChange, revokeBrowserConsent } from "../consent.js";
+import { ensureConsent } from "./consentPrompt.js";
 import {
   indexOfItem,
   itemByRef,
@@ -33,6 +35,7 @@ import {
   makeKeyboardInteractive,
   openLink,
   playNotificationSound,
+  roundCoordinate,
   showCustomModal,
 } from "../utils.js";
 import { secondStorage } from "../secondStorage.js";
@@ -56,6 +59,7 @@ import {
 import {
   buildBackupEntries,
   clearYddLocalStorage,
+  CONSENT_KEY,
   getYddOwnedEntries,
   isYddStorageKey,
   replaceYddStorage,
@@ -1274,6 +1278,14 @@ export class SettingsManager {
     this.renderSavedThemes();
     this.renderMiniThemes();
     this.renderShortcutEditor();
+    // Website icons allowed or withdrawn: the editor shows what it may.
+    onConsentChange((changed) => {
+      if (!changed.has("icons")) return;
+      redrawWhenUnused(
+        this.els.shortcutList,
+        () => this.renderShortcutEditor(),
+      );
+    });
 
     state.subscribe((key, value, meta) => {
       // A control here may be changed from the full settings, the command
@@ -3261,6 +3273,7 @@ export class SettingsManager {
     if (this.els.locInput.readOnly) return;
     const city = this.els.locInput.value.trim();
     if (!city) return;
+    if (!isAllowed("location") && !(await ensureConsent("location"))) return;
 
     const requestId = ++this._locationRequestId;
     this._locationController?.abort();
@@ -3323,7 +3336,9 @@ export class SettingsManager {
   async reverseGeocode(lat, lon) {
     try {
       const data = await fetchJson(
-        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${
+          roundCoordinate(lat)
+        }&longitude=${roundCoordinate(lon)}&localityLanguage=en`,
         { timeoutMs: GEOCODING_TIMEOUT_MS },
       );
       if (!data || typeof data !== "object") {
@@ -3401,55 +3416,9 @@ export class SettingsManager {
       return;
     }
 
-    if (localStorage.getItem("hideGpsConsent") === "true") {
-      this._requestBrowserLocation();
-      return;
-    }
-
-    const result = await showCustomModal(
-      "Your coordinates are used strictly to fetch local weather data. " +
-        "When you proceed, your browser will securely ping Open-Meteo " +
-        "(for weather) and BigDataCloud (for the city name).\n\n" +
-        "This data is saved locally on your device. We do not track you " +
-        "in the background, and we have no server to store your location data.\n\n" +
-        "Select Remember choice to skip this notice next time. YDD only reads your coordinates after you click a location button.",
-      false,
-      false,
-      [
-        {
-          text: "I Agree",
-          variant: "primary",
-          value: ({ checkboxChecked }) => {
-            this._requestBrowserLocation();
-            return {
-              action: "agree",
-              remember: checkboxChecked,
-            };
-          },
-          width: "130px",
-        },
-        {
-          text: "Cancel",
-          value: "cancel",
-          width: "130px",
-        },
-      ],
-      false,
-      {
-        title: "Please Read",
-        checkbox: {
-          label: "Remember choice",
-        },
-        italicText:
-          "Select Remember choice to skip this notice next time. YDD only reads your coordinates after you click a location button.",
-      },
-    );
-
-    if (!result || result === "cancel" || result.action !== "agree") return;
-
-    if (result.remember) {
-      localStorage.setItem("hideGpsConsent", "true");
-    }
+    // Straight from the click or command: Firefox shows its prompt only then.
+    if (!isAllowed("location") && !(await ensureConsent("location"))) return;
+    this._requestBrowserLocation();
   }
 
   _requestBrowserLocation() {
@@ -3470,6 +3439,8 @@ export class SettingsManager {
           return;
         }
 
+        // Withdrawn while the browser was finding the location.
+        if (!isAllowed("location")) return;
         const gpsCity = await this.reverseGeocode(gpsLat, gpsLon);
         if (requestId !== this._gpsRequestId) return;
         state.set("yd_city", gpsCity);
@@ -4666,6 +4637,7 @@ export class SettingsManager {
         );
       }
       clearSuggestionCache();
+      await revokeBrowserConsent();
       clearYddLocalStorage();
       state.startNewEpoch();
       location.reload();
@@ -5283,6 +5255,12 @@ export class SettingsManager {
   // limit that applies to edits.
   _buildRestoredEntries(previous, backup, previousUploads) {
     const entries = { ...backup.entries };
+    // What may be sent was decided in this browser. A backup neither gives nor
+    // takes it, and does not skip a notice that was not answered here.
+    for (const key of [CONSENT_KEY, "newsConsentRemembered"]) {
+      if (key in previous) entries[key] = previous[key];
+      else delete entries[key];
+    }
     let kept;
     if (backup.isCurrentFormat) {
       kept = backup.keptImage;

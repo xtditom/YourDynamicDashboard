@@ -1,5 +1,6 @@
 import { state } from "../state.js";
-import { showCustomModal } from "../utils.js";
+import { isAllowed, onConsentChange } from "../consent.js";
+import { ensureConsent } from "./consentPrompt.js";
 
 // Suggestion service configuration
 const ONLINE_SUGGESTION_ENDPOINT =
@@ -80,45 +81,26 @@ function getEndpoint() {
   return ONLINE_SUGGESTION_ENDPOINT;
 }
 
-// Suggestion consent
-export async function requestSearchSuggestionConsent(endpointOverride = "") {
-  if (state.get("searchSuggestionConsentRemembered") === true) return true;
+// Suggestion consent. Call it straight from the event that chose an online
+// mode: Firefox shows its prompt only then.
+export function requestSearchSuggestionConsent(endpointOverride = "") {
   const endpoint = endpointOverride || getEndpoint();
-  const result = await showCustomModal(
-    "Online search suggestions send only what you are currently typing to the selected suggestion relay, which requests suggestions from its provider. Submitted search history is not sent.\n\nSuggestions are cached in this browser with exact creation and expiry times and are automatically deleted after 24 hours.\n\nCurrent relay: " +
-      endpoint,
-    false,
-    false,
-    [
-      {
-        text: "I Agree",
-        variant: "primary",
-        value: ({ checkboxChecked }) => ({
-          action: "agree",
-          remember: checkboxChecked,
-        }),
-        width: "130px",
-      },
-      {
-        text: "Cancel",
-        value: "cancel",
-        width: "130px",
-      },
-    ],
-    false,
-    {
-      title: "Please Read",
-      checkbox: { label: "Remember choice" },
-      italicText:
-        "You can disable online suggestions or change the relay at any time.",
-    },
-  );
-  if (!result || result === "cancel" || result.action !== "agree") return false;
-  if (result.remember) state.set("searchSuggestionConsentRemembered", true);
-  return true;
+  return ensureConsent("suggestions", { extra: `Current relay: ${endpoint}` });
 }
 
 loadCache();
+
+// Withdrawn: nothing more is sent, and what was typed and cached is deleted.
+onConsentChange((changed) => {
+  if (!changed.has("suggestions")) return;
+  if (!isAllowed("suggestions")) clearSuggestionCache();
+  for (
+    const id of [
+      "search-suggestion-mode-select",
+      "fs-search-suggestion-mode",
+    ]
+  ) syncSuggestionModeSelect(document.getElementById(id));
+});
 
 export function isOnlineSuggestionMode(mode) {
   if (mode === "history-custom") {
@@ -135,13 +117,22 @@ export function syncSuggestionModeSelect(select, forMenu = false) {
   if (!select) return;
   const onlineOption = select.querySelector('option[value="history-online"]');
   const customOption = select.querySelector('option[value="history-custom"]');
-  if (onlineOption) onlineOption.textContent = "History + Online";
-  if (customOption) customOption.textContent = "History + Custom";
+  const mode = state.get("searchSuggestionMode");
+  // A chosen online mode that is not allowed to send says so.
+  const chosen = select.id === "search-suggestion-mode-select" &&
+      mode === "history-custom"
+    ? "history-online"
+    : mode;
+  const note = (value) =>
+    chosen === value && !isAllowed("suggestions") ? " (off)" : "";
+  if (onlineOption) {
+    onlineOption.textContent = `History + Online${note("history-online")}`;
+  }
+  if (customOption) {
+    customOption.textContent = `History + Custom${note("history-custom")}`;
+  }
   if (select.id === "search-suggestion-mode-select") {
-    const mode = state.get("searchSuggestionMode");
-    select.value = mode === "history-custom"
-      ? "history-online"
-      : mode || "history-only";
+    select.value = chosen || "history-only";
   }
 }
 
@@ -204,7 +195,7 @@ export class SuggestionEngine {
     const query = String(rawQuery || "").trim().slice(0, MAX_QUERY_LENGTH);
     const endpoint = getEndpoint();
     const cacheKey = `${endpoint}\n${query.toLocaleLowerCase()}`;
-    if (query.length < 2) {
+    if (query.length < 2 || !isAllowed("suggestions")) {
       return [];
     }
 
