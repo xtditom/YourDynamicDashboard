@@ -18,7 +18,7 @@ This folder contains the application's core JavaScript and shared runtime servic
 - `motion.js` follows the Reduce Motion choice and builds the stepped easing that timed animations use.
 - `frames.js` draws what scripts move continuously from one timer, in shared frames. Register with it instead of running a `requestAnimationFrame` loop, and draw no more often than the eye needs.
 - `theme-init.js`, `keywords.js`, and `utils.js` provide startup, search, and shared utility behavior.
-- `policyNav.js` belongs to `privacy-policy.html`, not to the dashboard: it marks the section being read in the contents list.
+- `policyNav.js` belongs to `privacy-policy.html`, not to the dashboard: it marks the section being read in the contents list, or on a narrow screen the one last chosen.
 - `modules/` contains the individual dashboard features.
 
 Keep persisted values behind the state and storage helpers so validation and migrations remain consistent.

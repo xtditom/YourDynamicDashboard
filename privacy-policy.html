@@ -7,7 +7,7 @@
     <title>Privacy Policy - YourDynamicDashboard</title>
     <link rel="icon" href="assets/icons/icon48.png" />
     <!-- Nothing is loaded from another site. The one script, a local file,
-         marks the section being read in the contents list. -->
+         marks the current section in the contents list. -->
     <script src="src/policyNav.js" defer></script>
     <style>
     /* Theme tokens. Text and link colours keep at least 4.5:1 on their
@@ -173,10 +173,20 @@
       text-decoration: none;
     }
 
-    .contents a:hover,
+    /* Keyboard focus is a ring, unlike the mark of the current section. Inside
+       the link, so that the scrolling list does not cut it off. */
     .contents a:focus-visible {
-      border-left-color: var(--brand);
-      color: var(--text);
+      outline-color: var(--text);
+      outline-offset: -2px;
+    }
+
+    /* Not on narrow or touch screens, where a tap leaves hover behind and a
+       second link would look selected. 52rem is the narrow layout below. */
+    @media (hover: hover) and (min-width: 52.01rem) {
+      .contents a:hover {
+        border-left-color: var(--brand);
+        color: var(--text);
+      }
     }
 
     /* The section being read */

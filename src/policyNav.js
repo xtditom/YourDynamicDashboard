@@ -1,6 +1,7 @@
-// Marks, in the privacy policy's contents list, the section being read. The page
-// works without this script; only the mark is missing. A classic script, not a
-// module, so that a copy of the page opened from a folder runs it too.
+// Marks one section in the privacy policy's contents list: on a wide screen the
+// one being read, on a narrow one the one last chosen. The page works without
+// this script; only the mark is missing. A classic script, not a module, so
+// that a copy of the page opened from a folder runs it too.
 (() => {
   const root = document.documentElement;
   const list = document.querySelector(".contents");
@@ -8,7 +9,12 @@
   const sections = links.map((link) =>
     document.getElementById(link.hash.slice(1))
   );
-  // Where a link or the address last pointed, until the reader moves on.
+  // The narrow layout, as in the page's styles. There the list is above the
+  // text and scrolls away with it, so it does not follow the scrolling.
+  const narrow = window.matchMedia("(max-width: 52rem)");
+  // The section a link or the address last asked for.
+  let chosen = null;
+  // Where that pointed, until the reader moves on.
   let jumpedTo = null;
   let arrived = false;
   let current = null;
@@ -39,6 +45,7 @@
   // A section near the end cannot reach the top of the window, so what was
   // asked for wins while the page is still where the jump left it.
   const reading = () => {
+    if (narrow.matches) return chosen;
     if (jumpedTo) {
       if (Math.abs(window.scrollY - stopFor(jumpedTo)) <= 4) {
         arrived = true;
@@ -82,17 +89,23 @@
 
   const jump = (hash) => {
     const target = document.getElementById(hash.slice(1));
-    jumpedTo = target?.closest("section") ? target : null;
+    chosen = target?.closest("section") ?? null;
+    jumpedTo = chosen && target;
     arrived = false;
-    schedule();
+    // A choice shows at once; what is being read, after the page has moved.
+    if (narrow.matches) mark();
+    else schedule();
   };
 
   window.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", schedule);
   window.addEventListener("load", schedule);
+  narrow.addEventListener("change", schedule);
   window.addEventListener("hashchange", () => jump(location.hash));
   // A link to the address already shown changes no hash.
   document.addEventListener("click", (event) => {
+    // Opening the link in another tab or window chooses nothing here.
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest('a[href^="#"]');
     if (link) jump(link.hash);
   });
