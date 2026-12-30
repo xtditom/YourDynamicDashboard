@@ -81,6 +81,20 @@ body.gradient-mode-active {
   --seconds-opacity: 0.7;
   --minor-opacity: 1;
 }
+
+/* On a light theme too: faded text is lost in a pale page. */
+body[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active) {
+  --minutes-opacity: 0.85;
+  --seconds-opacity: 0.8;
+  --minor-opacity: 1;
+}
+
+/* Minty Fresh and Sakura have accents too pale to draw the clock with: their
+   text colour is the darker one of the same theme. */
+body:is([data-theme-id="theme-4"], [data-theme-id="theme-5"])[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  :is(#digital-clock-container, #clock-date-row, #world-clocks) {
+  color: var(--text-primary);
+}
 #clock-hours {
   opacity: 1;
   transition-delay: 100ms;

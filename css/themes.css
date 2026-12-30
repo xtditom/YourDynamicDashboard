@@ -596,6 +596,54 @@ body.gradient-mode-active #quote-author {
   background: #a92222;
 }
 
+/* Light colour themes: text that was faded past reading. Each rule takes the
+   theme's own colours, so custom colours still apply. */
+body[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  :is(.todo-item.completed .todo-text, .todo-footer) {
+  opacity: 1;
+}
+/* The AI Tools and Socials tabs differ by strength alone, so with the other one
+   strong enough to read, the open one is underlined too. */
+body[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  .tool-tab-button {
+  opacity: 0.96;
+}
+body[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  .tool-tab-button.active {
+  opacity: 1;
+  text-decoration: underline 2px;
+  text-underline-offset: 6px;
+}
+body:is(
+    [data-theme-id="default-light"],
+    [data-theme-id="default-dark"],
+    [data-theme-id="theme-7"],
+    [data-theme-id="theme-8"]
+  )[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  #search-input::placeholder {
+  color: color-mix(in srgb, var(--text-placeholder) 45%, var(--text-primary));
+}
+body[data-theme-id="theme-7"][data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  .settings-pane small {
+  color: var(--text-primary);
+}
+body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  .settings-tab-button.active {
+  color: color-mix(in srgb, var(--accent-color) 85%, var(--text-primary));
+}
+
+/* Card text on particular gradients: a darker card on the two it was too pale
+   on, and a brighter placeholder on the dark ones. */
+body.gradient-mode-active.gradient-dark:not(.has-custom-bg) {
+  --text-placeholder: #e5e7eb !important;
+}
+body.gradient-mode-active[data-theme-id="gradient-grey"]:not(.has-custom-bg) {
+  --widget-bg: rgba(0, 0, 0, 0.6) !important;
+}
+body.gradient-mode-active[data-theme-id="gradient-royal"]:not(.has-custom-bg) {
+  --widget-bg: rgba(0, 0, 0, 0.32) !important;
+}
+
 /* Custom background overrides */
 body.has-custom-bg::before {
   content: "";
