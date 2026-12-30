@@ -613,10 +613,10 @@ html[data-font-family="lexend"] #search-input::placeholder {
   z-index: 90;
   list-style: none;
   margin: 24px 0 0;
-  padding: 6px 0;
+  padding: 6px;
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: var(--popup-shadow);
   max-height: min(365px, 60vh);
   overflow-x: hidden;
@@ -639,15 +639,10 @@ html[data-font-family="lexend"] #search-input::placeholder {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
   cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-#sh-quick-dropdown li:hover {
-  background-color: var(--bg-interactive-hover);
 }
 #sh-quick-dropdown .sh-suggestion-section {
-  padding: 8px 14px 4px;
+  padding: 4px 10px;
   color: var(--text-secondary);
   cursor: default;
   font-size: 0.7rem;
@@ -656,18 +651,27 @@ html[data-font-family="lexend"] #search-input::placeholder {
   line-height: 1.2;
   text-transform: uppercase;
 }
-#sh-quick-dropdown .sh-suggestion-section:hover {
-  background-color: transparent;
+#sh-quick-dropdown .sh-suggestion-row {
+  padding: 8px 10px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
 }
-#sh-quick-dropdown .sh-suggestion-row.is-active,
 #sh-quick-dropdown .sh-suggestion-row:hover {
-  background-color: var(--bg-interactive-hover);
+  background-color: color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+/* The row the arrow keys are on: a stronger tint and the focus ring. */
+#sh-quick-dropdown .sh-suggestion-row.is-active {
+  background-color: color-mix(in srgb, var(--text-primary) 15%, transparent);
+  outline: 2px solid var(--control-focus, var(--text-primary));
+  outline-offset: -2px;
+}
+#sh-quick-dropdown .sh-suggestion-row:active {
+  background-color: color-mix(in srgb, var(--text-primary) 22%, transparent);
 }
 
-/* The provider menu's and the quick history's rows: one pressed state and one
-   focus ring, drawn inside the row so that neighbours don't cover it */
-.dropdown-item:active,
-#sh-quick-dropdown li:not(.sh-suggestion-section):active {
+/* The provider menu's rows: one pressed state and one focus ring, drawn inside
+   the row so that neighbours don't cover it */
+.dropdown-item:active {
   background-color: color-mix(
     in srgb,
     var(--bg-interactive-hover),
@@ -676,8 +680,7 @@ html[data-font-family="lexend"] #search-input::placeholder {
 }
 .dropdown-item:focus-visible,
 .dropdown-add-custom-item:focus-visible,
-.dropdown-section-action:focus-visible,
-#sh-quick-dropdown li:focus-visible {
+.dropdown-section-action:focus-visible {
   outline: 2px solid var(--control-focus, var(--text-primary));
   outline-offset: -2px;
 }
@@ -708,21 +711,14 @@ html[data-font-family="lexend"] #search-input::placeholder {
   flex-shrink: 0;
 }
 
-.sh-full-history-btn {
-  display: flex !important;
-  align-items: center;
+/* A shared button (controls.css) across the foot of the list */
+#sh-quick-dropdown .sh-full-history-btn {
   justify-content: center;
-  padding: 10px 14px !important;
-  cursor: pointer;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--accent-color);
-  border-top: 1px solid var(--border-color);
-  letter-spacing: 0.02em;
-  transition: background-color 0.15s ease;
+  margin-top: 6px;
 }
-.sh-full-history-btn:hover {
-  background-color: var(--bg-hover-translucent);
+#sh-quick-dropdown .sh-full-history-btn.is-active {
+  outline: 2px solid var(--_focus);
+  outline-offset: 2px;
 }
 
 /* [css/widgets.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */

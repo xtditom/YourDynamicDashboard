@@ -635,24 +635,20 @@ export class Search {
     });
 
     if (visibleHistory.length) {
+      // The last option, so the arrow keys reach it like any suggestion.
+      const fullHistory = { source: "full-history" };
+      this._suggestionItems.push(fullHistory);
       const footerLi = document.createElement("li");
-      footerLi.className = "sh-full-history-btn";
-      footerLi.setAttribute("role", "button");
-      footerLi.tabIndex = 0;
+      footerLi.id = "sh-full-history";
+      footerLi.className = "ydd-button sh-full-history-btn";
+      footerLi.setAttribute("role", "option");
+      footerLi.setAttribute("aria-selected", "false");
       footerLi.setAttribute("aria-label", "Open full search history");
       footerLi.textContent = "Full Search History";
       footerLi.addEventListener("mousedown", (event) => {
         event.preventDefault();
         clearTimeout(this._blurTimer);
-        this._removeHistoryDropdown();
-        this.buildHistoryModal();
-      });
-      footerLi.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          this._removeHistoryDropdown();
-          this.buildHistoryModal();
-        }
+        this._selectSuggestion(fullHistory);
       });
       ul.appendChild(footerLi);
     }
@@ -671,23 +667,22 @@ export class Search {
   }
 
   _selectSuggestion(item) {
-    if (item.source === "history") {
-      this._removeHistoryDropdown();
-      this._executeViaEngine(item.query, this.current.id);
+    this._removeHistoryDropdown();
+    if (item.source === "full-history") {
+      this.buildHistoryModal();
       return;
     }
-    this._removeHistoryDropdown();
     this._executeViaEngine(item.query, this.current.id);
   }
 
   _setActiveSuggestion(index) {
     if (index < 0 || index >= this._suggestionItems.length) return;
     this._activeSuggestionIndex = index;
+    // In the same order as _suggestionItems.
     const rows =
-      this._historyDropdownEl?.querySelectorAll("[data-suggestion-index]") ||
-      [];
-    rows.forEach((row) => {
-      const active = Number(row.dataset.suggestionIndex) === index;
+      this._historyDropdownEl?.querySelectorAll('[role="option"]') || [];
+    rows.forEach((row, position) => {
+      const active = position === index;
       row.classList.toggle("is-active", active);
       row.setAttribute("aria-selected", String(active));
       if (active) {
