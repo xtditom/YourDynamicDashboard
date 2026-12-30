@@ -164,13 +164,13 @@ test("a random background still asks before a theme takes it", async () => {
   await app.manager.fetchRandomBackground();
 
   const applying = app.manager.applySelectedTheme(app.normal("theme-3"));
-  (await waitForModal(app.browser.document, /remove your random background/))
+  (await waitForModal(app.browser.document, /remove your random wallpaper/))
     .click("No");
   assert.equal(await applying, false);
   assert.equal(mode(app.browser), "random");
 
   const again = app.manager.applySelectedTheme(app.normal("theme-3"));
-  (await waitForModal(app.browser.document, /remove your random background/))
+  (await waitForModal(app.browser.document, /remove your random wallpaper/))
     .click("OK");
   assert.equal(await again, true);
   assert.equal(mode(app.browser), null);
@@ -252,7 +252,7 @@ test("a New BG that fails leaves the upload where it was", async () => {
       await acknowledged(
         app.browser,
         pressed,
-        /current background was kept/,
+        /current wallpaper was kept/,
       ),
       false,
       name,
@@ -272,7 +272,7 @@ test("a failed upload or Use my wallpaper changes nothing", async () => {
     await acknowledged(
       browser,
       upload(app, OTHER_PNG),
-      /current background was kept/,
+      /wallpaper could not be saved. Nothing was changed/,
     ),
     false,
   );

@@ -1201,11 +1201,11 @@ export class FullSettingsModal {
       type: "button",
       className: "ydd-button",
       id: "fs-rnd-btn",
-      textContent: "Random",
+      textContent: "New wallpaper",
     });
     const randomBgLabel = this._el("span", {
       className: "fs-random-bg-label",
-    }, [this._el("span", { textContent: "Random BG" })]);
+    }, [this._el("span", { textContent: "Random Wallpaper" })]);
     this.els.fsRandomBgUpdatedSticker = null;
     if (state.get("randomBgScheduleBadgeDismissed") !== true) {
       const updatedSticker = this._el(
@@ -1225,8 +1225,8 @@ export class FullSettingsModal {
       ["day", "Every day"],
     ]);
     scheduleSelect.classList.add("hidden");
-    scheduleSelect.setAttribute("aria-label", "Random background schedule");
-    scheduleSelect.title = "Choose when the background changes";
+    scheduleSelect.setAttribute("aria-label", "Random wallpaper schedule");
+    scheduleSelect.title = "Choose when the wallpaper changes";
     this.els.fsFreezeBtn = freezeBtn;
     this.els.fsRndBtn = rndBtn;
     this.els.fsRandomBgSchedule = scheduleSelect;
@@ -1246,7 +1246,7 @@ export class FullSettingsModal {
     this.els.fsBlurSelect = blurSelect;
     const blurRow = this._row(
       "Blur Intensity",
-      "Blur the background image.",
+      "Blur the wallpaper.",
       blurSelect,
     );
     this.els.fsBlurRow = blurRow;
@@ -1262,16 +1262,16 @@ export class FullSettingsModal {
     this.els.fsDimSelect = dimSelect;
     const dimRow = this._row(
       "Dim",
-      "Darken the background image.",
+      "Darken the wallpaper.",
       dimSelect,
     );
     this.els.fsDimRow = dimRow;
 
     pane.appendChild(
-      this._section("Background", [
-        this._row("Custom BG", "Upload an image.", bgControls),
+      this._section("Wallpaper", [
+        this._row("Your Wallpaper", "Upload your own image.", bgControls),
         keptRow,
-        this._row(randomBgLabel, "Fetch image from Lorem Picsum.", rndControls),
+        this._row(randomBgLabel, "Images from Lorem Picsum.", rndControls),
         blurRow,
         dimRow,
       ]),
@@ -1319,7 +1319,7 @@ export class FullSettingsModal {
       className: "settings-note hidden",
       id: "fs-color-warning",
       textContent:
-        "(Switch to a normal theme without a wallpaper to use Advanced Options)",
+        "Advanced options are unavailable while a wallpaper is applied.",
       style: {
         color: "var(--text-secondary)",
         fontWeight: "bold",
@@ -3307,7 +3307,7 @@ export class FullSettingsModal {
     }
     if (this.els.fsColorWarning) {
       this.els.fsColorWarning.textContent = hasBg
-        ? "(Advance Options is not available in Background)"
+        ? "Advanced options are unavailable while a wallpaper is applied."
         : "";
       this.els.fsColorWarning.classList.toggle("hidden", !hasBg);
     }

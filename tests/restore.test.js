@@ -82,7 +82,7 @@ test("if the image cannot be saved, nothing changes", async () => {
   const before = context.storage.snapshot();
   await context.restore(incoming());
   await assertUnchanged(context, before);
-  assert.match(message(context.document), /image could not be saved, so nothing/);
+  assert.match(message(context.document), /wallpaper could not be saved, so nothing/);
 });
 
 test("if the image cannot be removed, nothing changes", async () => {
@@ -93,7 +93,7 @@ test("if the image cannot be removed, nothing changes", async () => {
   const before = context.storage.snapshot();
   await context.restore(incoming({ backgroundImage: null }));
   await assertUnchanged(context, before);
-  assert.match(message(context.document), /image could not be removed/);
+  assert.match(message(context.document), /wallpaper could not be removed/);
 });
 
 test("an existing image that cannot be read stops the restore", async () => {
@@ -114,7 +114,7 @@ test("a failed settings write puts both stores back", async () => {
   failWrites(context.storage, "todos");
   await context.restore(incoming());
   await assertUnchanged(context, before);
-  assert.match(message(context.document), /settings and background were kept/);
+  assert.match(message(context.document), /settings and wallpaper were kept/);
 });
 
 test("a failed recovery write rolls the restore back", async () => {
@@ -125,7 +125,7 @@ test("a failed recovery write rolls the restore back", async () => {
   backup.localStorage.userSavedThemes = JSON.stringify([{ name: "Broken" }]);
   await context.restore(backup);
   await assertUnchanged(context, before);
-  assert.match(message(context.document), /settings and background were kept/);
+  assert.match(message(context.document), /settings and wallpaper were kept/);
 });
 
 test("storage with no room left for the backup keeps everything", async () => {
@@ -182,7 +182,7 @@ test("a failed image rollback names the background image", async () => {
   assert.equal(await context.storedImage(), OTHER_PNG);
   assert.equal(context.reloaded(), false);
   const { message: text } = await downloadPrevious(context);
-  assert.match(text, /previous background image could not be put back/);
+  assert.match(text, /previous wallpaper could not be put back/);
 });
 
 test("when both rollbacks fail, both parts are named", async () => {
@@ -194,7 +194,7 @@ test("when both rollbacks fail, both parts are named", async () => {
   await context.restore(incoming());
   assert.equal(context.reloaded(), false);
   const { message: text } = await downloadPrevious(context);
-  assert.match(text, /previous settings and background image could not/);
+  assert.match(text, /previous settings and wallpaper could not/);
 });
 
 test("a rollback keeps what another tab saved during the restore", async () => {

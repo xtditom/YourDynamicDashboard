@@ -196,7 +196,7 @@ export class CommandPalette {
       },
       {
         id: "bg-remove",
-        name: "Remove Custom Wallpaper Background",
+        name: "Remove Wallpaper",
         icon: "🖼️",
         shortcut: "",
         action: () => this.clickBtn("remove-bg-button"),
@@ -292,14 +292,14 @@ export class CommandPalette {
       },
       {
         id: "bg-random-rnd",
-        name: "Trigger New Random Background Image",
+        name: "New Random Wallpaper",
         icon: "🖼️",
         shortcut: "",
         action: () => this.clickBtn("random-bg-rnd-btn"),
       },
       {
         id: "bg-random-freeze",
-        name: "Toggle Freeze Random Background Image",
+        name: "Freeze or Unfreeze Random Wallpaper",
         icon: "❄️",
         shortcut: "",
         action: () => this.clickBtn("random-bg-freeze-btn"),

@@ -110,9 +110,9 @@ const RANDOM_BG_SCHEDULES = Object.freeze({
   day: { label: "Every day", interval: null },
 });
 const RANDOM_BG_REFRESH_WARNING =
-  "Every refresh background mode is enabled.\n\n" +
-  "You need more than 20 Mbps to experience a new background on every refresh. " +
-  "On slower connections, background fetching may struggle or take longer.\n\n" +
+  "Every refresh wallpaper mode is enabled.\n\n" +
+  "You need more than 20 Mbps to experience a new wallpaper on every refresh. " +
+  "On slower connections, wallpaper downloads may struggle or take longer.\n\n" +
   "We recommend choosing a timed option if your connection is not fast or stable.";
 
 // Theme definitions
@@ -2867,7 +2867,7 @@ export class SettingsManager {
           ? "frozen"
           : "current";
         const decision = await showCustomModal(
-          `Applying this theme will permanently remove your ${which} background. Continue?`,
+          `Applying this theme will permanently remove your ${which} wallpaper. Continue?`,
           true,
           true,
           [
@@ -3466,7 +3466,7 @@ export class SettingsManager {
       }
     } else {
       const result = await showCustomModal(
-        "Freeze current background? You can save it for 72 hours or forever.",
+        "Freeze the current wallpaper? You can keep it for 72 hours or forever.",
         false,
         false,
         [
@@ -3502,8 +3502,8 @@ export class SettingsManager {
       this.updateRandomBgButtons();
 
       const message = result === "forever"
-        ? "Background is saved forever! It won't change until you manually update it."
-        : "Background is freezed for the next 72 hours.";
+        ? "Wallpaper saved forever! It won't change until you change it yourself."
+        : "Wallpaper frozen for the next 72 hours.";
 
       setTimeout(() => showCustomModal(message), 10);
     }
@@ -4710,7 +4710,7 @@ export class SettingsManager {
         await showCustomModal(
           error instanceof TypeError
             ? error.message
-            : "The background could not be saved. Your current background was kept.",
+            : "The wallpaper could not be saved. Nothing was changed.",
         );
       }
       return false;
@@ -4753,7 +4753,7 @@ export class SettingsManager {
       if (isCurrent()) {
         console.error("Background removal failed:", error);
         await showCustomModal(
-          "The saved background could not be removed. Nothing was changed.",
+          "The wallpaper could not be removed. Nothing was changed.",
         );
       }
       return false;
@@ -4779,7 +4779,7 @@ export class SettingsManager {
       await this._clearBackgroundExtras();
       if (!imageDeleted) {
         await showCustomModal(
-          "The stored background image could not be deleted, so it may still " +
+          "The stored wallpaper could not be deleted, so it may still " +
             "be there after the reload. Everything else will be reset.",
         );
       }
@@ -5290,7 +5290,7 @@ export class SettingsManager {
       ) {
         console.error("Restore failed:", error);
         return {
-          message: "The existing background could not be read safely, so " +
+          message: "The existing wallpaper could not be read safely, so " +
             "nothing was restored. Your current data was preserved.",
         };
       }
@@ -5309,7 +5309,7 @@ export class SettingsManager {
         console.error("Restore failed:", error);
         const action = backup.image || backup.keptImage ? "saved" : "removed";
         return {
-          message: `The background image could not be ${action}, so nothing ` +
+          message: `The wallpaper could not be ${action}, so nothing ` +
             "was restored. Your current data was preserved.",
         };
       }
@@ -5374,7 +5374,7 @@ export class SettingsManager {
 
     const readImage = async (dataUrl) => {
       if (!isValidImageDataUrl(dataUrl, 20 * 1024 * 1024)) {
-        throw new TypeError("Invalid background image in backup.");
+        throw new TypeError("Invalid wallpaper image in backup.");
       }
       const blob = await this.dataUrlToBlob(dataUrl);
       await validateImageBlob(blob);
@@ -5461,14 +5461,14 @@ export class SettingsManager {
     if (settingsRestored && imageRestored) {
       void showCustomModal(
         "The backup could not be saved, probably because browser storage is " +
-          "full. Your previous settings and background were kept.",
+          "full. Your previous settings and wallpaper were kept.",
       );
       return;
     }
 
     const failed = [
       !settingsRestored && "settings",
-      !imageRestored && "background image",
+      !imageRestored && "wallpaper",
     ].filter(Boolean).join(" and ");
     // Built from memory, so it does not depend on the storage that just failed.
     let data;
@@ -5582,7 +5582,7 @@ export class SettingsManager {
       if (isCurrent()) {
         console.error("Random background failed:", err);
         await showCustomModal(
-          "A new background could not be loaded. Your current background was kept.",
+          "A new wallpaper could not be loaded. Your current wallpaper was kept.",
         );
       }
       return false;
