@@ -1,6 +1,7 @@
 // Links YDD cannot open, and lists longer than the add limit.
 
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { openTab, setupBrowser } from "./helpers/env.js";
 import { FakeElement } from "./helpers/dom.js";
@@ -167,4 +168,30 @@ test("recovered data is offered only when some exists", async () => {
   panel._renderRecoveryRow();
   assert.equal(panel.els.fsRecoveryRow.classList.contains("hidden"), false);
   assert.equal(panel.els.fsRecoveryLabel.textContent, "Recovered data (2)");
+});
+
+test("an opened page gets no link back to the dashboard", async () => {
+  const context = await load();
+  const calls = [];
+  context.window.open = (...args) => calls.push(args);
+  const { openLink } = await context.tab.load("utils.js");
+  openLink("https://a.example.com/", "_self");
+  openLink("https://b.example.com/");
+  openLink("https://c.example.com/", "");
+  assert.deepEqual(calls, [
+    ["https://a.example.com/", "_self", "noopener"],
+    ["https://b.example.com/", "_blank", "noopener"],
+    ["https://c.example.com/", "_blank", "noopener"],
+  ]);
+});
+
+test("every window is opened through openLink", () => {
+  const source = new URL("../src/", import.meta.url);
+  const callers = readdirSync(source, { recursive: true })
+    .filter((name) => name.endsWith(".js"))
+    .filter((name) =>
+      readFileSync(new URL(name.replaceAll("\\", "/"), source), "utf8")
+        .includes("window.open(")
+    );
+  assert.deepEqual(callers, ["utils.js"]);
 });

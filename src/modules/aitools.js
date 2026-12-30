@@ -7,6 +7,7 @@ import {
   getIconUrl,
   getItemIcon,
   makeKeyboardInteractive,
+  openLink,
   showCustomModal,
 } from "../utils.js";
 import {
@@ -359,7 +360,7 @@ export class AiTools {
         const openTool = () => {
           const targets = state.get("linkTargets") ||
             CONFIG.defaults.linkTargets;
-          window.open(tool.url, targets.ai || "_blank");
+          openLink(tool.url, targets.ai);
         };
         a.onclick = openTool;
         makeKeyboardInteractive(a, openTool, `Open ${tool.name}`);

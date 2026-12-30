@@ -634,6 +634,7 @@ export class NewsManager {
     // What the feed was last built from, and the fetch it then showed.
     this.drawn = "";
     this.drawnAttemptAt = 0;
+    this.unsavedAttemptAt = 0;
     this.fetching = false;
     this.cnnSearchPromise = null;
     this.ownerId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -676,12 +677,11 @@ export class NewsManager {
           this.updateLiveAge();
           this.scheduleAgeTicker();
         }
-        const cache = state.get("newsCache") || CONFIG.defaults.newsCache;
         const interval = Number(state.get("newsRefreshIntervalMinutes"));
         if (
           state.get("newsEnabled") === true &&
           NEWS_REFRESH_INTERVALS.includes(interval) &&
-          Date.now() >= cache.lastAttemptAt + interval * 60000
+          Date.now() >= this.getLastAttemptAt() + interval * 60000
         ) void this.refresh({ reason: "automatic" });
         else this.scheduleAutoRefresh();
       }
@@ -776,10 +776,16 @@ export class NewsManager {
       : NEWS_MIN_REFETCH_MS;
   }
 
-  getCooldownRemaining() {
+  // When news was last asked for. An attempt that could not be saved is still
+  // counted, or full storage would make the next refresh due at once, for ever.
+  getLastAttemptAt() {
     const cache = state.get("newsCache") || CONFIG.defaults.newsCache;
+    return Math.max(cache.lastAttemptAt || 0, this.unsavedAttemptAt || 0);
+  }
+
+  getCooldownRemaining() {
     const intervalMs = this.getRefreshIntervalMs();
-    return Math.max(0, intervalMs - (Date.now() - cache.lastAttemptAt));
+    return Math.max(0, intervalMs - (Date.now() - this.getLastAttemptAt()));
   }
 
   clearAgeTicker() {
@@ -1163,7 +1169,7 @@ export class NewsManager {
         : itemsForSelection.length
         ? cache.fetchedAt
         : 0;
-      state.set("newsCache", {
+      const saved = state.set("newsCache", {
         version: 2,
         imageParserVersion: IMAGE_PARSER_VERSION,
         selectionKey: selection.selectionKey,
@@ -1173,6 +1179,7 @@ export class NewsManager {
         items: deduped.length ? deduped : itemsForSelection,
         failures,
       });
+      this.unsavedAttemptAt = saved ? 0 : attemptAt;
       this.emitStatus(
         deduped.length
           ? `Updated ${deduped.length} stories.`
@@ -1184,7 +1191,7 @@ export class NewsManager {
         ? filterFreshStories(cache.items, Date.now())
         : [];
       const fallbackFetchedAt = fallbackItems.length ? cache.fetchedAt : 0;
-      state.set("newsCache", {
+      const saved = state.set("newsCache", {
         ...cache,
         selectionKey: selection.selectionKey,
         lastAttemptAt: attemptAt,
@@ -1193,6 +1200,7 @@ export class NewsManager {
         items: fallbackItems,
         failures: [error.message],
       });
+      this.unsavedAttemptAt = saved ? 0 : attemptAt;
       this.emitStatus("Could not update news; showing saved stories.");
       return false;
     } finally {
@@ -1233,7 +1241,7 @@ export class NewsManager {
     }
     if (
       cache.selectionKey !== selection.selectionKey ||
-      Date.now() - cache.lastAttemptAt >= this.getRefreshIntervalMs()
+      Date.now() - this.getLastAttemptAt() >= this.getRefreshIntervalMs()
     ) {
       await this.refresh({ reason: "page-visit" });
     } else {
@@ -1247,8 +1255,7 @@ export class NewsManager {
     if (state.get("newsEnabled") !== true) return;
     const interval = Number(state.get("newsRefreshIntervalMinutes"));
     if (!NEWS_REFRESH_INTERVALS.includes(interval)) return;
-    const cache = state.get("newsCache") || CONFIG.defaults.newsCache;
-    const dueAt = (cache.lastAttemptAt || Date.now()) + interval * 60000;
+    const dueAt = (this.getLastAttemptAt() || Date.now()) + interval * 60000;
     const delay = Math.max(1000, dueAt - Date.now());
     this.timer = window.setTimeout(() => {
       if (document.hidden) this.timer = null;

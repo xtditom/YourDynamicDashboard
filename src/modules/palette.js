@@ -7,6 +7,7 @@ import {
   SEARCH_PROVIDERS,
   SOCIAL_LINKS,
 } from "../config.js";
+import { openLink } from "../utils.js";
 
 // Bang command map
 export const BANG_MAP = {
@@ -381,7 +382,7 @@ export class CommandPalette {
           shortcut: "",
           action: () => {
             const targets = state.get("linkTargets") || {};
-            window.open(tool.url, targets.ai || "_blank");
+            openLink(tool.url, targets.ai);
           },
         });
       }
@@ -397,7 +398,7 @@ export class CommandPalette {
           shortcut: "",
           action: () => {
             const targets = state.get("linkTargets") || {};
-            window.open(social.url, targets.socials || targets.ai || "_blank");
+            openLink(social.url, targets.socials || targets.ai);
           },
         });
       }
@@ -426,7 +427,7 @@ export class CommandPalette {
         shortcut: "",
         action: () => {
           const targets = state.get("linkTargets") || {};
-          window.open(tool.url, targets.ai || "_blank");
+          openLink(tool.url, targets.ai);
         },
       });
     });
@@ -439,7 +440,7 @@ export class CommandPalette {
         shortcut: "",
         action: () => {
           const targets = state.get("linkTargets") || {};
-          window.open(tool.url, targets.socials || targets.ai || "_blank");
+          openLink(tool.url, targets.socials || targets.ai);
         },
       });
     });
@@ -473,7 +474,7 @@ export class CommandPalette {
       shortcut: "",
       action: () => {
         const targets = state.get("linkTargets") || {};
-        window.open(app.url, targets.apps || "_blank");
+        openLink(app.url, targets.apps);
       },
     }));
   }

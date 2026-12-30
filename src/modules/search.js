@@ -16,6 +16,7 @@ import {
   getIconUrl,
   getItemIcon,
   makeKeyboardInteractive,
+  openLink,
   playNotificationSound,
   showCustomModal,
 } from "../utils.js";
@@ -2802,7 +2803,7 @@ export class Search {
             : new URL(provider.url).origin;
           const targets = state.get("linkTargets") ||
             CONFIG.defaults.linkTargets;
-          window.open(url, targets.searchOpen || "_blank");
+          openLink(url, targets.searchOpen);
         };
       }
     }

@@ -31,6 +31,7 @@ import {
   getGeocodingResults,
   getIconUrl,
   makeKeyboardInteractive,
+  openLink,
   playNotificationSound,
   showCustomModal,
 } from "../utils.js";
@@ -2246,18 +2247,14 @@ export class SettingsManager {
 
     if (this.els.updateBtn) {
       this.els.updateBtn.addEventListener("click", () => {
-        window.open(
+        openLink(
           "https://github.com/xtditom/YourDynamicDashboard/releases/latest",
-          "_blank",
         );
       });
     }
     if (this.els.githubBtn) {
       this.els.githubBtn.addEventListener("click", () => {
-        window.open(
-          "https://github.com/xtditom/YourDynamicDashboard",
-          "_blank",
-        );
+        openLink("https://github.com/xtditom/YourDynamicDashboard");
       });
     }
 

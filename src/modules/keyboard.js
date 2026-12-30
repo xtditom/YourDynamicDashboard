@@ -2,6 +2,7 @@ import { state } from "../state.js";
 import { modalShortcuts } from "../modalLayers.js";
 import { COMMAND_PALETTE_SHORTCUT_USE_LIMIT } from "../config.js";
 import { isNavigableUrl } from "../validators.js";
+import { openLink } from "../utils.js";
 
 // Keyboard manager
 export class KeyboardManager {
@@ -174,7 +175,7 @@ export class KeyboardManager {
     const shortcuts = state.get("userShortcuts");
     if (isNavigableUrl(shortcuts?.[index]?.url)) {
       const targets = state.get("linkTargets") || {};
-      window.open(shortcuts[index].url, targets.shortcuts || "_blank");
+      openLink(shortcuts[index].url, targets.shortcuts);
     }
   }
 

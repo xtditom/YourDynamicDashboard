@@ -122,6 +122,12 @@ export function createHoverPauseTimer(
 }
 
 // URL and interaction helpers
+// Opens an address in the chosen link target. The opened page gets no link back
+// to the dashboard, which it could otherwise send to another address.
+export function openLink(url, target) {
+  window.open(url, target || "_blank", "noopener");
+}
+
 export function getIconUrl(url) {
   try {
     const urlObject = new URL(url);
@@ -152,6 +158,8 @@ export function makeKeyboardInteractive(element, handler, label) {
   element.tabIndex = 0;
   if (label) element.setAttribute("aria-label", label);
   element.addEventListener("keydown", (event) => {
+    // A control inside the element keeps its own Enter and Space.
+    if (event.target !== element) return;
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
     handler(event);

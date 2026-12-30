@@ -18,6 +18,7 @@ import {
   createLetterIcon,
   getIconUrl,
   makeKeyboardInteractive,
+  openLink,
   playNotificationSound,
   showCustomModal,
   syncTabStops,
@@ -1877,13 +1878,12 @@ export class FullSettingsModal {
     });
 
     this.els.fsUpdateBtn.addEventListener("click", () => {
-      window.open(
+      openLink(
         "https://github.com/xtditom/YourDynamicDashboard/releases/latest",
-        "_blank",
       );
     });
     this.els.fsGhBtn.addEventListener("click", () => {
-      window.open("https://github.com/xtditom/YourDynamicDashboard", "_blank");
+      openLink("https://github.com/xtditom/YourDynamicDashboard");
     });
   }
 

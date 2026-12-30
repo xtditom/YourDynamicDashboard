@@ -136,3 +136,23 @@ test("Escape on a dropdown still closes popups", async () => {
   press("Escape", "select");
   assert.deepEqual(done, ["close"]);
 });
+
+// A saved theme is such an element, and its delete button such a control.
+test("a control inside a clickable element keeps its own keys", async () => {
+  setupBrowser();
+  const { makeKeyboardInteractive } = await load("utils.js");
+  const element = new FakeElement("div");
+  let handled = 0;
+  let prevented = 0;
+  makeKeyboardInteractive(element, () => handled++);
+  const press = (target) => {
+    for (const key of ["Enter", " "]) {
+      element.fire("keydown", { key, target, preventDefault: () => prevented++ });
+    }
+  };
+
+  press(new FakeElement("button"));
+  assert.deepEqual([handled, prevented], [0, 0]);
+  press(element);
+  assert.deepEqual([handled, prevented], [2, 2]);
+});

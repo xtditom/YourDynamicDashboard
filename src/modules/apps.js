@@ -7,6 +7,7 @@ import {
   getIconUrl,
   getItemIcon,
   makeKeyboardInteractive,
+  openLink,
   playNotificationSound,
   showCustomModal,
 } from "../utils.js";
@@ -406,7 +407,7 @@ export class AppGrid {
             if (this._dragOccurred) return;
             const targets = state.get("linkTargets") ||
               CONFIG.defaults.linkTargets;
-            window.open(app.url, targets.apps || "_blank");
+            openLink(app.url, targets.apps);
           };
           item.addEventListener("click", openApp);
           makeKeyboardInteractive(item, openApp, `Open ${app.name}`);
