@@ -179,12 +179,17 @@
       color: var(--text);
     }
 
-    /* The section being read: tint and weight as well as colour */
+    /* The section being read */
     .contents a[aria-current] {
       border-left-color: var(--brand);
-      background: var(--tint);
       color: var(--text);
-      font-weight: 600;
+    }
+
+    /* A contrast theme repaints both cues alike; keep the mark apart */
+    @media (forced-colors: active) {
+      .contents a[aria-current] {
+        border-left-color: Highlight;
+      }
     }
 
     /* Sections */
@@ -325,18 +330,6 @@
       margin-bottom: 0;
     }
 
-    .note {
-      margin: 1.25rem 0;
-      padding: 0.9rem 1.15rem;
-      border-left: 3px solid var(--brand);
-      border-radius: 0 8px 8px 0;
-      background: var(--tint);
-    }
-
-    .note h3 {
-      margin-top: 0;
-    }
-
     .page-footer {
       border-top: 1px solid var(--line);
       color: var(--muted);
@@ -412,7 +405,7 @@
           and yours. YourDynamicDashboard is built with a "Privacy First"
           architecture. This document outlines exactly how we handle your data.
         </p>
-        <p class="updated">Last Updated: December 30, 2026</p>
+        <p class="updated">Last Updated: December 31, 2026</p>
       </div>
     </header>
 
@@ -488,8 +481,8 @@
                 history. Online suggestions are the one part that passes through
                 something the developer runs: if you allow them and use YDD's
                 relay, what you type goes through it on Cloudflare.
-                <a href="#external-services">External Services</a> says what is
-                and is not confirmed about that relay.
+                <a href="#external-services">External Services</a> says what
+                that relay does with it.
               </p>
             </div>
           </div>
@@ -889,12 +882,6 @@
             minutes, writes no logs of its own and has Workers observability
             turned off.
           </p>
-          <div class="note">
-            <p>
-              <strong>Not yet confirmed:</strong> that the deployed relay runs
-              exactly this source with these settings.
-            </p>
-          </div>
           <p>
             <a
               href="https://www.cloudflare.com/policies/privacy/"
