@@ -20,7 +20,6 @@ import {
 } from "../utils.js";
 import { BANG_MAP } from "./palette.js";
 import {
-  dismissSearchSuggestionBadge,
   isOnlineSuggestionMode,
   MAX_QUERY_LENGTH,
   SuggestionEngine,
@@ -418,17 +417,6 @@ export class Search {
   }
 
   saveSearch(query, engineId) {
-    const suggestionMode = state.get("searchSuggestionMode");
-    if (
-      [
-        SEARCH_SUGGESTION_MODES.HISTORY_ONLINE,
-        SEARCH_SUGGESTION_MODES.HISTORY_CUSTOM,
-        "history-local-online",
-      ].includes(suggestionMode) &&
-      state.get("searchSuggestionBadgeDismissed") !== true
-    ) {
-      dismissSearchSuggestionBadge();
-    }
     if (state.get("searchHistoryPaused")) return;
 
     if (engineId === "brave") engineId = "perplexity";
@@ -1902,7 +1890,6 @@ export class Search {
       const selectProvider = () => {
         if (this._customSearchDragOccurred) return;
         this.setProvider(p.id, type);
-        if (p.id === "perplexity") this.recordPerplexityUse();
         this.closeDropdown();
       };
       makeKeyboardInteractive(div, selectProvider, `Use ${p.name}`);
@@ -2057,17 +2044,6 @@ export class Search {
         });
         actionGroup.append(editButton, deleteButton);
         div.appendChild(actionGroup);
-      }
-
-      if (
-        p.id === "perplexity" &&
-        (Number(state.get("perplexityUseCount")) || 0) < 1
-      ) {
-        const badge = document.createElement("span");
-        badge.className = "search-new-badge";
-        badge.textContent = "NEW";
-        badge.setAttribute("aria-label", "New");
-        div.appendChild(badge);
       }
 
       div.addEventListener("click", selectProvider);
@@ -2772,12 +2748,6 @@ export class Search {
       overlay.classList.add("is-open");
       if (!closing) nameField.input.focus({ preventScroll: true });
     });
-  }
-
-  recordPerplexityUse() {
-    if ((Number(state.get("perplexityUseCount")) || 0) >= 1) return;
-    if (!state.set("perplexityUseCount", 1)) return;
-    this.renderProviderDropdown();
   }
 
   setProvider(id, type) {

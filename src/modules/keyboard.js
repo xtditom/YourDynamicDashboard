@@ -83,11 +83,9 @@ export class KeyboardManager {
     else if (isEnabled("ai")) this.clickButton("ai-tools-toggle-button");
     else if (isEnabled("apps")) this.clickButton("apps-toggle-button");
     else if (isEnabled("settings")) {
-      if (this.openFullSettings()) this.recordSettingsShortcutUse("settings");
+      this.openFullSettings();
     } else if (isEnabled("miniSettings")) {
-      if (this.openMiniSettings()) {
-        this.recordSettingsShortcutUse("miniSettings");
-      }
+      this.openMiniSettings();
     } else if (isEnabled("clock")) {
       const current = state.get("clockType");
       state.set("clockType", current === "analog" ? "digital" : "analog");
@@ -168,13 +166,6 @@ export class KeyboardManager {
       btn.classList.add("active-press");
       setTimeout(() => btn.classList.remove("active-press"), 200);
     }
-  }
-
-  recordSettingsShortcutUse(action) {
-    const key = action === "miniSettings"
-      ? "miniSettingsShortcutUseCount"
-      : "settingsShortcutUseCount";
-    if ((Number(state.get(key)) || 0) < 1) state.set(key, 1);
   }
 
   // Shortcut actions

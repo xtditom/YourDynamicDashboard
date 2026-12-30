@@ -16,8 +16,6 @@ async function startup(browser) {
   manager.els = lazyElements({ tabs: [], panes: [], fontFamily: null });
   browser.window.__settingsManagerInstance = manager;
   manager.loadInitialState();
-  const uses = [];
-  manager.recordThemePresetUse = (id) => uses.push(id);
   const normal = (id) => THEMES.normal.find((theme) => theme.id === id);
   const shown = () => ({
     background: browser.document.body.style.getPropertyValue("--bg-primary"),
@@ -27,7 +25,7 @@ async function startup(browser) {
     id: browser.document.body.getAttribute("data-theme-id"),
     mode: browser.document.body.getAttribute("data-theme"),
   });
-  return { manager, THEMES, normal, shown, uses, state: await tab.state() };
+  return { manager, THEMES, normal, shown, state: await tab.state() };
 }
 
 // Writing a new value under `key` fails, as when storage has no more room. The
@@ -73,7 +71,6 @@ test("a preset that cannot be saved whole changes nothing", async () => {
   assert.equal(await app.manager.applySelectedTheme(theme), false);
   unchanged(app);
   assert.equal(app.state.get("autoTheme"), true);
-  assert.deepEqual(app.uses, []);
 });
 
 test("a preset that fits is saved whole", async () => {
@@ -85,7 +82,6 @@ test("a preset that fits is saved whole", async () => {
   for (const [name, value] of Object.entries(theme.colors)) {
     assert.equal(app.state.get(`custom-${name}`), value, name);
   }
-  assert.deepEqual(app.uses, ["theme-3"]);
 });
 
 test("a gradient that cannot be saved whole changes nothing", async () => {
@@ -95,7 +91,6 @@ test("a gradient that cannot be saved whole changes nothing", async () => {
     false,
   );
   unchanged(app);
-  assert.deepEqual(app.uses, []);
 });
 
 test("a generated theme that cannot be saved changes nothing", async () => {

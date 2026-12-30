@@ -268,7 +268,6 @@ export class CommandPalette {
         shortcut: "",
         action: () => {
           state.set("transparencyActive", !state.get("transparencyActive"));
-          state.set("glassmorphismUseCount", 1);
         },
       },
       {
@@ -363,9 +362,6 @@ export class CommandPalette {
       icon: "🔎",
       shortcut: "",
       action: () => {
-        if (provider.id === "perplexity") {
-          window.YD_Search?.recordPerplexityUse?.();
-        }
         window.YD_Search?.setProvider(provider.id, provider.providerType);
       },
     }));
@@ -860,17 +856,6 @@ export class CommandPalette {
           badge.title = `Shortcut ${shortcut} is disabled in Settings`;
         }
         item.appendChild(badge);
-      }
-
-      if (
-        c.id === "search-engines-perplexity" &&
-        (Number(state.get("perplexityUseCount")) || 0) < 1
-      ) {
-        const newBadge = document.createElement("span");
-        newBadge.className = "cp-new-badge";
-        newBadge.textContent = "NEW";
-        newBadge.setAttribute("aria-label", "New");
-        item.appendChild(newBadge);
       }
 
       item.addEventListener("click", () => {

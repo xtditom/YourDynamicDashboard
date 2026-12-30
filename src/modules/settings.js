@@ -69,7 +69,6 @@ import {
 } from "./shortcuts.js";
 import {
   clearSuggestionCache,
-  dismissSearchSuggestionBadge,
   requestSearchSuggestionConsent,
   syncSuggestionModeSelect,
 } from "./suggestions.js";
@@ -1211,7 +1210,6 @@ export class SettingsManager {
       ai: document.getElementById("ai-tools-visibility-toggle"),
       shortcutsPosition: document.getElementById("shortcuts-position-select"),
       newsEnabled: document.getElementById("news-enabled-toggle"),
-      newsBadge: document.getElementById("news-feeds-new-sticker"),
       configureNews: document.getElementById("configure-news-btn"),
       searchSuggestionMode: document.getElementById(
         "search-suggestion-mode-select",
@@ -1220,9 +1218,7 @@ export class SettingsManager {
       autoThemeToggle: document.getElementById("auto-theme-toggle"),
       glowToggle: document.getElementById("glow-effect-toggle"),
       transparencyToggle: document.getElementById("transparency-toggle"),
-      glassmorphismBadge: document.getElementById("glassmorphism-new-sticker"),
       fontFamily: document.getElementById("font-family-select"),
-      fontFamilyBadge: document.getElementById("font-family-new-sticker"),
       editableTextToggle: document.getElementById("editable-text-toggle"),
       widgetControl: document.getElementById("widget-control-select"),
       colorControls: document.getElementById("advanced-color-controls"),
@@ -1245,9 +1241,6 @@ export class SettingsManager {
       randomBgFreeze: document.getElementById("random-bg-freeze-btn"),
       randomBgRnd: document.getElementById("random-bg-rnd-btn"),
       randomBgSchedule: document.getElementById("random-bg-schedule-select"),
-      randomBgUpdatedSticker: document.getElementById(
-        "random-bg-updated-sticker",
-      ),
       backup: document.getElementById("backup-button"),
       restore: document.getElementById("restore-button"),
       restoreInput: document.getElementById("restore-file-input"),
@@ -1319,16 +1312,6 @@ export class SettingsManager {
         this.els.searchSuggestionMode.value = value || "history-only";
         syncSuggestionModeSelect(this.els.searchSuggestionMode);
       }
-      if (key === "searchSuggestionBadgeDismissed") {
-        const badge = document.getElementById("search-suggestion-new-sticker");
-        if (badge) badge.hidden = value === true;
-      }
-      if (key === "newsBadgeDismissed" && this.els.newsBadge) {
-        this.els.newsBadge.hidden = value === true;
-      }
-      if (key === "glassmorphismUseCount" || key === "fontFamilyUseCount") {
-        this.updateFeatureBadge(key);
-      }
       if (key === "hideGreetings") {
         if (this.els.hideGreetings) {
           this.els.hideGreetings.checked = value === true;
@@ -1349,7 +1332,6 @@ export class SettingsManager {
         key === "gradientModeActive" ||
         key === "backgroundImage" ||
         key === "randomBgMode" ||
-        key === "randomBgScheduleBadgeDismissed" ||
         key === "normalThemeId" ||
         key === "gradientThemeId"
       ) {
@@ -1373,10 +1355,6 @@ export class SettingsManager {
             else parentRow.classList.remove("disabled");
           }
         }
-      }
-      if (key === "randomBgScheduleBadgeDismissed") {
-        this.updateRandomBgButtons();
-        window.__fullSettingsModalInstance?.updateRandomBackgroundBadge?.();
       }
       if (key === "newsEnabled" && this.els.newsEnabled) {
         this.els.newsEnabled.checked = value === true;
@@ -1669,25 +1647,11 @@ export class SettingsManager {
         () => syncSuggestionModeSelect(this.els.searchSuggestionMode),
       );
     }
-    const searchSuggestionBadge = document.getElementById(
-      "search-suggestion-new-sticker",
-    );
-    if (searchSuggestionBadge) {
-      searchSuggestionBadge.hidden =
-        state.get("searchSuggestionBadgeDismissed") === true;
-    }
-    if (this.els.newsBadge) {
-      this.els.newsBadge.hidden = state.get("newsBadgeDismissed") === true;
-    }
-    this.updateFeatureBadge("glassmorphismUseCount");
-    this.updateFeatureBadge("fontFamilyUseCount");
-
     this.bindSimpleToggle(this.els.glowToggle, "glowEffect", false);
     this.bindSimpleToggle(
       this.els.transparencyToggle,
       "transparencyActive",
-      false,
-      () => this.recordFeatureBadgeUse("glassmorphismUseCount"),
+      false
     );
     if (this.els.fontFamily) {
       const savedFont = state.get("fontFamily") || "outfit";
@@ -1697,18 +1661,13 @@ export class SettingsManager {
         const previousFont = state.get("fontFamily") || "outfit";
         if (!state.set("fontFamily", this.els.fontFamily.value)) {
           syncFontSelect(this.els.fontFamily, previousFont);
-          return;
         }
-        this.recordFeatureBadgeUse("fontFamilyUseCount");
       });
     }
 
     if (this.els.dark) {
       this.els.dark.checked = state.get("darkMode") === true;
     }
-    this.updateDarkModeUpdatedBadge();
-    this.updateWeatherLocationBadge();
-
     if (this.els.widgetControl) {
       this.els.widgetControl.value = state.get("widgetControl") || "all";
     }
@@ -2150,7 +2109,6 @@ export class SettingsManager {
       });
     }
     this.els.configureNews?.addEventListener("click", () => {
-      state.set("newsBadgeDismissed", true);
       window.__fullSettingsModalInstance?.openTab?.("fs-tab-news");
     });
 
@@ -2169,7 +2127,6 @@ export class SettingsManager {
             return;
           }
           state.set("searchSuggestionMode", requestedMode);
-          dismissSearchSuggestionBadge();
           select.value = requestedMode;
           syncSuggestionModeSelect(select);
         },
@@ -2185,7 +2142,6 @@ export class SettingsManager {
         if (this.applyDarkModePreference(this.els.dark.checked) === false) {
           return;
         }
-        this.recordDarkModeToggleUse();
 
         import("../utils.js").then((utils) => {
           utils.completeDefaultTask("dt-5");
@@ -2320,7 +2276,6 @@ export class SettingsManager {
 
     if (this.els.randomBgFreeze) {
       this.els.randomBgFreeze.addEventListener("click", () => {
-        this.dismissRandomBackgroundScheduleBadge();
         this.freezeRandomBackground();
       });
     }
@@ -2905,7 +2860,6 @@ export class SettingsManager {
       ? this.applyGradientTheme(theme, true, false, options)
       : this.applyNormalTheme(theme, false, false, options);
     if (!saved) return false;
-    this.recordThemePresetUse(theme.id);
     completeDefaultTask("dt-5");
     return true;
   }
@@ -3247,71 +3201,6 @@ export class SettingsManager {
     window.__fullSettingsModalInstance?._updateControlAvailability?.();
   }
 
-  updateDarkModeUpdatedBadge() {
-    const hidden = (Number(state.get("darkModeToggleUseCount")) || 0) >= 1;
-    const miniSticker = document.getElementById("dark-mode-updated-sticker");
-    if (miniSticker) miniSticker.hidden = hidden;
-    window.__fullSettingsModalInstance?.updateDarkModeUpdatedBadge?.(hidden);
-  }
-
-  updateWeatherLocationBadge() {
-    const hidden = (Number(state.get("weatherLocationSaveCount")) || 0) >= 1;
-    const miniSticker = document.getElementById(
-      "weather-location-updated-sticker",
-    );
-    if (miniSticker) miniSticker.hidden = hidden;
-    window.__fullSettingsModalInstance?.updateWeatherLocationBadge?.(hidden);
-  }
-
-  recordWeatherLocationSaveUse() {
-    if ((Number(state.get("weatherLocationSaveCount")) || 0) >= 1) return;
-    if (!state.set("weatherLocationSaveCount", 1)) return;
-    this.updateWeatherLocationBadge();
-  }
-
-  updateFeatureBadge(key, hidden = null) {
-    const elements = {
-      glassmorphismUseCount: this.els.glassmorphismBadge,
-      fontFamilyUseCount: this.els.fontFamilyBadge,
-    };
-    const badge = elements[key];
-    const shouldHide = hidden === null
-      ? (Number(state.get(key)) || 0) >= 1
-      : hidden;
-    if (badge) badge.hidden = shouldHide;
-    window.__fullSettingsModalInstance?.updateFeatureBadge?.(key, shouldHide);
-  }
-
-  recordFeatureBadgeUse(key) {
-    if ((Number(state.get(key)) || 0) >= 1) return true;
-    if (!state.set(key, 1)) return false;
-    this.updateFeatureBadge(key, true);
-    return true;
-  }
-
-  recordThemePresetUse(themeId) {
-    const key = themeId === "theme-8"
-      ? "lavenderMistThemeUseCount"
-      : themeId === "dawn-bloom"
-      ? "dawnBloomThemeUseCount"
-      : null;
-    if (!key || (Number(state.get(key)) || 0) >= 1) return;
-    if (!state.set(key, 1)) return;
-    window.__fullSettingsModalInstance?.updateThemeBadges?.();
-  }
-
-  recordThemeGeneratorUse() {
-    if ((Number(state.get("themeGeneratorUseCount")) || 0) >= 1) return;
-    if (!state.set("themeGeneratorUseCount", 1)) return;
-    window.__fullSettingsModalInstance?.updateThemeGeneratorBadge?.(true);
-  }
-
-  recordDarkModeToggleUse() {
-    if ((Number(state.get("darkModeToggleUseCount")) || 0) >= 1) return;
-    if (!state.set("darkModeToggleUseCount", 1)) return;
-    this.updateDarkModeUpdatedBadge();
-  }
-
   applyCustomColors() {
     if (state.get("gradientModeActive")) return;
 
@@ -3377,7 +3266,6 @@ export class SettingsManager {
     if (this.els.locInput.readOnly) return;
     const city = this.els.locInput.value.trim();
     if (!city) return;
-    this.recordWeatherLocationSaveUse();
 
     const requestId = ++this._locationRequestId;
     this._locationController?.abort();
@@ -3513,7 +3401,6 @@ export class SettingsManager {
   }
 
   async detectLocation() {
-    this.recordWeatherLocationSaveUse();
     if (!navigator.geolocation) {
       showCustomModal("Geolocation is not supported by your browser.");
       return;
@@ -3747,7 +3634,7 @@ export class SettingsManager {
     if (choice) choice.group.value = choice.shown(value);
   }
 
-  bindSimpleToggle(el, key, trueValue, onUse = null) {
+  bindSimpleToggle(el, key, trueValue) {
     if (!el) return;
     // A boolean `trueValue` only marks the setting as boolean: on means true.
     const on = typeof trueValue === "boolean" ? true : trueValue;
@@ -3779,10 +3666,11 @@ export class SettingsManager {
     }
 
     el.addEventListener("change", () => {
-      const saved = key === "tempUnit"
-        ? state.set(key, el.checked ? "imperial" : "metric")
-        : state.set(key, el.checked);
-      if (saved) onUse?.();
+      if (key === "tempUnit") {
+        state.set(key, el.checked ? "imperial" : "metric");
+      } else {
+        state.set(key, el.checked);
+      }
     });
   }
 
@@ -3806,7 +3694,6 @@ export class SettingsManager {
     }
     if (this.els.locSave) {
       this.els.locSave.addEventListener("click", () => {
-        this.recordWeatherLocationSaveUse();
         this.searchLocation();
       });
     }
@@ -4108,21 +3995,11 @@ export class SettingsManager {
       }
     }
 
-    this.dismissRandomBackgroundScheduleBadge();
     state.set("randomBgSchedule", schedule);
     if (schedule !== "refresh") this._markRandomBackgroundChanged();
     this.updateRandomBgButtons();
     this._scheduleRandomBackgroundRefresh();
     return true;
-  }
-
-  dismissRandomBackgroundScheduleBadge() {
-    if (state.get("randomBgScheduleBadgeDismissed") === true) return;
-    state.set("randomBgScheduleBadgeDismissed", true);
-    if (this.els.randomBgUpdatedSticker) {
-      this.els.randomBgUpdatedSticker.hidden = true;
-    }
-    window.__fullSettingsModalInstance?.updateRandomBackgroundBadge?.(true);
   }
 
   _scheduleRandomBackgroundRefresh(minimumDelay = 1000) {
@@ -5576,7 +5453,6 @@ export class SettingsManager {
         [],
       );
       this._scheduleRandomBackgroundRefresh();
-      if (origin === "user") this.dismissRandomBackgroundScheduleBadge();
       return true;
     } catch (err) {
       if (isCurrent()) {
@@ -5617,10 +5493,6 @@ export class SettingsManager {
     if (this.els.randomBgSchedule) {
       this.els.randomBgSchedule.value = schedule;
       this.els.randomBgSchedule.classList.toggle("hidden", mode !== "random");
-    }
-    if (this.els.randomBgUpdatedSticker) {
-      this.els.randomBgUpdatedSticker.hidden =
-        state.get("randomBgScheduleBadgeDismissed") === true;
     }
   }
 

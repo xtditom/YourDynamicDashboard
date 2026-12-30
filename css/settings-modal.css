@@ -329,94 +329,6 @@
   vertical-align: middle;
 }
 
-/* New-feature labels */
-.setting-row .label .fs-dark-mode-label,
-.setting-row .label .fs-disable-animations-label,
-.setting-row .label .fs-feature-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
-}
-
-/* A badge is taller than the text beside it. Holding the label to its line lets
-   the badge come and go without moving anything. */
-.setting-row .label .fs-dark-mode-label,
-.setting-row .label .fs-disable-animations-label,
-.setting-row .label .fs-feature-label,
-.setting-row .label .mini-dark-mode-label,
-.setting-row .label .mini-random-bg-label,
-.setting-row .label .fs-random-bg-label,
-.fs-weather-location-label,
-.fs-search-section-title {
-  block-size: 1lh;
-}
-
-.fs-updated-sticker,
-.fs-new-sticker {
-  width: 4.8rem;
-  height: 1.6rem;
-  flex: 0 0 auto;
-  line-height: 0;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.38));
-}
-
-/* Mini settings labels */
-.fs-new-sticker.mini-new-sticker {
-  width: 3.2rem;
-  height: 1.25rem;
-}
-
-.setting-row .label .mini-random-bg-label,
-.setting-row .label .fs-random-bg-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
-}
-
-.fs-updated-sticker svg,
-.fs-new-sticker svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.fs-search-section-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.fs-weather-location-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
-}
-
-.fs-generate-new-sticker {
-  position: absolute;
-  top: 50%;
-  right: 0.75rem;
-  width: 3.8rem;
-  height: 1.35rem;
-  transform: translateY(-50%);
-}
-
-.theme-preset-button {
-  position: relative;
-}
-
-.fs-theme-new-sticker {
-  position: absolute;
-  top: 0.15rem;
-  right: 0.15rem;
-  width: 2.9rem;
-  height: 1.25rem;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
-}
-
 /* Backup controls in full modal */
 .fs-backup-controls {
   display: flex;
@@ -615,13 +527,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-}
-
-.fs-news-title-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
 }
 
 .fs-news-header-status {

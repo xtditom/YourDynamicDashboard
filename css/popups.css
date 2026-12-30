@@ -425,19 +425,6 @@ body.has-custom-bg .tool-edit-button {
 .ai-tool-item.is-hidden {
   opacity: 0.4;
 }
-.tool-new-badge {
-  margin-left: auto;
-  padding: 0.14rem 0.34rem;
-  border: 1px solid #141414;
-  border-radius: 4px;
-  background: #ffe05b;
-  color: #141414;
-  font-size: 0.59rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.1;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-}
 .edit-overlay {
   position: absolute;
   top: 50%;
@@ -779,12 +766,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   font-weight: 500;
   font-size: 1rem;
 }
-.setting-row .label .mini-dark-mode-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
-}
 .setting-row .label small {
   font-size: 0.75rem;
   color: var(--text-secondary);
@@ -882,11 +863,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   min-width: 4rem;
 }
 
-.mini-random-bg-label {
-  align-self: flex-start;
-  white-space: nowrap;
-}
-
 .api-key-section {
   background-color: rgba(0, 0, 0, 0.05);
   display: flex;
@@ -929,20 +905,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   color: var(--text-secondary);
   border-top: 1px solid var(--bg-tertiary);
 }
-.mini-search-suggestion-label,
-.mini-appearance-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  white-space: nowrap;
-}
-.mini-news-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  align-self: flex-start;
-  white-space: nowrap;
-}
 .mini-news-row {
   gap: 0.75rem;
 }
@@ -951,10 +913,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
-}
-.mini-new-sticker {
-  width: 3.2rem;
-  height: 1.25rem;
 }
 .fs-suggestion-proxy-control {
   display: flex;
@@ -1033,13 +991,6 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   to {
     transform: scaleX(0);
   }
-}
-
-.mini-weather-location-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
 }
 
 .ai-tool-item:hover .ai-tool-icon img {

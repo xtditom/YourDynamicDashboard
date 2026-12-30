@@ -972,7 +972,6 @@ export class NewsManager {
     state.set("newsRefreshIntervalMinutes", Number(intervalMinutes));
     state.set("newsPosition", position);
     state.set("newsEnabled", enabled === true);
-    if (enabled === true) state.set("newsBadgeDismissed", true);
     const retainedOrigins = new Set(
       enabled ? permissionOriginsForProviders(providers) : [],
     );

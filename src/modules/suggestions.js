@@ -131,11 +131,6 @@ export function hasCustomSuggestionRelay() {
   return Boolean(state.get("searchSuggestionProxyUrl"));
 }
 
-export function dismissSearchSuggestionBadge() {
-  if (state.get("searchSuggestionBadgeDismissed") === true) return;
-  state.set("searchSuggestionBadgeDismissed", true);
-}
-
 export function syncSuggestionModeSelect(select, forMenu = false) {
   if (!select) return;
   const onlineOption = select.querySelector('option[value="history-online"]');
@@ -215,7 +210,6 @@ export class SuggestionEngine {
 
     const cached = onlineCache.get(cacheKey);
     if (cached?.expiresAtMs > Date.now()) {
-      dismissSearchSuggestionBadge();
       return cached.items.map((item) => ({ ...item }));
     }
     if (cached) onlineCache.delete(cacheKey);
@@ -239,7 +233,6 @@ export class SuggestionEngine {
 
       const payload = await response.json();
       if (!Array.isArray(payload?.suggestions)) return [];
-      dismissSearchSuggestionBadge();
       const values = uniqueQueries(payload.suggestions, query)
         .map((value) => value.slice(0, MAX_QUERY_LENGTH))
         .slice(0, MAX_ONLINE_RESULTS);
