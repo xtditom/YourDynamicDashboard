@@ -30,8 +30,5 @@ lerna-debug.log*
 # Cloudflare Wrangler local state and account metadata
 .wrangler/
 
-# Local worker deployment files
-/worker/
-
 # Local Documents
 /local-docs
