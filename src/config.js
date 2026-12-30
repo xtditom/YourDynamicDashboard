@@ -845,7 +845,7 @@ export const SEARCH_PROVIDERS = {
       name: "Ecosia",
       url: "https://www.ecosia.org/search",
       queryParam: "q",
-      icon: "ecosia.png",
+      icon: "ecosia.svg",
     },
   ],
   platforms: [
