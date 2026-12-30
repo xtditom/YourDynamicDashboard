@@ -1170,6 +1170,7 @@ export class SettingsManager {
     // Wallpaper changes started here: the user's, and the ones nobody asked for
     // just now.
     this._userChanges = 0;
+    this._uploads = 0;
     this._autoChanges = 0;
     this._reconciled = Promise.resolve();
     this._backgroundReady = Promise.resolve();
@@ -2323,42 +2324,25 @@ export class SettingsManager {
   showThemeGenerationHint() {
     if (state.get("themeGenerationHintShown") === true) return;
     if (!state.set("themeGenerationHintShown", true)) return;
-
-    const hint = document.createElement("div");
-    hint.className = "mini-settings-hint";
-    hint.setAttribute("role", "status");
-    hint.setAttribute("aria-live", "polite");
-    hint.textContent = "Use “Save Current Theme” to save this generated theme.";
-    const timer = document.createElement("div");
-    timer.className = "zen-notice-timer";
-    timer.setAttribute("aria-hidden", "true");
-    hint.style.setProperty("--zen-notice-duration", "7000ms");
-    hint.appendChild(timer);
-    document.body.appendChild(hint);
-
-    playNotificationSound();
-    window.requestAnimationFrame(() => hint.classList.add("visible"));
-    createHoverPauseTimer(
-      hint,
-      7000,
-      () => {
-        hint.classList.remove("visible");
-        window.setTimeout(() => hint.remove(), 300);
-      },
-      ".zen-notice-timer",
-    );
+    this._showNotice("Use “Save Current Theme” to save this generated theme.");
   }
 
   showMiniSettingsHint() {
     if (state.get("fullSettingsEverOpened") === true) return;
     state.set("miniSettingsHintShown", true);
+    this._showNotice(
+      "Need more control? Click the top-right button to open Full Settings.",
+    );
+  }
 
+  // A short message in the corner, which leaves by itself and waits while the
+  // pointer is on it.
+  _showNotice(text) {
     const hint = document.createElement("div");
     hint.className = "mini-settings-hint";
     hint.setAttribute("role", "status");
     hint.setAttribute("aria-live", "polite");
-    hint.textContent =
-      "Need more control? Click the top-right button to open Full Settings.";
+    hint.textContent = text;
     const timer = document.createElement("div");
     timer.className = "zen-notice-timer";
     timer.setAttribute("aria-hidden", "true");
@@ -4566,12 +4550,23 @@ export class SettingsManager {
   async handleBgUpload(file) {
     if (!file) return false;
     const isCurrent = this._userChange();
+    const upload = ++this._uploads;
+    // The newer action wins, and this image is dropped. That is said, unless
+    // the newer action is another upload, which reports for itself.
+    const dropped = () => {
+      if (upload === this._uploads) {
+        this._showNotice(
+          "Your image wasn't applied, because the wallpaper or theme was changed while it was loading.",
+        );
+      }
+      return false;
+    };
     try {
       await validateImageBlob(file);
       // Read before the new image shows, so it never shows with the old level.
       const level = await measureDim(file);
       return await secondStorage.withLock(async () => {
-        if (!isCurrent()) return false;
+        if (!isCurrent()) return dropped();
         // Marked first: a tab closed just after storing it shows it at its next
         // start. It also fails here, before anything changes, if storage is
         // full.
@@ -4591,14 +4586,13 @@ export class SettingsManager {
         return true;
       });
     } catch (error) {
-      if (isCurrent()) {
-        console.error("Background upload failed:", error);
-        await showCustomModal(
-          error instanceof TypeError
-            ? error.message
-            : "The wallpaper could not be saved. Nothing was changed.",
-        );
-      }
+      if (!isCurrent()) return dropped();
+      console.error("Background upload failed:", error);
+      await showCustomModal(
+        error instanceof TypeError
+          ? error.message
+          : "The wallpaper could not be saved. Nothing was changed.",
+      );
       return false;
     }
   }

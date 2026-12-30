@@ -202,6 +202,32 @@ test("another upload replaces the old one, shown or kept", async () => {
   await isOnScreen(app.browser);
 });
 
+test("an upload that a newer action replaces says so, once", async () => {
+  const app = await start();
+  const notices = [];
+  app.manager._showNotice = (text) => notices.push(text);
+
+  // New wallpaper is pressed while a second image is still being read.
+  await upload(app);
+  const slow = app.manager.handleBgUpload(await toBlob(OTHER_PNG));
+  assert.equal(await app.manager.fetchRandomBackground(), true);
+  assert.equal(await slow, false);
+  await isKept(app.browser);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0], /image wasn't applied/);
+  assert.equal(modals(app.browser.document).length, 0);
+
+  // A newer upload wins quietly.
+  notices.length = 0;
+  const images = [await toBlob(PNG), await toBlob(OTHER_PNG)];
+  const [first, second] = images.map((image) =>
+    app.manager.handleBgUpload(image)
+  );
+  assert.deepEqual([await first, await second], [false, true]);
+  await isOnScreen(app.browser, OTHER_PNG);
+  assert.deepEqual(notices, []);
+});
+
 test("Delete removes only the kept image, and says if it cannot", async () => {
   const app = await start();
   const { browser, manager } = app;
