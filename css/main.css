@@ -52,6 +52,12 @@ body.gradient-mode-active.gradient-light:not(.has-custom-bg) .popup-container * 
   text-shadow: none !important;
 }
 
+/* Popups keep their shadow: on a pale gradient it is what separates them. */
+body.gradient-mode-active.gradient-light:not(.has-custom-bg)
+  :is(#search-dropdown, #sh-quick-dropdown, .popup-container) {
+  box-shadow: var(--popup-shadow-light) !important;
+}
+
 /* Popup glass surface */
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) .sh-modal,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) .popup-container {

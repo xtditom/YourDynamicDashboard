@@ -689,6 +689,13 @@ body.has-custom-bg #search-dropdown {
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
   box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1) !important;
 }
+body.has-custom-bg {
+  --popup-shadow: 0 16px 40px rgba(0, 0, 0, 0.45),
+    0 4px 12px rgba(0, 0, 0, 0.3);
+}
+body.has-custom-bg :is(.popup-container, #search-dropdown) {
+  box-shadow: var(--popup-shadow) !important;
+}
 
 body.has-custom-bg #clock-hours,
 body.has-custom-bg #clock-minutes,

@@ -328,7 +328,7 @@ html[data-font-family="lexend"] #search-input::placeholder {
   width: 480px;
   background-color: var(--bg-secondary);
   border-radius: 14px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--popup-shadow);
   padding: 0;
   z-index: 1000;
   border: 1px solid var(--border-color);
@@ -617,7 +617,7 @@ html[data-font-family="lexend"] #search-input::placeholder {
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--popup-shadow);
   max-height: min(365px, 60vh);
   overflow-x: hidden;
   overflow-y: auto;

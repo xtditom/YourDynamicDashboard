@@ -99,7 +99,7 @@ body.loaded .corner-button {
   background-color: var(--bg-tertiary);
   border-radius: 16px;
   padding: 1rem;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--popup-shadow);
   display: flex;
   flex-direction: column;
   opacity: 0;
@@ -627,7 +627,7 @@ body.has-custom-bg .tool-edit-button {
   border-radius: 12px;
   background: var(--bg-tertiary);
   color: var(--text-primary);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--popup-shadow);
   font-size: 0.85rem;
   line-height: 1.4;
   overflow: hidden;
@@ -960,7 +960,7 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   border-radius: 12px;
   background: var(--bg-secondary);
   color: var(--text-primary);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--popup-shadow);
   font-size: 0.8rem;
   line-height: 1.45;
   opacity: 0;
