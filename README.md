@@ -1,7 +1,6 @@
 <div align="center">
   <h1 align="center">🚀 YourDynamicDashboard (v3.0.0)</h1>
   <p align="center">
-    <strong>The Biggest Update Ever.</strong><br>
     Transform your new tab into a powerful, customizable,<br> minimalist & privacy-first command center.<br>
     <br />
     <a href="#-features-of-v3"><strong>Features</strong></a> ·
@@ -287,7 +286,7 @@ Feel free to check the [issues page](https://github.com/xtditom/YourDynamicDashb
 
 ## ❤️ Acknowledgments
 
-* **Inspiration:** A huge thanks to **XengShi** for their project, **[MaterialYouNewTab](https://github.com/prem-k-r/MaterialYouNewTab)**, which served as a major inspiration. (Currently maintained by _Prem Kumar_ & _Itz-RJ_)
+* **Inspiration:** A huge thanks to **XengShi** for their project, **[MaterialYouNewTab](https://github.com/prem-k-r/MaterialYouNewTab)**, which served as a major inspiration. (Currently maintained by _Prem Kumar_)
 * **AI Assistance:** Developed with help from **Google's Gemini & OpenAI's ChatGPT**.
 
 ---
