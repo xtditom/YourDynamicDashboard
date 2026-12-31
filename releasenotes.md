@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [3.1.0] - Release date pending (NEW YEAR UPDATE)
+## [3.1.0] - 2026-12-31 (NEW YEAR UPDATE)
 
 The **New Year Update** adds world clocks, your own quotes and room for many
 more shortcuts. It asks before sending anything for weather, website icons or
