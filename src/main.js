@@ -498,10 +498,7 @@ function manageWelcomePopup(done) {
     .forEach((button) => button.addEventListener("click", closeWelcome));
 }
 
-// Footer metadata
+// Footer metadata: the range runs to 2027 at least, then follows the year.
 const yearSpan = document.getElementById("copyright-year");
-const currentYear = new Date().getFullYear();
-if (currentYear > 2025) {
-  yearSpan.textContent = `2025 - ${currentYear}`;
-}
+yearSpan.textContent = `2025 - ${Math.max(2027, new Date().getFullYear())}`;
 // [src/main.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

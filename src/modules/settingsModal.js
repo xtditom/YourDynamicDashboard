@@ -653,9 +653,10 @@ export class FullSettingsModal {
       },
     );
 
+    // The range runs to 2027 at least, then follows the year.
     const yearSpan = this._el("span", {
       className: "fs-copyright-year",
-      textContent: "2025",
+      textContent: `2025 - ${Math.max(2027, new Date().getFullYear())}`,
     });
     const footer = this._el("div", { className: "fs-footer" }, [
       this._el("p", {}, [
@@ -667,8 +668,6 @@ export class FullSettingsModal {
         document.createTextNode(" V3.1.0"),
       ]),
     ]);
-    const year = new Date().getFullYear();
-    if (year > 2025) yearSpan.textContent = `2025 - ${year}`;
     this.els.footer = footer;
 
     this.modal.append(titlebar, tabs, content, footer);
