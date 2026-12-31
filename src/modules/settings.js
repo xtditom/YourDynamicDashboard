@@ -2091,8 +2091,6 @@ export class SettingsManager {
         state.set("glowEffect", e.target.checked);
         document.body.classList.toggle("no-glow", !e.target.checked);
       });
-    } else {
-      console.error("GLOW TOGGLE NOT FOUND IN DOM");
     }
 
     this.els.tabs.forEach((tab, index) => {

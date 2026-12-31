@@ -312,7 +312,6 @@ function start() {
     if (state.holdsUnusableValue("todos")) return;
     state.update("todos", (todos) => {
       if (typeof todos?.[0] !== "string") return undefined;
-      console.log("Migrating older To-Do list format to v2.1 objects...");
       return todos.map((text) => ({
         id: newItemId(),
         text,

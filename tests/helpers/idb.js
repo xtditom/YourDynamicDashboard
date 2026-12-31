@@ -1,6 +1,6 @@
 // Enough of IndexedDB to run src/secondStorage.js in Node: one object store per
 // name, out-of-line keys, and transactions that run one at a time and are all or
-// nothing. A real browser does more; tests/run-interface.js covers that.
+// nothing. A real browser does more; tests/run-wallpaper.js covers that.
 
 export function createIndexedDB() {
   const databases = new Map();

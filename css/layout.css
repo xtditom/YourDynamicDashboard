@@ -279,48 +279,4 @@ body.widgets-hidden .column-right {
   }
 }
 
-/* Interactive ambient canvas */
-#ambient-canvas {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: -2;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
-  mix-blend-mode: screen;
-}
-
-body[data-theme="light"] #ambient-canvas {
-  mix-blend-mode: multiply;
-}
-
-body.ambient-active #ambient-canvas {
-  opacity: 0.55;
-}
-
-/* Interactive 3D antigravity canvas */
-#antigravity-canvas {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: -2;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
-  mix-blend-mode: screen;
-}
-
-body[data-theme="light"] #antigravity-canvas {
-  mix-blend-mode: multiply;
-}
-
-body.antigravity-active #antigravity-canvas {
-  opacity: 0.7;
-}
-
 /* [css/layout.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26) */

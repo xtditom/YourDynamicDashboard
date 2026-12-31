@@ -1,4 +1,4 @@
-// Stage 4 measurements: how long a new tab takes to show, what an open one keeps
+// Performance measurements: how long a new tab takes to show, what an open one keeps
 // doing, and what that costs the processor and graphics card. Throwaway
 // profiles; a local proxy answers every request, so nothing reaches the
 // network. Your own profiles are not used.

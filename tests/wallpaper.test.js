@@ -3,7 +3,7 @@
 // change never overrides what the user did, and there is never a second one.
 //
 // These run the real settings manager and image store over a fake IndexedDB.
-// tests/run-interface.js checks the same in real browsers.
+// tests/run-wallpaper.js checks the same in real browsers.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

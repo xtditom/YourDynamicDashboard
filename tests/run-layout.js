@@ -1,5 +1,5 @@
-// M5 layout checks: loads YDD into headless Edge or Firefox with a throwaway
-// profile and measures the dashboard at the approved window sizes, with 5, 20,
+// Layout checks: loads YDD into headless Edge or Firefox with a throwaway
+// profile and measures the dashboard at the reference window sizes, with 5, 20,
 // 27 and 60 shortcuts in all four positions. Your own profiles are not used.
 //
 //   node tests/run-layout.js [edge] [firefox]
@@ -45,7 +45,7 @@ const wanted = args.filter((arg) => !arg.startsWith("--"));
 const zoom = Number(flags.zoom || 1);
 const GROUPS = ["behaviour", "scroll", "clicks", "panels", "news"];
 
-// The approved sizes, and two more: a common desktop and a narrow tall window.
+// The reference sizes, and two more: a common desktop and a narrow tall window.
 const SIZES = [
   [1920, 1080],
   [1366, 650],
@@ -411,49 +411,49 @@ const MEASURE = `
     add("unreachable", "quote cut off");
   }
 
-  // What Stage 2 stored is what shows, and it stays in its place.
+  // The stored clocks, pins and quote are what show, and stay in their place.
   const kept = (key) => JSON.parse(window.localStorage.getItem(key));
   const within = (part, box, what) => {
     const r = rect(part), b = rect(box);
-    if (r.left < b.left - 1 || r.right > b.right + 1) add("stage2", what);
+    if (r.left < b.left - 1 || r.right > b.right + 1) add("crowded", what);
   };
   const clocks = [...document.querySelectorAll(".world-clock")];
   const wantedClocks = kept("worldClocks")?.length || 0;
-  if (clocks.length !== wantedClocks) add("stage2", clocks.length + " clocks");
+  if (clocks.length !== wantedClocks) add("crowded", clocks.length + " clocks");
   clocks.forEach((clock, i) => {
     within(clock, document.getElementById("world-clocks"), "a clock leaves");
     within(clock.querySelector(".world-clock-time"), clock, "a time leaves");
     if (clocks.slice(i + 1).some((other) => hits(rect(clock), rect(other)))) {
-      add("stage2", "clocks overlap");
+      add("crowded", "clocks overlap");
     }
   });
   if (wantedClocks && !document.querySelector(".world-clock-day")) {
-    add("stage2", "no day label");
+    add("crowded", "no day label");
   }
   if (kept("hideSeconds")) {
     const seconds = document.getElementById(
       kept("clockType") === "analog" ? "second-dot" : "clock-seconds");
     if (getComputedStyle(seconds).visibility !== "hidden") {
-      add("stage2", "seconds show");
+      add("crowded", "seconds show");
     }
   }
   const pins = [...document.querySelectorAll(".pinned-task-item")];
   const wantedPins = (kept("todos") || []).filter((t) => t.pinned).length;
   const pinnedCard = document.getElementById("pinned-tasks-widget");
   if (shown(pinnedCard)) {
-    if (pins.length !== wantedPins) add("stage2", pins.length + " pins");
+    if (pins.length !== wantedPins) add("crowded", pins.length + " pins");
     pins.forEach((pin) => within(pin, pinnedCard, "a pin leaves"));
   }
   const quoteText = document.getElementById("quote-text");
   if (kept("quoteSource") === "mine" && shown(quote)) {
     if (!quoteText.textContent.includes(kept("customQuotes")[0].text)) {
-      add("stage2", "another quote");
+      add("crowded", "another quote");
     }
     const range = document.createRange();
     range.selectNodeContents(quoteText);
     for (const r of range.getClientRects()) {
       if (r.left < rect(quote).left - 1 || r.right > rect(quote).right + 1) {
-        add("stage2", "quote text leaves");
+        add("crowded", "quote text leaves");
         break;
       }
     }

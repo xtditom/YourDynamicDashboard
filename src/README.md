@@ -13,6 +13,7 @@ This folder contains the application's core JavaScript and shared runtime servic
 - `recovery.js` keeps the originals of stored data that could not be used as it was, and offers them for download.
 - `themeRecovery.js` ignores colour-picker values the user did not choose, and offers a way out of an all-black theme.
 - `secondStorage.js` handles larger IndexedDB-backed data such as backgrounds.
+- `wallpaperDim.js` decides how much a wallpaper is darkened behind the dashboard.
 - `consent.js` holds which data categories the user allows (location, website icons, online suggestions). Ask `isAllowed()` before any request in one of them, and ask the user with `modules/consentPrompt.js`, straight from a click or key press.
 - `controls.js` adds what CSS cannot to the shared controls: the segmented choice and the mouse-opened dropdown mark.
 - `modalLayers.js` gives the newest open dialog the keyboard. A new dialog registers with it instead of handling Escape and Tab itself.

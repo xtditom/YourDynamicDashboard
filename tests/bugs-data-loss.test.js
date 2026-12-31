@@ -1,5 +1,4 @@
-// Data-loss regressions on load, edit and restore. These were BUG-01 to BUG-10,
-// fixed in M1.
+// Data-loss regressions on load, edit and restore.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -4,7 +4,7 @@
 // state.update while other open new tab pages do the same.
 //
 // Modes:
-//   sync    state.update once per task. This is the approach being judged.
+//   sync    state.update once per task. This is how YDD works.
 //   burst   the same, all operations in one task.
 //   control reads, yields, then writes. It MUST lose entries; if it does not,
 //           the test cannot detect a loss.

@@ -421,7 +421,7 @@ async function checks(browser) {
   check("start after v3.0.0 stored an image: that one stays, the kept one goes",
     same(found, second, null), show(found));
 
-  // Decision 14: an upload stranded behind a random background.
+  // An upload stranded behind a random background.
   await run(`window.localStorage.setItem("randomBgMode", '"random"');
     window.localStorage.setItem("savedBgUrl",
       '"https://fastly.picsum.photos/id/1/640/360.jpg"'); return 1;`);

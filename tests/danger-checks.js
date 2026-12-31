@@ -1,5 +1,5 @@
 // Destructive controls in a real browser (the `danger` group of run-interface.js).
-// Two kinds are approved: red at all times, and red under the pointer only.
+// There are two kinds: red at all times, and red under the pointer only.
 // Themes, gradients, transparency and wallpapers may change neither.
 
 import { crc32, deflateSync } from "node:zlib";

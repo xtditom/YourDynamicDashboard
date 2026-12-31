@@ -1,4 +1,4 @@
-// Ways in which one open tab destroyed what another saved (fixed in M3).
+// Ways in which one open tab destroyed what another saved.
 // Each tab below runs the real modules with its own cache over shared storage.
 // The calls follow each other directly, so no `storage` event has arrived yet.
 

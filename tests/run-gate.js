@@ -1,4 +1,4 @@
-// The M3 storage gate: do several real YDD new tab pages keep every entry when
+// The storage gate: do several real YDD new tab pages keep every entry when
 // they call the page's own state.update at the same time? Each browser loads a
 // disposable copy of the extension into a throwaway profile; pages are opened as
 // new tabs, so the real override is used. Your own profiles are not used.

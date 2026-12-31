@@ -1,4 +1,4 @@
-// M4 in real browsers: loads YDD into headless Edge and Firefox with throwaway
+// Startup in real browsers: loads YDD into headless Edge and Firefox with throwaway
 // profiles, behind a local proxy that hangs or refuses their requests. Your own
 // profiles are not used.
 //

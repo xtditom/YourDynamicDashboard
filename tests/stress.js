@@ -1,9 +1,9 @@
 // Can several open extension pages update one localStorage list without losing
-// entries? Decision gate for the multi-tab work (M3).
+// entries?
 //
 // Modes:
 //   sync    read, change and write with no await, one operation per task.
-//           This is the approach being evaluated.
+//           This is how YDD works.
 //   burst   the same, all operations in one task. Tabs running on separate
 //           threads overlap here and lose entries.
 //   control yields between read and write. It MUST lose entries; if it does

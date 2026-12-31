@@ -1,4 +1,4 @@
-// Issue #27 (fixed in M2). On tab restore Firefox sets saved values on the
+// Issue #27. On tab restore Firefox sets saved values on the
 // hidden colour pickers and fires `input`, and the handlers treated that as a
 // user choice. Here the panel is closed and the page has had no user activation.
 // This covers the handler's part only; the restore itself needs Firefox
