@@ -1,7 +1,9 @@
 import {
+  BROWSER_SEARCH_ID,
   CONFIG,
   DEFAULT_KEY_MAP,
   FONT_OPTIONS,
+  IS_WEB_PAGE,
   NEWS_CARD_COUNTS,
   NEWS_CATEGORIES,
   NEWS_HEADLINE_OPACITIES,
@@ -354,6 +356,11 @@ class StateManager {
       );
     }
     if (key === "searchProvider") {
+      // A backup from the extension may name Browser Default, which the web
+      // demo does not have.
+      if (IS_WEB_PAGE && value?.id === BROWSER_SEARCH_ID) {
+        return { ...CONFIG.defaults.searchProvider };
+      }
       const providers = SEARCH_PROVIDERS[value?.type];
       const isCustomSearchEngine = value?.type === "engines" &&
         typeof value?.id === "string" &&

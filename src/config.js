@@ -2,6 +2,10 @@
 // one that is: the query is handed to the browser (utils.searchWithBrowser).
 export const BROWSER_SEARCH_ID = "browser";
 
+// The web demo is the dashboard on an ordinary web page, where there is no
+// browser search API. An extension page is never served over http or https.
+export const IS_WEB_PAGE = /^https?:$/.test(globalThis.location?.protocol ?? "");
+
 // Core configuration
 // The welcome tasks a new user gets, in the order they are offered. Each can be
 // done with no permission, account or online service, and fits the 50
@@ -89,7 +93,7 @@ export const CONFIG = {
     themeGeneratorUseCount: 0,
     todos: [],
     welcomeText: "Click to edit",
-    searchProvider: { id: BROWSER_SEARCH_ID, type: "engines" },
+    searchProvider: { id: IS_WEB_PAGE ? "google" : BROWSER_SEARCH_ID, type: "engines" },
     googleAiSearchActive: false,
     googleAiSearchUsed: false,
     googleAiSearchHintShownCount: 0,
@@ -886,6 +890,13 @@ export const SEARCH_PROVIDERS = {
     },
   ],
 };
+
+// Not offered in the web demo, which has no browser search to hand a query to.
+if (IS_WEB_PAGE) {
+  SEARCH_PROVIDERS.engines = SEARCH_PROVIDERS.engines.filter(
+    (engine) => engine.id !== BROWSER_SEARCH_ID,
+  );
+}
 
 // Search suggestion definitions
 export const SEARCH_SUGGESTIONS = [

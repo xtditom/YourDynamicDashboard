@@ -4,6 +4,7 @@ import {
   AI_TOOLS,
   COMMAND_PALETTE_SHORTCUT_USE_LIMIT,
   GOOGLE_APPS,
+  IS_WEB_PAGE,
   SEARCH_PROVIDERS,
   SOCIAL_LINKS,
 } from "../config.js";
@@ -45,6 +46,12 @@ export const BANG_MAP = {
   "q": { id: "quora", type: "platforms" },
   "quora": { id: "quora", type: "platforms" },
 };
+
+// The web demo has no Browser Default, so no bang may ask for it.
+if (IS_WEB_PAGE) {
+  delete BANG_MAP.d;
+  delete BANG_MAP.default;
+}
 
 const RESERVED_COMMAND_IDS = ["check-updates", "help-palette", "help-info"];
 const BACKGROUND_COMMAND_IDS = new Set([
@@ -1006,7 +1013,7 @@ export class CommandPalette {
         <div class="info-item" style="background: rgba(0, 0, 0, 0.15); padding: 1.2rem; border-radius: 8px;">
           <strong style="display: block; color: var(--text-primary); margin-bottom: 0.25rem; font-size: 0.95rem;">🎯 Search Engine Bang Shortcuts (!yt, !g, /sp, /w, etc.)</strong>
           <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6;">
-            • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!d</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/d</code>: Browser Default<br>
+            ${IS_WEB_PAGE ? "" : `• Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!d</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/d</code>: Browser Default<br>`}
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!g</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/g</code>: Google<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!yt</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/yt</code>: YouTube<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!sp</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/sp</code>: Spotify<br>
