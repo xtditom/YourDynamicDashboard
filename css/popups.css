@@ -680,6 +680,53 @@ body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
   visibility: visible;
   transform: translateY(0) scale(1);
 }
+/* The update notice stays until it is closed, so it lies under every popup and
+   dialog and clear of the shortcuts and corner buttons: in the notices' corner
+   on a wide window, and at the top, between the buttons, on a narrow one. */
+.mini-settings-hint.ydd-whats-new {
+  z-index: 95;
+  left: 2rem;
+  bottom: 6.5rem;
+}
+@media (min-width: 901px) {
+  body:has(#shortcuts-container.position-left)
+    .mini-settings-hint.ydd-whats-new {
+    left: 7rem;
+  }
+}
+@media (max-width: 900px) {
+  .mini-settings-hint.ydd-whats-new {
+    top: 1rem;
+    bottom: auto;
+    left: 4.75rem;
+    right: 4.75rem;
+    width: auto;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+}
+/* Another notice in the corner: this one waits until that one has gone. */
+body:has(.mini-settings-hint.visible:not(.ydd-whats-new)) .ydd-whats-new {
+  display: none;
+}
+@supports (color: rgb(from red r g b)) {
+  .ydd-whats-new {
+    background: rgb(
+      from var(--bg-tertiary) r g b / max(alpha, var(--panel-min-alpha))
+    );
+  }
+}
+body.zen-mode .ydd-whats-new {
+  display: none;
+}
+.ydd-whats-new strong {
+  display: block;
+  padding-right: 1.25rem;
+  font-size: 0.95rem;
+}
+.ydd-whats-new p {
+  margin: 0.25rem 0 0.6rem;
+}
 #settings-popup h2 {
   text-align: center;
   font-weight: 500;

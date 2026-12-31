@@ -22,6 +22,10 @@
   "cross_origin_embedder_policy": {
     "value": "credentialless"
   },
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
   "icons": {
     "16": "assets/icons/icon16.png",
     "48": "assets/icons/icon48.png",

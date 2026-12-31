@@ -3,6 +3,7 @@
 This folder contains the application's core JavaScript and shared runtime services.
 
 - `main.js` bootstraps the new-tab dashboard and initializes feature modules.
+- `background.js` is the only background script. It notes that the browser has just updated an installed copy, and `updateNotice.js` keeps that until `modules/whatsNew.js` has shown it. A development copy is never told.
 - `config.js` stores defaults, providers, shortcuts, and fixed application data.
 - `state.js`, `storageKeys.js`, and `validators.js` manage validated local state and persisted data.
 - `items.js` gives list items (shortcuts, tasks) stable ids and holds the small list operations.

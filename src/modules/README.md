@@ -9,3 +9,5 @@ Modules are initialized by `src/main.js` and share application data through `src
 `worldClocks.js` draws the world clocks under the date and searches cities for them; it has no timer of its own and is driven by `clock.js`.
 
 `shortcutLayout.js` sizes the shortcut bar and reports the room it takes; `css/layout.css` keeps the dashboard out of it.
+
+`whatsNew.js` shows the card that says YDD was updated, in one tab at a time, until it is closed.

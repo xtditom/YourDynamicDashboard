@@ -5,6 +5,7 @@ import {
   askAboutCategoriesInUse,
   watchForIconConsent,
 } from "./modules/consentPrompt.js";
+import { watchForUpdateNotice } from "./modules/whatsNew.js";
 import { startDrawing, stopDrawing } from "./frames.js";
 import { openModalLayer } from "./modalLayers.js";
 import { applyFontFamily } from "./modules/fontLoader.js";
@@ -454,10 +455,11 @@ function start() {
   initialize("Keyboard", () => new KeyboardManager());
   initialize("Command Palette", () => new CommandPalette());
   // Asked after the welcome: about settings that were in use before YDD asked,
-  // then about website icons when a link added here first needs one.
+  // then about website icons when a link added here first needs one. The notice
+  // of an update follows the question, if there is one.
   const askForConsent = () => {
     watchForIconConsent();
-    void askAboutCategoriesInUse();
+    void askAboutCategoriesInUse().finally(watchForUpdateNotice);
   };
   initialize("Welcome popup", () => manageWelcomePopup(askForConsent));
 

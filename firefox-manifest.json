@@ -19,6 +19,10 @@
   "chrome_url_overrides": {
     "newtab": "index.html"
   },
+  "background": {
+    "scripts": ["src/background.js"],
+    "type": "module"
+  },
   "browser_specific_settings": {
     "gecko": {
       "id": "your-dynamic-dashboard@ditom.com",
