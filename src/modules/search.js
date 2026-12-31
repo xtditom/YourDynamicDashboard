@@ -3078,4 +3078,4 @@ export class Search {
     this._runSearch(provider, query);
   }
 }
-// [src/modules/search.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/search.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)

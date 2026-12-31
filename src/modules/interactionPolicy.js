@@ -121,4 +121,4 @@ export function installInteractionPolicy(root = document) {
   INSTALLED_POLICIES.set(root, controller);
   return controller;
 }
-// [src/modules/interactionPolicy.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/interactionPolicy.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)

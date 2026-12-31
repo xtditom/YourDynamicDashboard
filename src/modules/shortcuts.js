@@ -447,4 +447,4 @@ export class Shortcuts {
     this.layout?.update();
   }
 }
-// [src/modules/shortcuts.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/shortcuts.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)

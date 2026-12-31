@@ -664,7 +664,7 @@ export class FullSettingsModal {
       ]),
       this._el("p", {}, [
         this._el("strong", { textContent: "YourDynamicDashboard" }),
-        document.createTextNode(" V3.0.0"),
+        document.createTextNode(" V3.1.0"),
       ]),
     ]);
     const year = new Date().getFullYear();
@@ -3702,4 +3702,4 @@ export class FullSettingsModal {
     );
   }
 }
-// [src/modules/settingsModal.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/settingsModal.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)

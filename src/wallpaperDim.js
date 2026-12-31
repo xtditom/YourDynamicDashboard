@@ -131,4 +131,4 @@ export function resolveDim(choice, id) {
 export function applyDim(level) {
   document.documentElement.style.setProperty("--bg-dim", String(level));
 }
-// [src/wallpaperDim.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/wallpaperDim.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)

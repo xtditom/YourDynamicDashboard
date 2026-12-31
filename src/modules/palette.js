@@ -1105,4 +1105,4 @@ export class CommandPalette {
     document.getElementById("cp-help-modal-overlay")?.remove();
   }
 }
-// [src/modules/palette.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/palette.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)
