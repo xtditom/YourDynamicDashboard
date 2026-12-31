@@ -1512,4 +1512,4 @@ export class NewsManager {
     });
   }
 }
-// [src/modules/news.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/news.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

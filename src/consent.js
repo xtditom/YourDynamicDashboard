@@ -207,3 +207,4 @@ globalThis.window?.addEventListener?.("storage", (event) => {
   if (granted && refresh) void refresh().catch(warn);
   else announce();
 });
+// [src/consent.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

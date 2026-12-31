@@ -192,3 +192,4 @@ test("the stepped easing keeps the curve, in flat steps", async () => {
     .replace(/\s+/g, " ").replace("( ", "(").replace(" )", ")");
   assert.equal(written, steppedEasing("ease", 15));
 });
+// [tests/idle.test.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

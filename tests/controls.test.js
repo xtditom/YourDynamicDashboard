@@ -156,3 +156,4 @@ test("a control inside a clickable element keeps its own keys", async () => {
   press(element);
   assert.deepEqual([handled, prevented], [2, 2]);
 });
+// [tests/controls.test.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

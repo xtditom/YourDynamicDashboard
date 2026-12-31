@@ -23,3 +23,4 @@ export function setCardSettings(element, on) {
   element.inert = !on;
   element.classList.toggle("widget-off", !on);
 }
+// [src/widgetVisibility.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

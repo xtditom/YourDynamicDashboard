@@ -34,3 +34,4 @@ export async function waitForModal(document, pattern) {
 
 // The dialog's answer arrives after its closing animation.
 export const closed = () => new Promise((resolve) => setTimeout(resolve, 350));
+// [tests/helpers/modals.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

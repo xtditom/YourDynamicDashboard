@@ -87,3 +87,4 @@ foreach ($engine in $engines.Keys) {
   gpuTotal = $total
   systemPercent = $system / [Math]::Max(1, $samples.Count)
 } | ConvertTo-Json -Compress
+# [tests/helpers/win-usage.ps1] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

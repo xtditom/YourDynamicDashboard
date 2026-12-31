@@ -124,3 +124,4 @@ test("the background script only warns where the API is missing", async () => {
   assert.equal(idb.read("update", "notices", "YDD_Notices"), undefined);
   assert.equal(log.filter(([level]) => level === "warn").length, 1);
 });
+// [tests/update-notice.test.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

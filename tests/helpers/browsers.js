@@ -751,3 +751,4 @@ export async function setZoom(browser, zoom) {
   await waitFor("the zoom", () =>
     browser.run(`return Math.abs(devicePixelRatio - ${zoom}) < 0.01;`), 10);
 }
+// [tests/helpers/browsers.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

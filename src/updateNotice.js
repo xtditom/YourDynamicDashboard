@@ -71,4 +71,4 @@ export async function noteUpdate(version) {
 export function dismissNotice(version) {
   return write({ version, dismissed: true });
 }
-// [src/updateNotice.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)
+// [src/updateNotice.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

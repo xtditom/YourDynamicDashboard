@@ -19,4 +19,4 @@ api.runtime.onInstalled.addListener(async (details) => {
     console.warn("[YDD] Update notice:", error);
   }
 });
-// [src/background.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)
+// [src/background.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

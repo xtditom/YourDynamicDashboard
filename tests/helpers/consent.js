@@ -38,3 +38,4 @@ export async function allowAll(directory, manifest) {
     html.replace("<head>", '<head><script src="test-consent.js"></script>'),
   );
 }
+// [tests/helpers/consent.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

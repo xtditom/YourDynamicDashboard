@@ -25,4 +25,4 @@ const APPEARANCE_KEYS = new Set([
 
 export const isAppearanceKey = (key) =>
   APPEARANCE_KEYS.has(key) || key.startsWith("custom-");
-// [src/appearance.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)
+// [src/appearance.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

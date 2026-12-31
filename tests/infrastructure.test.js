@@ -59,3 +59,4 @@ test("fixtures use only keys that YDD recognises", async () => {
     assert.deepEqual(unknown, []);
   }
 });
+// [tests/infrastructure.test.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

@@ -155,3 +155,4 @@ test("without WebP encoding an icon is a PNG", async () => {
   const result = await encode({ png: 50000 });
   assert.deepEqual([result.type, result.length], ["image/png", 50000]);
 });
+// [tests/shortcuts.test.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

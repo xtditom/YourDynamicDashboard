@@ -21,3 +21,4 @@ export function troubledStorage() {
   storage["ydd_state_version:userName"] = "2";
   return storage;
 }
+// [tests/fixtures/troubled.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

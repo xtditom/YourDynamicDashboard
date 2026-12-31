@@ -629,4 +629,4 @@ export async function validateImageBlob(
   }
   return { width, height };
 }
-// [src/validators.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)
+// [src/validators.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

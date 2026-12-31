@@ -504,4 +504,4 @@ const currentYear = new Date().getFullYear();
 if (currentYear > 2025) {
   yearSpan.textContent = `2025 - ${currentYear}`;
 }
-// [src/main.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-26)
+// [src/main.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

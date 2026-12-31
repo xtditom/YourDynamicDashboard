@@ -121,3 +121,4 @@ test("finishing a task edit keeps a task added in another tab", async () => {
   precondition(texts(storage).includes("Call home tonight"), "edit not saved");
   assert.ok(texts(storage).includes("Added meanwhile"));
 });
+// [tests/bugs-tabs.test.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

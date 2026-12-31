@@ -105,3 +105,4 @@ test("the note before News can be turned down with its box ticked", async (t) =>
   assert.equal(context.state.get("newsEnabled"), false);
   assert.notEqual(context.state.get("newsConsentRemembered"), true);
 });
+// [tests/news.test.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

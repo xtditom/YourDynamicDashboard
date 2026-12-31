@@ -120,3 +120,4 @@ test("restoring an old backup keeps non-web shortcuts", async () => {
   const { storage } = await restoreOldBackup(v220Storage(list));
   assert.deepEqual(storedNames(storage), list.map((item) => item.name));
 });
+// [tests/bugs-data-loss.test.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

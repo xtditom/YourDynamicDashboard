@@ -492,3 +492,4 @@ test("Firefox shows visited sites with its own icons and asks no one", async (t)
     ["data:image/png;base64,iVBORw0KGgo="],
   ]);
 });
+// [tests/consent.test.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)
