@@ -34,6 +34,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { blackThemeStorage } from "./fixtures/black-theme.js";
+import { allowAll } from "./helpers/consent.js";
 import { v300Storage } from "./fixtures/v3.0.0.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -69,10 +70,11 @@ async function buildExtension(directory, ref) {
       await cp(join(root, item), join(directory, item), { recursive: true });
     }
   }
-  await cp(
-    join(directory, "firefox-manifest.json"),
-    join(directory, "manifest.json"),
+  const manifest = JSON.parse(
+    await readFile(join(directory, "firefox-manifest.json"), "utf8"),
   );
+  if (flags.consent !== "off") await allowAll(directory, manifest);
+  await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest));
   let html = await readFile(join(directory, "index.html"), "utf8");
   html = html.replace("<head>", '<head><script src="probe.js"></script>');
   if (slowImage) {

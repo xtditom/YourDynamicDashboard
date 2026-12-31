@@ -2,9 +2,11 @@
 // for the browser checks. `flags` are the runner's options: ref (an older
 // build), zoom, scrollbars, proxy (the port of a local proxy that gets every
 // request, loopback ones too, with any certificate) and prepare (a function
-// that may change the copy of the extension before it is loaded). For
-// tests/run-perf.js: headed (a visible window), args (further command line
-// arguments) and prefs (further Firefox preferences).
+// that may change the copy of the extension before it is loaded). The copy
+// starts with every consent question answered yes (helpers/consent.js);
+// consent: "off" leaves them unanswered. For tests/run-perf.js: headed (a
+// visible window), args (further command line arguments) and prefs (further
+// Firefox preferences).
 
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
@@ -13,6 +15,7 @@ import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { allowAll } from "./consent.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -83,6 +86,7 @@ async function buildExtension(directory, manifestName, flags) {
     ...(manifest.optional_host_permissions || []),
   ];
   delete manifest.optional_host_permissions;
+  if (flags.consent !== "off") await allowAll(directory, manifest);
   await writeFile(path, JSON.stringify(manifest));
   await flags.prepare?.(directory);
   return manifest;

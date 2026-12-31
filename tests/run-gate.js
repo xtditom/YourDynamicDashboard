@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkTabs } from "./tabs-checks.js";
+import { allowAll } from "./helpers/consent.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -92,7 +93,12 @@ async function buildExtension(directory, manifestName) {
       '<script type="module" src="gate-probe.js"></script></body>',
     ),
   );
-  return JSON.parse(await readFile(join(root, manifestName), "utf8"));
+  const manifest = JSON.parse(
+    await readFile(join(root, manifestName), "utf8"),
+  );
+  // The live sync checks use the page, which a consent card would cover.
+  if ("features" in flags) await allowAll(directory, manifest);
+  return manifest;
 }
 
 const READ_INFO = "return document.documentElement.dataset.gateInfo || null;";

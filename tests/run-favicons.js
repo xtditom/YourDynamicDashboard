@@ -305,7 +305,14 @@ const TOP_SITES = [
   { title: "Top router", url: "http://192.168.0.254/" },
   { title: "Top dev", url: "http://localhost:5173/" },
   { title: "Top name", url: "http://fileserver/" },
-  { title: "Top web", url: "https://top-public.test/" },
+  {
+    title: "Top web",
+    url: "https://top-public.test/",
+    // Firefox hands over its own icon with includeFavicon.
+    favicon: `data:image/png;base64,${
+      png(32, [10, 150, 90]).toString("base64")
+    }`,
+  },
 ];
 
 // Most Visited needs real browsing history, so the copy under test answers the
@@ -805,10 +812,18 @@ async function proxied(browser, name) {
     await browser.go("index.html");
     const top = await barSettled(browser);
     const value = top.map(kind).join();
+    // A data: picture counts as "uploaded" here; it is the browser's own.
     check(
-      "most visited: letters for local sites",
-      value === "letter,letter,letter,google",
+      "most visited: the browser's own icon for the public site, letters for local ones",
+      value === "letter,letter,letter,uploaded",
       value,
+    );
+    check(
+      "most visited: Google is not asked about any visited site",
+      !googleDomains(network.log).some((host) =>
+        TOP_SITES.some((site) => new URL(site.url).hostname === host)
+      ),
+      googleDomains(network.log).join(),
     );
     const local = network.log.filter((entry) => localHosts.has(entry.host));
     check(

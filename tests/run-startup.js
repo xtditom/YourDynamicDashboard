@@ -19,6 +19,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { allowAll } from "./helpers/consent.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -435,7 +436,11 @@ async function buildExtension(directory, manifestName) {
       await cp(join(root, item), join(directory, item), { recursive: true });
     }
   }
-  return JSON.parse(await readFile(join(directory, manifestName), "utf8"));
+  const manifest = JSON.parse(
+    await readFile(join(directory, manifestName), "utf8"),
+  );
+  if (flags.consent !== "off") await allowAll(directory, manifest);
+  return manifest;
 }
 
 // Edge, over the DevTools protocol.

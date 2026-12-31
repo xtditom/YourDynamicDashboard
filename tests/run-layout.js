@@ -625,7 +625,10 @@ const reach = (selector) => `
       if (!/auto|scroll/.test(getComputedStyle(up).overflowY)) up.scrollTop = 0;
       if (!/auto|scroll/.test(getComputedStyle(up).overflowX)) up.scrollLeft = 0;
     }
-    const r = target(el).getBoundingClientRect();
+    // A link that wraps has a box on each line, and the middle of the box
+    // around them can be blank: the first line is where it is clicked.
+    const r = target(el).getClientRects()[0] ||
+      target(el).getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const top = document.elementFromPoint(x, y);
     const label = el.closest("label");
