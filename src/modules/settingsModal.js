@@ -1,13 +1,39 @@
 import { state } from "../state.js";
+import { itemByRef, withoutSavedTheme } from "../items.js";
+import { redrawWhenUnused, trackUserInput } from "../fields.js";
+import {
+  CONSENT_CATEGORIES,
+  CONSENT_NAMES,
+  isAllowed,
+  onConsentChange,
+} from "../consent.js";
+import {
+  allowFromSettings,
+  ensureConsent,
+  withdrawConsent,
+} from "./consentPrompt.js";
+import {
+  isUserPickerInput,
+  pendingThemeColor,
+  toPickerColor,
+  useDefaultTheme,
+} from "../themeRecovery.js";
 import { syncFontSelect } from "./fontLoader.js";
 import {
+  bindTabKeys,
   chooseGeocodingResult,
+  completeDefaultTask,
   createHoverPauseTimer,
+  fetchJson,
+  GEOCODING_TIMEOUT_MS,
   getGeocodingResults,
+  createLetterIcon,
   getIconUrl,
   makeKeyboardInteractive,
+  openLink,
   playNotificationSound,
   showCustomModal,
+  syncTabStops,
 } from "../utils.js";
 import {
   CONFIG,
@@ -20,17 +46,34 @@ import {
   NEWS_REFRESH_INTERVALS,
 } from "../config.js";
 import {
+  countRecoveryCopies,
+  deleteRecoveryData,
+  downloadRecovery,
+} from "../recovery.js";
+import {
+  encodeShortcutIcon,
+  loadShortcutIcon,
+  UNSUPPORTED_LINK_NOTE,
+} from "./shortcuts.js";
+import { openListModal } from "./listModal.js";
+import { QUOTE_LIST } from "./quotes.js";
+import { WORLD_CLOCK_LIST } from "./worldClocks.js";
+import {
   getBindableKey,
+  isNavigableUrl,
   MAX_SHORTCUTS,
   MIN_SHORTCUTS,
   validateImageBlob,
 } from "../validators.js";
 import {
-  dismissSearchSuggestionBadge,
   requestSearchSuggestionConsent,
   syncSuggestionModeSelect,
   validateCustomSuggestionRelay,
 } from "./suggestions.js";
+import { setCardSettings, widgetVisibility } from "../widgetVisibility.js";
+import { createSegmented, setBusy } from "../controls.js";
+import { openModalLayer } from "../modalLayers.js";
+import { dimChoice } from "../wallpaperDim.js";
 
 // Modal configuration
 const KEY_LABELS = Object.freeze({
@@ -68,67 +111,6 @@ function createSvgIcon(attributes, children = []) {
     "svg",
     { xmlns: SVG_NAMESPACE, ...attributes },
     children,
-  );
-}
-
-const FEATURE_BADGES = Object.freeze({
-  new: Object.freeze({
-    viewBox: "0 0 78 36",
-    ariaLabel: "New",
-    text: "NEW",
-    textX: "39",
-    pathWidth: "58",
-    fontSize: "14",
-    letterSpacing: "1",
-  }),
-  updated: Object.freeze({
-    viewBox: "0 0 108 36",
-    ariaLabel: "Updated",
-    text: "UPDATED",
-    textX: "54",
-    pathWidth: "88",
-    fontSize: "13",
-    letterSpacing: "1.1",
-  }),
-});
-
-function createFeatureBadge(type) {
-  const badge = FEATURE_BADGES[type];
-  if (!badge) return null;
-
-  return createSvgIcon(
-    {
-      viewBox: badge.viewBox,
-      role: "img",
-      "aria-label": badge.ariaLabel,
-    },
-    [
-      createSvgNode("title", {}, [document.createTextNode(badge.ariaLabel)]),
-      createSvgNode("path", {
-        d: `M10 3h${badge.pathWidth}l7 7v16l-7 7H10l-7-7V10z`,
-        fill: "#ffe05b",
-        stroke: "#141414",
-        "stroke-width": "2.5",
-        "stroke-linejoin": "round",
-      }),
-      createSvgNode("path", {
-        d: `M13 8h${type === "new" ? "11" : "12"}`,
-        stroke: "#ffffff",
-        "stroke-width": "2",
-        "stroke-linecap": "round",
-        opacity: ".9",
-      }),
-      createSvgNode("text", {
-        x: badge.textX,
-        y: "24",
-        fill: "#141414",
-        "font-family": "Arial, sans-serif",
-        "font-size": badge.fontSize,
-        "font-weight": "800",
-        "letter-spacing": badge.letterSpacing,
-        "text-anchor": "middle",
-      }, [document.createTextNode(badge.text)]),
-    ],
   );
 }
 
@@ -235,6 +217,28 @@ function createResetIcon() {
         d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
       }),
       createSvgNode("path", { d: "M3 3v5h5" }),
+    ],
+  );
+}
+
+function createEditIcon() {
+  return createSvgIcon(
+    {
+      width: "16",
+      height: "16",
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    },
+    [
+      createSvgNode("path", {
+        d: "M4 20h4L19.5 8.5a2.121 2.121 0 0 0-3-3L4 17v3Z",
+      }),
+      createSvgNode("path", { d: "m14.5 5.5 4 4" }),
     ],
   );
 }
@@ -369,6 +373,7 @@ class DarkSignalThemeGesture {
   }
 
   activateSignalBackground() {
+    window.__settingsManagerInstance?.refreshAppearance?.();
     if (!this.canActivateSignalBackground()) return;
     if (!state.set("darkSignalBackgroundActive", true)) return;
 
@@ -464,6 +469,7 @@ export class FullSettingsModal {
 
     this.els = {};
     this._activeKeyCleanup = null;
+    this._childDialog = null;
     this._locationRequestId = 0;
     this._locationController = null;
     this._generateThemeCooldown = false;
@@ -477,7 +483,6 @@ export class FullSettingsModal {
 
     this._onMouseMove = this._handleDragMove.bind(this);
     this._onMouseUp = this._handleDragEnd.bind(this);
-    this._onDialogKeyDown = this._handleDialogKeyDown.bind(this);
 
     this.build();
     this.bindCoreEvents();
@@ -487,6 +492,10 @@ export class FullSettingsModal {
   // DOM helpers
   _el(tag, attrs = {}, children = []) {
     const el = document.createElement(tag);
+    // Firefox then keeps no value of these with the tab (#27).
+    if (["input", "select", "textarea"].includes(tag)) {
+      el.setAttribute("autocomplete", "off");
+    }
     Object.entries(attrs).forEach(([k, v]) => {
       if (k === "className") el.className = v;
       else if (k === "textContent") el.textContent = v;
@@ -501,17 +510,6 @@ export class FullSettingsModal {
       else if (c) el.appendChild(c);
     });
     return el;
-  }
-
-  _newSticker(className = "fs-new-sticker") {
-    return this._el("span", { className }, [createFeatureBadge("new")]);
-  }
-
-  _dismissNewsBadge() {
-    if (state.get("newsBadgeDismissed") !== true) {
-      state.set("newsBadgeDismissed", true);
-    }
-    this.els.fsNewsNewSticker?.setAttribute("hidden", "");
   }
 
   _row(label, desc, control) {
@@ -536,8 +534,8 @@ export class FullSettingsModal {
     return row;
   }
 
-  _toggle(id) {
-    const label = this._el("label", { className: "toggle-switch" });
+  _toggle(id, className = "ydd-switch") {
+    const label = this._el("label", { className });
     const input = this._el("input", { type: "checkbox", id });
     const slider = this._el("span", { className: "slider" });
     label.appendChild(input);
@@ -562,17 +560,7 @@ export class FullSettingsModal {
   }
 
   _dropdown(id, options) {
-    const sel = this._el("select", {
-      id,
-      className: "settings-dropdown",
-      style: {
-        padding: "5px",
-        borderRadius: "5px",
-        background: "var(--bg-interactive)",
-        color: "var(--text-primary)",
-        border: "none",
-      },
-    });
+    const sel = this._el("select", { id, className: "ydd-select" });
     options.forEach(([val, text]) => {
       sel.appendChild(this._el("option", { value: val, textContent: text }));
     });
@@ -617,7 +605,11 @@ export class FullSettingsModal {
     titlebar.append(miniBtn, titleH2, closeBtn);
     this.els.titlebar = titlebar;
 
-    const tabs = this._el("div", { className: "fs-tabs" });
+    const tabs = this._el("div", {
+      className: "fs-tabs",
+      role: "tablist",
+      "aria-label": "Settings sections",
+    });
     const tabDefs = [
       { id: "fs-tab-general", label: "General" },
       { id: "fs-tab-appearance", label: "Appearance" },
@@ -630,6 +622,7 @@ export class FullSettingsModal {
       const btn = this._el("button", {
         className: `fs-tab-btn ${i === 0 ? "active" : ""}`,
         textContent: def.label,
+        id: `${def.id}-button`,
         "data-tab": def.id,
         role: "tab",
         "aria-selected": i === 0 ? "true" : "false",
@@ -652,15 +645,18 @@ export class FullSettingsModal {
       (pane, i) => {
         pane.id = tabDefs[i].id;
         pane.classList.add("fs-pane");
+        pane.setAttribute("role", "tabpanel");
+        pane.setAttribute("aria-labelledby", `${tabDefs[i].id}-button`);
         if (i === 0) pane.classList.add("active");
         this.els.panes.push(pane);
         content.appendChild(pane);
       },
     );
 
+    // The range runs to 2027 at least, then follows the year.
     const yearSpan = this._el("span", {
       className: "fs-copyright-year",
-      textContent: "2025",
+      textContent: `2025 - ${Math.max(2027, new Date().getFullYear())}`,
     });
     const footer = this._el("div", { className: "fs-footer" }, [
       this._el("p", {}, [
@@ -669,11 +665,9 @@ export class FullSettingsModal {
       ]),
       this._el("p", {}, [
         this._el("strong", { textContent: "YourDynamicDashboard" }),
-        document.createTextNode(" V3.0.0"),
+        document.createTextNode(" V3.1.0"),
       ]),
     ]);
-    const year = new Date().getFullYear();
-    if (year > 2025) yearSpan.textContent = `2025 - ${year}`;
     this.els.footer = footer;
 
     this.modal.append(titlebar, tabs, content, footer);
@@ -686,17 +680,23 @@ export class FullSettingsModal {
   buildGeneralPane() {
     const pane = this._el("div");
 
-    const clockToggle = this._toggle("fs-clock-type-toggle");
-    const formatToggle = this._toggle("fs-clock-format-toggle");
+    const clockChoice = createSegmented("fs-clock-type", [
+      ["digital", "Digital"],
+      ["analog", "Analog"],
+    ]);
+    const formatChoice = createSegmented("fs-clock-format", [
+      ["12", "12-hour"],
+      ["24", "24-hour"],
+    ]);
+    const secondsToggle = this._toggle("fs-hide-seconds-toggle");
     const dateToggle = this._toggle("fs-date-toggle");
     const greetToggle = this._toggle("fs-hide-greetings-toggle");
     const editableToggle = this._toggle("fs-editable-text-toggle");
-    const disableAnimationsToggle = this._toggle(
-      "fs-disable-animations-toggle",
-    );
+    const disableAnimationsToggle = this._toggle("fs-disable-animations-toggle");
 
-    this.els.fsClockType = clockToggle.input;
-    this.els.fsClockFormat = formatToggle.input;
+    this.els.fsClockType = clockChoice;
+    this.els.fsClockFormat = formatChoice;
+    this.els.fsHideSeconds = secondsToggle.input;
     this.els.fsDateToggle = dateToggle.input;
     this.els.fsHideGreetings = greetToggle.input;
     this.els.fsEditableText = editableToggle.input;
@@ -716,39 +716,42 @@ export class FullSettingsModal {
 
     const formatRow = this._row(
       "Clock Format",
-      "Toggle for 24-hour format.",
-      formatToggle.wrapper,
+      "Hours shown by the clock.",
+      formatChoice,
     );
     this.els.fsClockFormatRow = formatRow;
 
     const disableAnimationsRow = this._row(
-      "Disable Animations/Transitions",
-      "Turn off all visual animations and transitions.",
+      "Reduce Motion",
+      "Reduces motion and respects your system preference.",
       disableAnimationsToggle.wrapper,
     );
-    const disableAnimationsLabel = disableAnimationsRow.querySelector(
-      ".label > span",
-    );
-    if (disableAnimationsLabel) {
-      disableAnimationsLabel.classList.add("fs-disable-animations-label");
-      if ((Number(state.get("disableAnimationsToggleCount")) || 0) < 1) {
-        const newSticker = this._el("span", { className: "fs-new-sticker" }, [
-          createFeatureBadge("new"),
-        ]);
-        disableAnimationsLabel.appendChild(newSticker);
-        this.els.fsDisableAnimationsNewSticker = newSticker;
-      }
-    }
+
+    const clocksButton = this._el("button", {
+      type: "button",
+      className: "ydd-button fs-manage-button fs-manage-clocks",
+      "aria-haspopup": "dialog",
+      textContent: "Manage Clocks",
+    });
+    this.els.fsManageClocks = clocksButton;
+    const clocksRow = this._row("World Clocks", " ", clocksButton);
+    this.els.fsClockCount = clocksRow.querySelector("small");
 
     pane.appendChild(
       this._section("Clock & Display", [
-        this._row("Analog Clock", "Use the analog clock.", clockToggle.wrapper),
+        this._row("Clock Style", "Digital or analog clock.", clockChoice),
         formatRow,
+        this._row(
+          "Hide Seconds",
+          "Hide the seconds on the clock.",
+          secondsToggle.wrapper,
+        ),
         this._row(
           "Day & Date",
           "Display the day and date.",
           dateToggle.wrapper,
         ),
+        clocksRow,
         this._row(
           "Hide Greetings",
           "Hide the greeting message.",
@@ -767,23 +770,20 @@ export class FullSettingsModal {
     const locInput = this._el("input", {
       type: "text",
       id: "fs-location-input",
-      className: "fs-location-input",
+      className: "ydd-field",
       placeholder: "Enter city name...",
-      style: { flex: "3 1 0" },
+      "aria-label": "Weather location",
     });
     const locSave = this._el("button", {
-      className: "settings-button fs-location-action",
+      type: "button",
+      className: "ydd-button fs-location-save",
       textContent: "Save",
     });
     const locGps = this._el("button", {
-      className: "settings-button fs-location-action",
+      type: "button",
+      className: "ydd-button",
       title: "Detect My Location",
-      style: {
-        padding: "0 12px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      },
+      "aria-label": "Detect My Location",
     }, [createLocationIcon()]);
 
     this.els.fsLocInput = locInput;
@@ -791,53 +791,45 @@ export class FullSettingsModal {
     this.els.fsLocGps = locGps;
 
     const locRow = this._el("div", { className: "api-key-section" });
-    const weatherLocationLabel = this._el("span", {
-      className: "fs-weather-location-label",
-    }, [this._el("span", { textContent: "Weather Location" })]);
-    this.els.fsWeatherLocationUpdatedSticker = null;
-    if ((Number(state.get("weatherLocationSaveCount")) || 0) < 1) {
-      const updatedSticker = this._el(
-        "span",
-        { className: "fs-updated-sticker" },
-        [createFeatureBadge("updated")],
-      );
-      weatherLocationLabel.appendChild(updatedSticker);
-      this.els.fsWeatherLocationUpdatedSticker = updatedSticker;
-    }
     locRow.appendChild(
-      this._el("div", { className: "label" }, [weatherLocationLabel]),
+      this._el("div", { className: "label" }, [
+        this._el("span", { textContent: "Weather Location" }),
+      ]),
     );
-    const locWrapper = this._el("div", {
-      style: { display: "flex", gap: "8px" },
-    });
+    const locWrapper = this._el("div", { className: "ydd-field-group" });
     locWrapper.append(locInput, locSave, locGps);
     locRow.appendChild(locWrapper);
 
-    const tempToggle = this._toggle("fs-temp-unit-toggle");
-    const tempDisplay = this._toggle("fs-temp-display-toggle");
-    this.els.fsTempUnit = tempToggle.input;
-    this.els.fsTempDisplay = tempDisplay.input;
+    const tempUnit = createSegmented("fs-temp-unit", [
+      ["metric", "\u00b0C"],
+      ["imperial", "\u00b0F"],
+    ]);
+    const tempDisplay = createSegmented("fs-temp-display", [
+      ["true", "Min\u2013Max"],
+      ["false", "Feels like"],
+    ]);
+    this.els.fsTempUnit = tempUnit;
+    this.els.fsTempDisplay = tempDisplay;
 
     const tempUnitRow = this._row(
       "Temperature Unit",
-      "Toggle for Fahrenheit.",
-      tempToggle.wrapper,
+      "Unit for temperatures.",
+      tempUnit,
     );
     const tempDisplayRow = this._row(
       "Temperature Display",
-      "Switch between Min-Max and Feels like.",
-      tempDisplay.wrapper,
+      "Shown under the temperature.",
+      tempDisplay,
     );
     this.els.fsTempUnitRow = tempUnitRow;
     this.els.fsTempDisplayRow = tempDisplayRow;
 
-    pane.appendChild(
-      this._section("Weather", [
-        locRow,
-        tempUnitRow,
-        tempDisplayRow,
-      ]),
-    );
+    this.els.fsWeatherSection = this._section("Weather", [
+      locRow,
+      tempUnitRow,
+      tempDisplayRow,
+    ]);
+    pane.appendChild(this.els.fsWeatherSection);
 
     const suggestionModeSelect = this._dropdown("fs-search-suggestion-mode", [
       ["history-only", "History Only"],
@@ -853,23 +845,12 @@ export class FullSettingsModal {
       "blur",
       () => syncSuggestionModeSelect(suggestionModeSelect),
     );
-    const searchLabel = this._el("span", {
-      textContent: "Dynamic Search Suggestions",
-    });
-    const searchSectionTitle = this._el("span", {
-      className: "fs-search-section-title",
-    });
-    const searchSectionBadge = this._newSticker();
-    searchSectionBadge.hidden =
-      state.get("searchSuggestionBadgeDismissed") === true;
-    this.els.fsSearchSuggestionNewSticker = searchSectionBadge;
-    searchSectionTitle.append(
-      this._el("span", { textContent: "Search Suggestions" }),
-      searchSectionBadge,
-    );
     const proxyInput = this._el("input", {
-      id: "fs-search-suggestion-proxy",
-      className: "fs-location-input",
+      // Firefox refills a form field by its id when it restores a tab, and an
+      // old address put back here would be saved over the current one.
+      id: "fs-suggestion-relay-url",
+      autocomplete: "off",
+      className: "ydd-field",
       type: "url",
       placeholder:
         "https://ydd-search-suggestions.yddbyxtditom.workers.dev/suggest",
@@ -881,20 +862,95 @@ export class FullSettingsModal {
     this.els.fsSearchSuggestionProxy = proxyInput;
     const proxyRow = this._row(
       "Custom Suggestion Relay",
-      "Optional HTTPS endpoint accepting ?q= and returning a suggestions array.",
+      "Advanced: your own https:// relay (takes ?q=, returns suggestions). " +
+        "Its owner decides what it keeps.",
       proxyControl,
     );
     this.els.fsSearchSuggestionProxyRow = proxyRow;
-    pane.appendChild(this._section(searchSectionTitle, [
+    this.els.fsSearchSection = this._section("Search Suggestions", [
       this._row(
-        searchLabel,
-        "Choose local history only or add online autocomplete.",
+        "Dynamic Search Suggestions",
+        "Your past searches only, or online suggestions too.",
         suggestionModeSelect,
       ),
       proxyRow,
-    ]));
+    ]);
+    pane.appendChild(this.els.fsSearchSection);
+
+    this.els.fsQuotesSection = this._buildQuotesSection();
+    pane.appendChild(this.els.fsQuotesSection);
 
     return pane;
+  }
+
+  // Quote settings
+  _buildQuotesSection() {
+    const sourceChoice = createSegmented("fs-quote-source", [
+      ["builtin", "Built-in"],
+      ["mine", "Mine"],
+      ["both", "Both"],
+    ]);
+    this.els.fsQuoteSource = sourceChoice;
+    const manageButton = this._el("button", {
+      type: "button",
+      className: "ydd-button fs-manage-button fs-manage-quotes",
+      "aria-haspopup": "dialog",
+      textContent: "Manage Quotes",
+    });
+    this.els.fsManageQuotes = manageButton;
+    const countRow = this._row("My Quotes", " ", manageButton);
+    this.els.fsQuoteCount = countRow.querySelector("small");
+    const fallbackNote = this._el("div", {
+      className: "settings-note",
+      role: "status",
+      textContent: "You have no quotes yet, so the built-in ones are shown.",
+    });
+    this.els.fsQuoteFallback = fallbackNote;
+    return this._section("Quotes", [
+      this._row(
+        "Quote Source",
+        "Choose which quotes the card shows.",
+        sourceChoice,
+      ),
+      countRow,
+      fallbackNote,
+    ]);
+  }
+
+  _syncQuoteSettings() {
+    const source = state.get("quoteSource");
+    const count = state.get("customQuotes").length;
+    this.els.fsQuoteSource.value = source;
+    this.els.fsQuoteCount.textContent = `${count} of ${QUOTE_LIST.max} saved`;
+    this.els.fsQuoteFallback.hidden = source !== "mine" || count > 0;
+  }
+
+  _syncWorldClockSettings() {
+    const count = state.get("worldClocks").length;
+    this.els.fsClockCount.textContent =
+      `${count} of ${WORLD_CLOCK_LIST.max} added`;
+  }
+
+  // A dialog over the full settings. These stay as they are behind it, so
+  // closing it returns to the same place in them, on the button that opened it.
+  _openListManager(list, button) {
+    if (this._childDialog) return;
+    this.overlay.inert = true;
+    this._childDialog = openListModal({
+      ...list,
+      editIcon: createEditIcon,
+      deleteIcon: createDeleteIcon,
+      onClose: () => {
+        this._childDialog = null;
+        if (!this.isOpen) return;
+        this.overlay.inert = false;
+        // Another tab may have turned the card, and its button, off meanwhile.
+        const back = button.closest("[inert]")
+          ? this.els.fsWidgetControl
+          : button;
+        back.focus({ preventScroll: true });
+      },
+    });
   }
 
   // Appearance settings
@@ -915,20 +971,6 @@ export class FullSettingsModal {
       "Toggle this theme's dark or light appearance.",
       darkToggle.wrapper,
     );
-    const darkModeLabel = darkRow.querySelector(".label > span");
-    this.els.fsDarkUpdatedSticker = null;
-    if (darkModeLabel) {
-      darkModeLabel.classList.add("fs-dark-mode-label");
-      if ((Number(state.get("darkModeToggleUseCount")) || 0) < 1) {
-        const updatedSticker = this._el(
-          "span",
-          { className: "fs-updated-sticker" },
-          [createFeatureBadge("updated")],
-        );
-        darkModeLabel.appendChild(updatedSticker);
-        this.els.fsDarkUpdatedSticker = updatedSticker;
-      }
-    }
     this.els.fsDarkRow = darkRow;
 
     const autoThemeRow = this._row(
@@ -941,16 +983,8 @@ export class FullSettingsModal {
       "Toggle clock glow & pulsing.",
       glowToggle.wrapper,
     );
-    const glassSticker = this._newSticker();
-    glassSticker.hidden =
-      (Number(state.get("glassmorphismUseCount")) || 0) >= 1;
-    this.els.fsGlassNewSticker = glassSticker;
-    const glassLabel = this._el("span", { className: "fs-feature-label" }, [
-      this._el("span", { textContent: "Glassmorphism effect" }),
-      glassSticker,
-    ]);
     const glassRow = this._row(
-      glassLabel,
+      "Glassmorphism effect",
       "Add a transparent glass effect to dashboard surfaces.",
       glassToggle.wrapper,
     );
@@ -960,16 +994,9 @@ export class FullSettingsModal {
     );
     fontSelect.setAttribute("aria-label", "Choose dashboard font");
     this.els.fsFontFamily = fontSelect;
-    const fontSticker = this._newSticker();
-    fontSticker.hidden = (Number(state.get("fontFamilyUseCount")) || 0) >= 1;
-    this.els.fsFontFamilyNewSticker = fontSticker;
-    const fontLabel = this._el("span", { className: "fs-feature-label" }, [
-      this._el("span", { textContent: "Font Style" }),
-      fontSticker,
-    ]);
     const fontRow = this._row(
-      fontLabel,
-      "Choose the dashboard font.",
+      "Font Style",
+      "Choose the dashboard font, loaded from Google Fonts.",
       fontSelect,
     );
     this.els.fsFontFamilyRow = fontRow;
@@ -988,7 +1015,8 @@ export class FullSettingsModal {
     );
 
     const uploadBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button",
       id: "fs-upload-bg",
       textContent: "Upload",
     });
@@ -999,7 +1027,8 @@ export class FullSettingsModal {
       id: "fs-bg-file-input",
     });
     const removeBtn = this._el("button", {
-      className: "settings-button hidden",
+      type: "button",
+      className: "ydd-button ydd-button--danger-hover hidden",
       id: "fs-remove-bg",
       textContent: "Remove",
     });
@@ -1008,31 +1037,51 @@ export class FullSettingsModal {
     this.els.fsRemoveBg = removeBtn;
 
     const bgControls = this._el("div", { className: "background-controls" });
-    bgControls.append(uploadBtn, bgFileInput, removeBtn);
+    // Upload keeps its place when Remove appears.
+    bgControls.append(removeBtn, bgFileInput, uploadBtn);
+
+    // Shown only while an uploaded wallpaper is kept off the screen.
+    const useKeptBtn = this._el("button", {
+      type: "button",
+      className: "ydd-button",
+      id: "fs-use-kept-bg",
+      textContent: "Use my wallpaper",
+    });
+    const deleteKeptBtn = this._el("button", {
+      type: "button",
+      className: "ydd-button ydd-button--danger",
+      id: "fs-delete-kept-bg",
+      textContent: "Delete",
+      title: "Delete your saved wallpaper for good",
+    });
+    deleteKeptBtn.setAttribute(
+      "aria-label",
+      "Delete your saved wallpaper for good",
+    );
+    this.els.fsUseKeptBg = useKeptBtn;
+    this.els.fsDeleteKeptBg = deleteKeptBtn;
+    const keptControls = this._el("div", { className: "background-controls" });
+    keptControls.append(deleteKeptBtn, useKeptBtn);
+    const keptRow = this._row(
+      "Saved Wallpaper",
+      "Your wallpaper is saved but not shown.",
+      keptControls,
+    );
+    keptRow.classList.add("hidden");
+    this.els.fsKeptRow = keptRow;
 
     const freezeBtn = this._el("button", {
-      className: "settings-button hidden",
+      type: "button",
+      className: "ydd-button hidden",
       id: "fs-freeze-btn",
       textContent: "Freeze",
     });
     const rndBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button",
       id: "fs-rnd-btn",
-      textContent: "Random",
+      textContent: "New wallpaper",
     });
-    const randomBgLabel = this._el("span", {
-      className: "fs-random-bg-label",
-    }, [this._el("span", { textContent: "Random BG" })]);
-    this.els.fsRandomBgUpdatedSticker = null;
-    if (state.get("randomBgScheduleBadgeDismissed") !== true) {
-      const updatedSticker = this._el(
-        "span",
-        { className: "fs-updated-sticker" },
-        [createFeatureBadge("updated")],
-      );
-      randomBgLabel.appendChild(updatedSticker);
-      this.els.fsRandomBgUpdatedSticker = updatedSticker;
-    }
     const scheduleSelect = this._dropdown("fs-random-bg-schedule-select", [
       ["refresh", "Every refresh"],
       ["30s", "Every 30 seconds"],
@@ -1042,12 +1091,14 @@ export class FullSettingsModal {
       ["day", "Every day"],
     ]);
     scheduleSelect.classList.add("hidden");
-    scheduleSelect.setAttribute("aria-label", "Random background schedule");
-    scheduleSelect.title = "Choose when the background changes";
+    scheduleSelect.setAttribute("aria-label", "Random wallpaper schedule");
+    scheduleSelect.title = "Choose when the wallpaper changes";
     this.els.fsFreezeBtn = freezeBtn;
     this.els.fsRndBtn = rndBtn;
     this.els.fsRandomBgSchedule = scheduleSelect;
-    const rndControls = this._el("div", { className: "background-controls" });
+    const rndControls = this._el("div", {
+      className: "background-controls fs-random-controls",
+    });
     rndControls.append(freezeBtn, rndBtn, scheduleSelect);
 
     const blurSelect = this._dropdown("fs-blur-select", [
@@ -1061,16 +1112,38 @@ export class FullSettingsModal {
     this.els.fsBlurSelect = blurSelect;
     const blurRow = this._row(
       "Blur Intensity",
-      "Blur the background image.",
+      "Blur the wallpaper.",
       blurSelect,
     );
     this.els.fsBlurRow = blurRow;
 
+    const dimSelect = this._dropdown("fs-dim-select", [
+      ["auto", "Automatic"],
+      ["0", "Off"],
+      ["25", "25%"],
+      ["40", "40%"],
+      ["55", "55%"],
+      ["70", "70%"],
+    ]);
+    this.els.fsDimSelect = dimSelect;
+    const dimRow = this._row(
+      "Dim",
+      "Darken the wallpaper.",
+      dimSelect,
+    );
+    this.els.fsDimRow = dimRow;
+
     pane.appendChild(
-      this._section("Background", [
-        this._row("Custom BG", "Upload an image.", bgControls),
-        this._row(randomBgLabel, "Fetch image from Lorem Picsum.", rndControls),
+      this._section("Wallpaper", [
+        this._row("Your Wallpaper", "Upload your own image.", bgControls),
+        keptRow,
+        this._row(
+          "Random Wallpaper",
+          "Images from Lorem Picsum, sized for your screen.",
+          rndControls,
+        ),
         blurRow,
+        dimRow,
       ]),
     );
 
@@ -1083,7 +1156,8 @@ export class FullSettingsModal {
     pane.appendChild(this._section("Gradient Theme Presets", [gradientGrid]));
 
     const saveBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button fs-save-theme",
       textContent: "Save Current Theme",
     });
     this.els.fsSaveThemeBtn = saveBtn;
@@ -1091,36 +1165,25 @@ export class FullSettingsModal {
     this.els.fsSavedThemes = savedGrid;
     pane.appendChild(
       this._section("Saved Presets", [
-        this._el(
-          "div",
-          {
-            className: "setting-row",
-            style: { background: "transparent", padding: "0 0 10px 0" },
-          },
-          [saveBtn],
-        ),
+        this._el("div", { className: "setting-row fs-save-theme-row" }, [
+          saveBtn,
+        ]),
         savedGrid,
       ]),
     );
 
     const generateThemeBtn = this._el("button", {
       type: "button",
-      className: "settings-button fs-generate-theme-btn",
+      className: "ydd-button fs-generate-theme-btn",
       textContent: "Generate a Theme",
     });
-    this.els.fsThemeGeneratorNewSticker = null;
-    if ((Number(state.get("themeGeneratorUseCount")) || 0) < 1) {
-      const newSticker = this._newSticker("fs-generate-new-sticker");
-      generateThemeBtn.appendChild(newSticker);
-      this.els.fsThemeGeneratorNewSticker = newSticker;
-    }
     this.els.fsGenerateThemeBtn = generateThemeBtn;
 
     const colorNote = this._el("p", {
       className: "settings-note hidden",
       id: "fs-color-warning",
       textContent:
-        "(Switch to a normal theme without a wallpaper to use Advanced Options)",
+        "Advanced options are unavailable while a wallpaper is applied.",
       style: {
         color: "var(--text-secondary)",
         fontWeight: "bold",
@@ -1135,15 +1198,17 @@ export class FullSettingsModal {
     });
     this.els.fsColorControls = colorGrid;
 
+    // Never give a picker an id that v3.0.0 used (fs-...-picker): Firefox finds
+    // saved values by id, and tabs saved by that version hold black ones (#27).
     const colorDefs = [
-      { id: "fs-bg-primary-picker", label: "Primary Background" },
-      { id: "fs-bg-secondary-picker", label: "Widgets Background" },
-      { id: "fs-bg-tertiary-picker", label: "Popups Background" },
-      { id: "fs-theme-color-picker", label: "Accent Color" },
-      { id: "fs-text-primary-picker", label: "Primary Text" },
-      { id: "fs-text-secondary-picker", label: "Secondary Text" },
-      { id: "fs-text-placeholder-picker", label: "SearchBox Text" },
-      { id: "fs-glow-color-picker", label: "Glow Color" },
+      { id: "fs-color-bg-primary", label: "Primary Background" },
+      { id: "fs-color-bg-secondary", label: "Widgets Background" },
+      { id: "fs-color-bg-tertiary", label: "Popups Background" },
+      { id: "fs-color-accent", label: "Accent Color" },
+      { id: "fs-color-text-primary", label: "Primary Text" },
+      { id: "fs-color-text-secondary", label: "Secondary Text" },
+      { id: "fs-color-text-placeholder", label: "SearchBox Text" },
+      { id: "fs-color-glow", label: "Glow Color" },
     ];
     colorDefs.forEach((def) => {
       const picker = this._el("input", {
@@ -1157,8 +1222,8 @@ export class FullSettingsModal {
     });
 
     const gradientColorDefs = [
-      { id: "fs-gradient-color-1-picker", label: "Gradient Color 1" },
-      { id: "fs-gradient-color-2-picker", label: "Gradient Color 2" },
+      { id: "fs-color-gradient-1", label: "Gradient Color 1" },
+      { id: "fs-color-gradient-2", label: "Gradient Color 2" },
     ];
     gradientColorDefs.forEach((def) => {
       const picker = this._el("input", {
@@ -1240,12 +1305,16 @@ export class FullSettingsModal {
     const inputsDiv = this._el("div", { className: "add-shortcut-inputs" });
     const nameInput = this._el("input", {
       type: "text",
+      className: "ydd-field ydd-field--compact",
+      "aria-label": "New shortcut name",
       placeholder: "Name (e.g., Google)",
       maxlength: "35",
       required: "",
     });
     const urlInput = this._el("input", {
       type: "text",
+      className: "ydd-field ydd-field--compact",
+      "aria-label": "New shortcut URL",
       placeholder: "URL (e.g., https://google.com)",
       maxlength: "2048",
       required: "",
@@ -1255,7 +1324,7 @@ export class FullSettingsModal {
     form.appendChild(
       this._el("button", {
         type: "submit",
-        className: "settings-button",
+        className: "ydd-button fs-shortcut-add",
         textContent: "Add Shortcut",
       }),
     );
@@ -1272,12 +1341,38 @@ export class FullSettingsModal {
   buildDataPane() {
     const pane = this._el("div");
 
+    // One switch for each thing YDD may send. Turning one off stops its
+    // requests in every open tab and keeps the settings that use it.
+    this.els.fsConsent = {};
+    const privacyNote = this._el("p", { className: "settings-note" }, [
+      "Your settings, tasks and search history are saved in this browser. " +
+        "The features above are optional: each sends only what it needs, and " +
+        "only while it is on. ",
+      this._el("a", {
+        href: "privacy-policy.html#your-choices",
+        target: "_blank",
+        rel: "noopener noreferrer",
+        textContent: "Privacy Policy",
+      }),
+    ]);
+    pane.appendChild(this._section("Privacy", [
+      ...CONSENT_NAMES.map((name) => {
+        const toggle = this._toggle(`fs-consent-${name}`);
+        this.els.fsConsent[name] = toggle.input;
+        const { title, short } = CONSENT_CATEGORIES[name];
+        return this._row(title, short, toggle.wrapper);
+      }),
+      privacyNote,
+    ]));
+
     const backupBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button",
       textContent: "Backup",
     });
     const restoreBtn = this._el("button", {
-      className: "settings-button",
+      type: "button",
+      className: "ydd-button",
       textContent: "Restore",
     });
     const restoreInput = this._el("input", {
@@ -1286,7 +1381,8 @@ export class FullSettingsModal {
       className: "hidden",
     });
     const resetBtn = this._el("button", {
-      className: "settings-button danger",
+      type: "button",
+      className: "ydd-button ydd-button--danger",
       textContent: "Reset All",
     });
     this.els.fsBackup = backupBtn;
@@ -1296,12 +1392,47 @@ export class FullSettingsModal {
 
     const backupControls = this._el("div", { className: "fs-backup-controls" });
     backupControls.append(backupBtn, restoreBtn, restoreInput, resetBtn);
-    pane.appendChild(this._section("Backup & Restore", [backupControls]));
+
+    // Shown only while recovered data exists.
+    const recoveryLabel = this._el("span");
+    const recoveryDownload = this._el("button", {
+      type: "button",
+      className: "ydd-button",
+      textContent: "Download",
+    });
+    const recoveryDelete = this._el("button", {
+      type: "button",
+      className: "ydd-button ydd-button--danger-hover",
+      textContent: "Delete",
+    });
+    const recoveryControls = this._el("div", {
+      className: "fs-backup-controls",
+    });
+    recoveryControls.append(recoveryDownload, recoveryDelete);
+    const recoveryRow = this._row(
+      recoveryLabel,
+      "Originals kept because they could not be used as they were.",
+      recoveryControls,
+    );
+    recoveryRow.classList.add("hidden");
+    this.els.fsRecoveryRow = recoveryRow;
+    this.els.fsRecoveryLabel = recoveryLabel;
+    this.els.fsRecoveryDownload = recoveryDownload;
+    this.els.fsRecoveryDelete = recoveryDelete;
+
+    pane.appendChild(
+      this._section("Backup & Restore", [backupControls, recoveryRow]),
+    );
 
     const todoToggle = this._toggle("fs-todo-toggle");
     const appsToggle = this._toggle("fs-apps-toggle");
     const aiToggle = this._toggle("fs-ai-toggle");
     const voiceToggle = this._toggle("fs-hide-voice-toggle");
+    this.els.fsHideVoiceRow = this._row(
+      "Hide Voice Search",
+      "Hide the microphone button.",
+      voiceToggle.wrapper,
+    );
     this.els.fsTodoToggle = todoToggle.input;
     this.els.fsAppsToggle = appsToggle.input;
     this.els.fsAiToggle = aiToggle.input;
@@ -1324,11 +1455,7 @@ export class FullSettingsModal {
           "Hide the AI Tools & Socials button.",
           aiToggle.wrapper,
         ),
-        this._row(
-          "Hide Voice Search",
-          "Hide the microphone button.",
-          voiceToggle.wrapper,
-        ),
+        this.els.fsHideVoiceRow,
       ]),
     );
 
@@ -1338,12 +1465,13 @@ export class FullSettingsModal {
 
     const keyContainer = this._el("div", { className: "fs-key-grid" });
     const keyNoteContainer = this._el("div");
+    // Keeps its space, so nothing moves when there is something to reset.
     const resetKeys = this._el("button", {
       type: "button",
-      className: "settings-button danger",
+      id: "fs-reset-keys",
+      className: "ydd-button ydd-button--danger is-invisible",
       textContent: "Reset Keyboard Shortcuts",
     });
-    resetKeys.hidden = true;
     this.els.fsKeyList = keyContainer;
     this.els.fsKeyNoteContainer = keyNoteContainer;
     this.els.fsResetKeys = resetKeys;
@@ -1356,20 +1484,22 @@ export class FullSettingsModal {
     );
 
     const updateBtn = this._el("button", {
-      className: "icon-button",
+      type: "button",
+      className: "ydd-button",
     }, [
       createUpdatesIcon(),
       this._el("span", { textContent: "Check for Updates" }),
     ]);
     const ghBtn = this._el("button", {
-      className: "icon-button",
+      type: "button",
+      className: "ydd-button",
     }, [
       createGithubIcon(),
       this._el("span", { textContent: "GitHub" }),
     ]);
     const ppLink = this._el("a", {
       href: "privacy-policy.html",
-      className: "icon-button",
+      className: "ydd-button",
       rel: "noopener noreferrer",
     }, [
       createPrivacyIcon(),
@@ -1391,7 +1521,6 @@ export class FullSettingsModal {
   // Core events
   bindCoreEvents() {
     this.els.closeBtn.addEventListener("click", () => this.close());
-    this.overlay.addEventListener("keydown", this._onDialogKeyDown, true);
     this.overlay.addEventListener("click", (e) => {
       if (e.target === this.overlay) this.close();
     });
@@ -1407,6 +1536,8 @@ export class FullSettingsModal {
           sm.els.popup.classList.add("visible");
           sm.els.popup.setAttribute("aria-hidden", "false");
           sm.els.btn?.setAttribute("aria-expanded", "true");
+          // The pressed button has just been hidden with its dialog.
+          sm.els.btn?.focus();
         }
       });
     }
@@ -1424,6 +1555,7 @@ export class FullSettingsModal {
         if (this.els.panes[idx]) this.els.panes[idx].classList.add("active");
       });
     });
+    bindTabKeys(this.els.tabBtns);
 
     this.els.titlebar.addEventListener(
       "mousedown",
@@ -1437,22 +1569,54 @@ export class FullSettingsModal {
     const openBtn = document.getElementById("open-full-settings-btn");
     if (openBtn) openBtn.addEventListener("click", () => this.open());
 
-    this._bindToggle(this.els.fsClockType, "clockType", "analog");
-    this._bindToggle(this.els.fsClockFormat, "clockFormat", "24");
-    this._bindToggle(this.els.fsDateToggle, "showDate", true);
-    this._bindToggle(this.els.fsHideGreetings, "hideGreetings", true);
+    this._bindChoice(this.els.fsClockType, "clockType");
+    this._bindChoice(this.els.fsClockFormat, "clockFormat");
+    this._bindToggle(this.els.fsHideSeconds, "hideSeconds");
+    this._bindToggle(this.els.fsDateToggle, "showDate");
+    this._bindToggle(this.els.fsHideGreetings, "hideGreetings");
     this._bindHideToggle(this.els.fsEditableText, "showEditableText");
     this.els.fsDisableAnimations.addEventListener("change", () => {
       state.set("disableAnimations", this.els.fsDisableAnimations.checked);
-      this._recordDisableAnimationsToggle();
     });
-    this._bindToggle(this.els.fsTempUnit, "tempUnit", "imperial");
-    this._bindToggle(this.els.fsTempDisplay, "tempDisplayMode", true);
+    this._bindChoice(this.els.fsTempUnit, "tempUnit");
+    this._bindChoice(
+      this.els.fsTempDisplay,
+      "tempDisplayMode",
+      (value) => value === "true",
+    );
 
     this.els.fsWidgetControl.addEventListener(
       "change",
-      (e) => state.set("widgetControl", e.target.value),
+      (e) => {
+        if (state.set("widgetControl", e.target.value)) {
+          completeDefaultTask("wt-cards");
+        }
+      },
     );
+    this.els.fsManageQuotes.addEventListener(
+      "click",
+      () => this._openListManager(QUOTE_LIST, this.els.fsManageQuotes),
+    );
+    this.els.fsManageClocks.addEventListener(
+      "click",
+      () => this._openListManager(WORLD_CLOCK_LIST, this.els.fsManageClocks),
+    );
+    for (const name of CONSENT_NAMES) {
+      const input = this.els.fsConsent?.[name];
+      input?.addEventListener("change", () => {
+        if (!input.checked) {
+          withdrawConsent(name);
+          return;
+        }
+        void allowFromSettings(name).then(() => {
+          input.checked = isAllowed(name);
+        });
+      });
+    }
+    this.els.fsQuoteSource.addEventListener("change", () => {
+      state.set("quoteSource", this.els.fsQuoteSource.value);
+      this._syncQuoteSettings();
+    });
     this.els.fsSearchSuggestionMode.addEventListener(
       "change",
       async (event) => {
@@ -1465,7 +1629,7 @@ export class FullSettingsModal {
           const relay = state.get("searchSuggestionProxyUrl");
           if (
             !(await requestSearchSuggestionConsent(
-              relay || "your custom relay",
+              relay || "not added yet",
             ))
           ) {
             state.set("searchSuggestionMode", previousMode);
@@ -1484,14 +1648,15 @@ export class FullSettingsModal {
           return;
         }
         state.set("searchSuggestionMode", requestedMode);
-        dismissSearchSuggestionBadge();
         syncSuggestionModeSelect(event.target);
         this._searchSuggestionRelayValidationPending =
           requestedMode === "history-custom";
         this._updateSearchSuggestionRelayAvailability();
       },
     );
-    this.els.fsSearchSuggestionProxy.addEventListener("input", () => {
+    this.els.fsSearchSuggestionProxy.addEventListener("input", (event) => {
+      // Only what the user types is saved, never what the browser fills in.
+      if (document.activeElement !== event.target) return;
       this._searchSuggestionProxyDirty = true;
       this._searchSuggestionRelayValidationPending = true;
     });
@@ -1506,7 +1671,6 @@ export class FullSettingsModal {
     });
 
     this.els.fsLocSave.addEventListener("click", () => {
-      this._sm()?.recordWeatherLocationSaveUse?.();
       this._searchLocation();
     });
     this.els.fsLocInput.addEventListener("keydown", (e) => {
@@ -1519,12 +1683,7 @@ export class FullSettingsModal {
 
     this.els.fsDark.addEventListener("change", () => {
       if (this.els.fsDark.disabled) return;
-      const sm = this._sm();
-      if (sm) sm.disableAutoTheme();
-      if (sm) {
-        sm.applyDarkModePreference?.(this.els.fsDark.checked);
-        sm.recordDarkModeToggleUse?.();
-      }
+      this._sm()?.applyDarkModePreference?.(this.els.fsDark.checked);
     });
 
     this.els.fsAutoTheme.addEventListener("change", () => {
@@ -1541,17 +1700,13 @@ export class FullSettingsModal {
     });
     this.els.fsGlass.addEventListener("change", () => {
       if (this.els.fsGlass.disabled) return;
-      if (state.set("transparencyActive", this.els.fsGlass.checked)) {
-        this._sm()?.recordFeatureBadgeUse?.("glassmorphismUseCount");
-      }
+      state.set("transparencyActive", this.els.fsGlass.checked);
     });
     this.els.fsFontFamily.addEventListener("change", () => {
       const previousFont = state.get("fontFamily") || "outfit";
       if (!state.set("fontFamily", this.els.fsFontFamily.value)) {
         syncFontSelect(this.els.fsFontFamily, previousFont);
-        return;
       }
-      this._sm()?.recordFeatureBadgeUse?.("fontFamilyUseCount");
     });
 
     this.els.fsUploadBg.addEventListener("click", () => {
@@ -1576,6 +1731,19 @@ export class FullSettingsModal {
       this._updateBgState();
     });
 
+    this.els.fsUseKeptBg.addEventListener("click", async () => {
+      await this._sm()?.useKeptWallpaper?.();
+      this._updateBgState();
+    });
+    this.els.fsDeleteKeptBg.addEventListener("click", async () => {
+      await this._sm()?.deleteKeptWallpaper?.();
+      this._updateBgState();
+      // The buttons are gone; keep the keyboard place in the section.
+      if (this.els.fsKeptRow.classList.contains("hidden")) {
+        this.els.fsUploadBg.focus({ preventScroll: true });
+      }
+    });
+
     this.els.fsRndBtn.addEventListener("click", async () => {
       const sm = this._sm();
       if (sm) {
@@ -1595,7 +1763,6 @@ export class FullSettingsModal {
     this.els.fsFreezeBtn.addEventListener("click", async () => {
       const sm = this._sm();
       if (sm && typeof sm.freezeRandomBackground === "function") {
-        sm.dismissRandomBackgroundScheduleBadge?.();
         await sm.freezeRandomBackground();
         this._updateBgState();
       }
@@ -1613,9 +1780,19 @@ export class FullSettingsModal {
       } else document.documentElement.classList.remove("high-bg-blur");
     });
 
+    this.els.fsDimSelect.addEventListener("change", (e) => {
+      state.set("bgDim", e.target.value);
+      void this._sm()?.updateWallpaperDim();
+    });
+
     if (this.els.fsColorControls) {
       this.els.fsColorControls.addEventListener("input", (e) => {
         if (!e.target.classList.contains("color-picker")) return;
+        // Not the user's choice: show the real colours again (#27).
+        if (!isUserPickerInput(this.isOpen)) {
+          this._syncColorPickers();
+          return;
+        }
         const hasBg = this.hasCustomBackground();
         const isGradient =
           document.body.classList.contains("gradient-mode-active") ||
@@ -1623,9 +1800,9 @@ export class FullSettingsModal {
         if (hasBg) return;
 
         if (isGradient) {
-          const gradientIndex = e.target.id === "fs-gradient-color-1-picker"
+          const gradientIndex = e.target.id === "fs-color-gradient-1"
             ? 0
-            : e.target.id === "fs-gradient-color-2-picker"
+            : e.target.id === "fs-color-gradient-2"
             ? 1
             : -1;
           if (gradientIndex >= 0) {
@@ -1634,25 +1811,33 @@ export class FullSettingsModal {
           return;
         }
 
+        // Read first: leaving a recovery view re-fills every picker.
+        const value = e.target.value;
+        if (!useDefaultTheme()) {
+          this._syncColorPickers();
+          return;
+        }
+        e.target.value = value;
+
         const sm = this._sm();
         if (sm) sm.disableAutoTheme();
 
         const mapping = {
-          "fs-bg-primary-picker": "--bg-primary",
-          "fs-bg-secondary-picker": "--bg-secondary",
-          "fs-bg-tertiary-picker": "--bg-tertiary",
-          "fs-theme-color-picker": "--accent-color",
-          "fs-text-primary-picker": "--text-primary",
-          "fs-text-secondary-picker": "--text-secondary",
-          "fs-text-placeholder-picker": "--text-placeholder",
-          "fs-glow-color-picker": "--glow-color",
+          "fs-color-bg-primary": "--bg-primary",
+          "fs-color-bg-secondary": "--bg-secondary",
+          "fs-color-bg-tertiary": "--bg-tertiary",
+          "fs-color-accent": "--accent-color",
+          "fs-color-text-primary": "--text-primary",
+          "fs-color-text-secondary": "--text-secondary",
+          "fs-color-text-placeholder": "--text-placeholder",
+          "fs-color-glow": "--glow-color",
         };
         const cssVar = mapping[e.target.id];
         if (cssVar) {
-          document.body.style.setProperty(cssVar, e.target.value);
-          state.set(`custom-${cssVar}`, e.target.value);
+          document.body.style.setProperty(cssVar, value);
+          state.set(`custom-${cssVar}`, value);
           if (cssVar === "--bg-tertiary") {
-            sm?.updateIconInversion(e.target.value);
+            sm?.updateIconInversion(value);
           }
         }
         state.set("normalThemeId", "custom");
@@ -1694,7 +1879,13 @@ export class FullSettingsModal {
     });
 
     this.els.fsResetKeys.addEventListener("click", async () => {
-      if (await showCustomModal("Reset keyboard shortcuts to default?", true)) {
+      if (
+        await showCustomModal(
+          "Reset keyboard shortcuts to default?",
+          true,
+          true,
+        )
+      ) {
         state.set("keyMap", structuredClone(DEFAULT_KEY_MAP));
         this._renderKeyEditor();
       }
@@ -1718,6 +1909,23 @@ export class FullSettingsModal {
       const sm = this._sm();
       if (sm) sm.restore(e);
     });
+    this.els.fsRecoveryDownload.addEventListener(
+      "click",
+      () => downloadRecovery(),
+    );
+    this.els.fsRecoveryDelete.addEventListener("click", async () => {
+      if (
+        await showCustomModal(
+          "Delete all recovered data? This cannot be undone, so download it " +
+            "first if you may need it.",
+          true,
+          true,
+        )
+      ) {
+        deleteRecoveryData();
+        this._renderRecoveryRow();
+      }
+    });
     this.els.fsReset.addEventListener("click", async () => {
       const sm = this._sm();
       if (sm && typeof sm.resetAll === "function") {
@@ -1726,35 +1934,43 @@ export class FullSettingsModal {
     });
 
     this.els.fsUpdateBtn.addEventListener("click", () => {
-      window.open(
+      openLink(
         "https://github.com/xtditom/YourDynamicDashboard/releases/latest",
-        "_blank",
       );
     });
     this.els.fsGhBtn.addEventListener("click", () => {
-      window.open("https://github.com/xtditom/YourDynamicDashboard", "_blank");
+      openLink("https://github.com/xtditom/YourDynamicDashboard");
     });
   }
 
-  _bindToggle(input, key, trueValue) {
-    input.addEventListener("change", () => {
-      if (typeof trueValue === "boolean") {
-        state.set(key, input.checked);
-      } else {
-        if (key === "tempUnit") {
-          state.set(key, input.checked ? "imperial" : "metric");
-        } else {
-          state.set(
-            key,
-            input.checked
-              ? trueValue
-              : key === "clockFormat"
-              ? "12"
-              : "digital",
-          );
-        }
-      }
+  // Stored values as the choices show them; anything else shows the default.
+  _showChoice(key, value) {
+    const shown = {
+      clockType: [this.els.fsClockType, value === "analog" ? value : "digital"],
+      clockFormat: [this.els.fsClockFormat, value === "24" ? value : "12"],
+      tempUnit: [
+        this.els.fsTempUnit,
+        value === "imperial" ? value : "metric",
+      ],
+      tempDisplayMode: [this.els.fsTempDisplay, String(value === true)],
+    }[key];
+    if (shown) shown[0].value = shown[1];
+    // The analog clock has no hour format to choose.
+    if (key === "clockType" && this.els.fsClockFormatRow) {
+      const analog = value === "analog";
+      this.els.fsClockFormatRow.classList.toggle("disabled", analog);
+      this.els.fsClockFormat.disabled = analog;
+    }
+  }
+
+  _bindChoice(group, key, stored = (value) => value) {
+    group.addEventListener("change", () => {
+      state.set(key, stored(group.value));
     });
+  }
+
+  _bindToggle(input, key) {
+    input.addEventListener("change", () => state.set(key, input.checked));
   }
 
   _bindHideToggle(input, key) {
@@ -1762,53 +1978,6 @@ export class FullSettingsModal {
     input.addEventListener("change", () => {
       state.set(key, !input.checked);
     });
-  }
-
-  _recordDisableAnimationsToggle() {
-    if ((Number(state.get("disableAnimationsToggleCount")) || 0) >= 1) return;
-    if (state.set("disableAnimationsToggleCount", 1)) {
-      this.els.fsDisableAnimationsNewSticker?.remove();
-      this.els.fsDisableAnimationsNewSticker = null;
-    }
-  }
-
-  updateDarkModeUpdatedBadge(hidden = null) {
-    const shouldHide = hidden === null
-      ? (Number(state.get("darkModeToggleUseCount")) || 0) >= 1
-      : hidden;
-    if (this.els.fsDarkUpdatedSticker) {
-      this.els.fsDarkUpdatedSticker.hidden = shouldHide;
-    }
-  }
-
-  updateWeatherLocationBadge(hidden = null) {
-    const shouldHide = hidden === null
-      ? (Number(state.get("weatherLocationSaveCount")) || 0) >= 1
-      : hidden;
-    if (this.els.fsWeatherLocationUpdatedSticker) {
-      this.els.fsWeatherLocationUpdatedSticker.hidden = shouldHide;
-    }
-  }
-
-  updateThemeBadges() {
-    const lavenderHidden =
-      (Number(state.get("lavenderMistThemeUseCount")) || 0) >= 1;
-    const dawnHidden = (Number(state.get("dawnBloomThemeUseCount")) || 0) >= 1;
-    this.els.fsNormalThemes
-      ?.querySelector('[data-theme-feature-badge="lavenderMist"]')
-      ?.toggleAttribute("hidden", lavenderHidden);
-    this.els.fsGradientThemes
-      ?.querySelector('[data-theme-feature-badge="dawnBloom"]')
-      ?.toggleAttribute("hidden", dawnHidden);
-  }
-
-  updateThemeGeneratorBadge(hidden = null) {
-    const shouldHide = hidden === null
-      ? (Number(state.get("themeGeneratorUseCount")) || 0) >= 1
-      : hidden;
-    if (this.els.fsThemeGeneratorNewSticker) {
-      this.els.fsThemeGeneratorNewSticker.hidden = shouldHide;
-    }
   }
 
   generateTheme() {
@@ -1830,7 +1999,6 @@ export class FullSettingsModal {
     try {
       generated = sm.generateCuratedTheme() === true;
       if (generated) {
-        sm.recordThemeGeneratorUse?.();
         sm.showThemeGenerationHint?.();
       }
       this._syncColorPickers();
@@ -1845,52 +2013,33 @@ export class FullSettingsModal {
     return generated;
   }
 
-  updateRandomBackgroundBadge(hidden = null) {
-    if (!this.els.fsRandomBgUpdatedSticker) return;
-    this.els.fsRandomBgUpdatedSticker.hidden = hidden === null
-      ? state.get("randomBgScheduleBadgeDismissed") === true
-      : hidden;
-  }
-
   // State synchronization
   subscribeState() {
-    state.subscribe((key, value) => {
-      if (key === "newsEnabled" && value === true) this._dismissNewsBadge();
-      if (key === "newsBadgeDismissed" && this.els.fsNewsNewSticker) {
-        this.els.fsNewsNewSticker.hidden = value === true;
+    // Allowed or withdrawn: here, in another tab or in the browser's settings.
+    onConsentChange((changed) => {
+      this._syncConsentToggles();
+      if (changed.has("icons") && this.isOpen) {
+        redrawWhenUnused(
+          this.els.fsShortcutList,
+          () => this._renderShortcutEditor(),
+        );
       }
-      if (
-        key === "searchSuggestionBadgeDismissed" &&
-        this.els.fsSearchSuggestionNewSticker
-      ) {
-        this.els.fsSearchSuggestionNewSticker.hidden = value === true;
-      }
-      if (key === "glassmorphismUseCount" || key === "fontFamilyUseCount") {
-        this.updateFeatureBadge(key);
-      }
-      if (key === "disableAnimationsToggleCount") {
-        if (this.els.fsDisableAnimationsNewSticker) {
-          this.els.fsDisableAnimationsNewSticker.hidden =
-            (Number(value) || 0) >= 1;
-        }
-      }
-      if (key === "darkModeToggleUseCount") {
-        this.updateDarkModeUpdatedBadge();
-      }
-      if (key === "weatherLocationSaveCount") {
-        this.updateWeatherLocationBadge();
-      }
+    });
+
+    state.subscribe((key, value, meta) => {
       if (!this.isOpen) return;
-      this._syncToggle(key, value);
+      this._renderRecoveryRow();
+      const typing = meta?.remote && key === "yd_city" &&
+        document.activeElement === this.els.fsLocInput;
+      if (!typing) this._syncToggle(key, value);
+      if (meta?.remote) this._showRemoteValue(key, value);
       if (key === "keyMap") {
         this._renderKeyEditor();
       }
-      if (
-        key === "settingsShortcutUseCount" ||
-        key === "miniSettingsShortcutUseCount"
-      ) {
-        this._renderKeyEditor();
+      if (key === "quoteSource" || key === "customQuotes") {
+        this._syncQuoteSettings();
       }
+      if (key === "worldClocks") this._syncWorldClockSettings();
       if (key === "shortcutsDisplayMode" && this.els.fsShortcutsDisplayMode) {
         this.els.fsShortcutsDisplayMode.value = value || "shortcuts";
       }
@@ -1923,8 +2072,6 @@ export class FullSettingsModal {
         key === "gradientModeActive" ||
         key === "backgroundImage" ||
         key === "randomBgMode" ||
-        key === "disableAnimations" ||
-        key === "randomBgScheduleBadgeDismissed" ||
         key === "randomBgSchedule" ||
         key === "normalThemeId" ||
         key === "gradientThemeId" ||
@@ -1946,10 +2093,49 @@ export class FullSettingsModal {
     });
   }
 
+  // Controls that otherwise change only when this tab changes the value. A
+  // field the user is typing in is left alone.
+  _showRemoteValue(key, value) {
+    if (key === "userShortcuts") {
+      redrawWhenUnused(
+        this.els.fsShortcutList,
+        () => this._renderShortcutEditor(),
+      );
+    }
+    if (key === "customQuotes" || key === "worldClocks") {
+      this._childDialog?.refresh();
+    }
+    if (key === "linkTargets") this._renderLinkDirectionEditor();
+    if (key === "bgBlurIntensity" && this.els.fsBlurSelect) {
+      this.els.fsBlurSelect.value = value || "0";
+    }
+    if (key === "bgDim" && this.els.fsDimSelect) {
+      this.els.fsDimSelect.value = dimChoice(value);
+    }
+    if (key === "randomBgSchedule" && this.els.fsRandomBgSchedule) {
+      this.els.fsRandomBgSchedule.value = value || "1m";
+    }
+    const relay = this.els.fsSearchSuggestionProxy;
+    if (
+      key === "searchSuggestionProxyUrl" && relay &&
+      !this._searchSuggestionProxyDirty && document.activeElement !== relay
+    ) {
+      relay.value = value || "";
+    }
+  }
+
+  // The colour controls read what is shown, which has just changed.
+  refreshColorControls() {
+    if (!this.isOpen) return;
+    this._syncColorPickers();
+    this._updateColorControlsState();
+    this._updateBgState();
+  }
+
   _syncToggle(key, value) {
+    this._showChoice(key, value);
     const map = {
-      clockType: { el: this.els.fsClockType, check: value === "analog" },
-      clockFormat: { el: this.els.fsClockFormat, check: value === "24" },
+      hideSeconds: { el: this.els.fsHideSeconds, check: value === true },
       showDate: { el: this.els.fsDateToggle, check: value === true },
       hideGreetings: { el: this.els.fsHideGreetings, check: value === true },
       showEditableText: { el: this.els.fsEditableText, check: value === false },
@@ -1957,8 +2143,6 @@ export class FullSettingsModal {
         el: this.els.fsDisableAnimations,
         check: value === true,
       },
-      tempUnit: { el: this.els.fsTempUnit, check: value === "imperial" },
-      tempDisplayMode: { el: this.els.fsTempDisplay, check: value === true },
       darkMode: {
         el: this.els.fsDark,
         check: this.isDefaultThemeModeAvailable() && value === true,
@@ -1988,27 +2172,27 @@ export class FullSettingsModal {
     if (key === "yd_city" && this.els.fsLocInput) {
       this.els.fsLocInput.value = value || "";
     }
-
-    if (key === "clockType") {
-      const isAnalog = value === "analog";
-      if (this.els.fsClockFormatRow) {
-        this.els.fsClockFormatRow.classList.toggle("disabled", isAnalog);
-        this.els.fsClockFormat.disabled = isAnalog;
-      }
-    }
   }
 
   // Modal population
+  _syncConsentToggles() {
+    for (const name of CONSENT_NAMES) {
+      const input = this.els.fsConsent?.[name];
+      if (input) input.checked = isAllowed(name);
+    }
+  }
+
   populateAll() {
-    this.els.fsClockType.checked = state.get("clockType") === "analog";
-    this.els.fsClockFormat.checked = state.get("clockFormat") === "24";
+    this._syncConsentToggles();
+    ["clockFormat", "clockType", "tempUnit", "tempDisplayMode"].forEach(
+      (key) => this._showChoice(key, state.get(key)),
+    );
+    this.els.fsHideSeconds.checked = state.get("hideSeconds") === true;
     this.els.fsDateToggle.checked = state.get("showDate") === true;
     this.els.fsHideGreetings.checked = state.get("hideGreetings") === true;
     this.els.fsEditableText.checked = state.get("showEditableText") === false;
     this.els.fsDisableAnimations.checked =
       state.get("disableAnimations") === true;
-    this.els.fsTempUnit.checked = state.get("tempUnit") === "imperial";
-    this.els.fsTempDisplay.checked = state.get("tempDisplayMode") === true;
     this.els.fsDark.checked = state.get("darkMode") === true;
     this.els.fsAutoTheme.checked = state.get("autoTheme") === true;
     this.els.fsGlow.checked = state.get("glowEffect") === true;
@@ -2035,27 +2219,35 @@ export class FullSettingsModal {
     this.els.fsLocInput.value = state.get("yd_city") || "";
     this.els.fsBlurSelect.value = state.get("bgBlurIntensity") || "0";
     this.els.fsRandomBgSchedule.value = state.get("randomBgSchedule") || "1m";
-
-    const isAnalog = state.get("clockType") === "analog";
-    this.els.fsClockFormatRow.classList.toggle("disabled", isAnalog);
-    this.els.fsClockFormat.disabled = isAnalog;
+    this.els.fsDimSelect.value = dimChoice(state.get("bgDim"));
 
     this._syncColorPickers();
 
     this._renderThemes();
     this._renderSavedThemes();
     this._renderShortcutEditor();
+    this._syncQuoteSettings();
+    this._syncWorldClockSettings();
     this._renderKeyEditor();
     this._renderLinkDirectionEditor();
     this._populateNewsSettings();
     this._updateBgState();
     this._updateColorControlsState();
     this._updateControlAvailability();
+    this._renderRecoveryRow();
+  }
+
+  _renderRecoveryRow() {
+    if (!this.els.fsRecoveryRow) return;
+    const count = countRecoveryCopies();
+    this.els.fsRecoveryRow.classList.toggle("hidden", count === 0);
+    this.els.fsRecoveryLabel.textContent = `Recovered data (${count})`;
   }
 
   // Modal lifecycle
   open() {
     if (this.isOpen) return;
+    window.__settingsManagerInstance?.refreshAppearance?.();
     this._searchSuggestionValidationId += 1;
     state.set("fullSettingsEverOpened", true);
 
@@ -2069,13 +2261,21 @@ export class FullSettingsModal {
       );
     }
 
+    this._releaseLayer = openModalLayer(this.modal, {
+      // Escape ends a key that is being captured before it closes the settings.
+      dismiss: () => {
+        if (this._activeKeyCleanup) this._activeKeyCleanup();
+        else this.close();
+      },
+      shortcuts: ["settings", "miniSettings", "palette"],
+    });
+
     this.populateAll();
     this.overlay.classList.remove("hidden");
     this.overlay.inert = false;
     this.overlay.setAttribute("aria-hidden", "false");
     this.isOpen = true;
-    window.addEventListener("keydown", this._onDialogKeyDown, true);
-    document.addEventListener("keydown", this._onDialogKeyDown, true);
+    this.modal.focus({ preventScroll: true });
     state.set("lastSettingsView", "full");
 
     this.modal.style.transform = "";
@@ -2085,21 +2285,21 @@ export class FullSettingsModal {
 
   close() {
     if (!this.isOpen) return;
+    this._childDialog?.close();
     this._saveSearchSuggestionProxy();
     const validationId = ++this._searchSuggestionValidationId;
-    const shouldValidateRelay =
+    const shouldValidateRelay = isAllowed("suggestions") &&
       state.get("searchSuggestionMode") === "history-custom" &&
       this._searchSuggestionRelayValidationPending === true;
     const relayToValidate = state.get("searchSuggestionProxyUrl");
     if (this._activeKeyCleanup) this._activeKeyCleanup();
     this._handleDragEnd();
-    window.removeEventListener("keydown", this._onDialogKeyDown, true);
-    document.removeEventListener("keydown", this._onDialogKeyDown, true);
     this.modal.style.transform = "";
     this.overlay.classList.add("hidden");
     this.overlay.inert = true;
     this.overlay.setAttribute("aria-hidden", "true");
     this.isOpen = false;
+    this._releaseLayer?.();
     state.set("lastSettingsView", "full");
 
     if (shouldValidateRelay) {
@@ -2122,16 +2322,16 @@ export class FullSettingsModal {
       button.setAttribute("aria-selected", String(active));
       this.els.panes[buttonIndex]?.classList.toggle("active", active);
     });
+    syncTabStops(this.els.tabBtns);
   }
 
   // News settings
   buildNewsPane() {
     const pane = this._el("div", { className: "fs-news-pane" });
-    if (state.get("newsEnabled") === true) this._dismissNewsBadge();
     const enabledToggle = this._toggle("fs-news-enabled-toggle");
     this.els.fsNewsEnabled = enabledToggle.input;
     const refreshButton = this._el("button", {
-      className: "settings-button fs-news-refresh-button",
+      className: "ydd-button fs-news-refresh-button",
       textContent: "Refresh",
       type: "button",
     });
@@ -2159,17 +2359,10 @@ export class FullSettingsModal {
     const newsSectionTitle = newsSection.querySelector(".fs-section-title");
     newsSectionTitle.classList.add("fs-news-section-title");
     newsSectionTitle.textContent = "";
-    const newsTitleLabel = this._el("span", {
-      className: "fs-news-title-label",
-    });
-    const newsBadge = this._newSticker();
-    newsBadge.hidden = state.get("newsBadgeDismissed") === true;
-    this.els.fsNewsNewSticker = newsBadge;
-    newsTitleLabel.append(
+    newsSectionTitle.append(
       this._el("span", { textContent: "News Feeds" }),
-      newsBadge,
+      this.els.fsNewsStatus,
     );
-    newsSectionTitle.append(newsTitleLabel, this.els.fsNewsStatus);
     pane.appendChild(newsSection);
 
     const providerGrid = this._el("div", { className: "fs-news-choice-grid" });
@@ -2187,7 +2380,7 @@ export class FullSettingsModal {
       this._el("p", {
         className: "fs-news-help",
         textContent:
-          "Choose providers before enabling News. Your browser requests access only to these publisher hosts.",
+          "Choose your publishers first. Your browser asks to let YDD reach only their sites.",
       }),
       providerGrid,
     ]);
@@ -2259,10 +2452,10 @@ export class FullSettingsModal {
         minutes,
       ) => [String(minutes), `${minutes} minutes`]),
     );
-    const position = this._dropdown("fs-news-position", [["top", "Top"], [
-      "bottom",
-      "Bottom",
-    ]]);
+    const position = createSegmented("fs-news-position", [
+      ["top", "Top"],
+      ["bottom", "Bottom"],
+    ]);
     this.els.fsNewsInterval = interval;
     this.els.fsNewsPosition = position;
     this.els.fsNewsPositionHelp = this._el("small", {
@@ -2289,7 +2482,7 @@ export class FullSettingsModal {
     pane.appendChild(this._el("p", {
       className: "fs-news-privacy fs-news-footer",
       textContent:
-        "Publisher access is optional and browser-controlled. YDD requests only selected hosts, removes access when a provider is deselected or News is disabled, and stores only feed metadata locally. No relay, account, or tracking profile is used.",
+        "News comes straight from the publishers you pick. YDD's developer receives none of it, and headlines are saved only in this browser. Turning News off removes its access.",
     }));
 
     const applyNewsDraft = async (
@@ -2587,37 +2780,6 @@ export class FullSettingsModal {
     );
   }
 
-  _handleDialogKeyDown(event) {
-    if (!this.isOpen) return;
-    if (event.key === "Escape" || event.key === "Esc") {
-      if (event.target?.closest?.(".ydd-custom-modal-overlay")) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.close();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const focusable = Array.from(
-      this.modal.querySelectorAll(
-        'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter((element) => element.offsetParent !== null);
-    if (focusable.length === 0) {
-      event.preventDefault();
-      this.modal.focus();
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
   _handleDragStart(e) {
     if (e.target.closest(".fs-close-btn")) return;
     this.isDragging = true;
@@ -2661,24 +2823,27 @@ export class FullSettingsModal {
   }
 
   async _searchLocation() {
+    // One search at a time.
+    if (this.els.fsLocInput.readOnly) return;
     const city = this.els.fsLocInput.value.trim();
     if (!city) return;
-    this._sm()?.recordWeatherLocationSaveUse?.();
+    if (!isAllowed("location") && !(await ensureConsent("location"))) return;
     const requestId = ++this._locationRequestId;
     this._locationController?.abort();
     const controller = new AbortController();
     this._locationController = controller;
-    this.els.fsLocInput.disabled = true;
+    setBusy(this.els.fsLocInput, true);
+    setBusy(this.els.fsLocSave, true);
     this.els.fsLocSave.textContent = "...";
     try {
-      const res = await fetch(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${
-          encodeURIComponent(city)
-        }&count=5&language=en&format=json`,
-        { signal: controller.signal },
+      const results = getGeocodingResults(
+        await fetchJson(
+          `https://geocoding-api.open-meteo.com/v1/search?name=${
+            encodeURIComponent(city)
+          }&count=5&language=en&format=json`,
+          { signal: controller.signal, timeoutMs: GEOCODING_TIMEOUT_MS },
+        ),
       );
-      if (!res.ok) throw new Error(`Geocoding request failed (${res.status})`);
-      const results = getGeocodingResults(await res.json());
       if (requestId !== this._locationRequestId) return;
       if (results.length === 0) {
         showCustomModal(
@@ -2712,7 +2877,8 @@ export class FullSettingsModal {
       }
     } finally {
       if (requestId === this._locationRequestId) {
-        this.els.fsLocInput.disabled = false;
+        setBusy(this.els.fsLocInput, false);
+        setBusy(this.els.fsLocSave, false);
         if (this.els.fsLocSave && this.els.fsLocSave.textContent === "...") {
           this.els.fsLocSave.textContent = "Save";
         }
@@ -2740,21 +2906,6 @@ export class FullSettingsModal {
         btn.dataset.themePresetId = theme.id;
         btn.dataset.themePresetKind = isGradient ? "gradient" : "normal";
         btn.textContent = theme.name;
-        const badgeKey = theme.id === "theme-8"
-          ? "lavenderMist"
-          : theme.id === "dawn-bloom"
-          ? "dawnBloom"
-          : null;
-        const badgeCountKey = badgeKey === "lavenderMist"
-          ? "lavenderMistThemeUseCount"
-          : badgeKey === "dawnBloom"
-          ? "dawnBloomThemeUseCount"
-          : null;
-        if (badgeKey && (Number(state.get(badgeCountKey)) || 0) < 1) {
-          const newSticker = this._newSticker("fs-theme-new-sticker");
-          newSticker.dataset.themeFeatureBadge = badgeKey;
-          btn.appendChild(newSticker);
-        }
         if (isGradient) {
           btn.style.background = `linear-gradient(135deg, ${theme.colors[0]}, ${
             theme.colors[1]
@@ -2782,8 +2933,6 @@ export class FullSettingsModal {
           if (
             await sm.applySelectedTheme(theme, isGradient)
           ) {
-            sm.recordThemePresetUse?.(theme.id);
-
             setTimeout(() => {
               this._syncColorPickers();
               this._updateColorControlsState();
@@ -2806,18 +2955,6 @@ export class FullSettingsModal {
         true,
       );
     }
-  }
-
-  updateFeatureBadge(key, hidden = null) {
-    const elements = {
-      glassmorphismUseCount: this.els.fsGlassNewSticker,
-      fontFamilyUseCount: this.els.fsFontFamilyNewSticker,
-    };
-    const badge = elements[key];
-    const shouldHide = hidden === null
-      ? (Number(state.get(key)) || 0) >= 1
-      : hidden;
-    if (badge) badge.hidden = shouldHide;
   }
 
   _renderSavedThemes() {
@@ -2862,9 +2999,10 @@ export class FullSettingsModal {
         del.setAttribute("aria-label", `Delete ${theme.name}`);
         del.addEventListener("click", (e) => {
           e.stopPropagation();
-          const newSaved = savedThemes.filter((_, idx) => idx !== i);
-          newSaved.forEach((t, idx) => (t.name = `Preset ${idx + 1}`));
-          state.set("userSavedThemes", newSaved);
+          state.update(
+            "userSavedThemes",
+            (themes = []) => withoutSavedTheme(themes, theme.id),
+          );
           this._renderSavedThemes();
           if (sm) sm.renderSavedThemes();
         });
@@ -2878,34 +3016,25 @@ export class FullSettingsModal {
 
   _syncColorPickers() {
     const mapping = {
-      "--bg-primary": "fs-bg-primary-picker",
-      "--bg-secondary": "fs-bg-secondary-picker",
-      "--bg-tertiary": "fs-bg-tertiary-picker",
-      "--accent-color": "fs-theme-color-picker",
-      "--text-primary": "fs-text-primary-picker",
-      "--text-secondary": "fs-text-secondary-picker",
-      "--text-placeholder": "fs-text-placeholder-picker",
-      "--glow-color": "fs-glow-color-picker",
+      "--bg-primary": "fs-color-bg-primary",
+      "--bg-secondary": "fs-color-bg-secondary",
+      "--bg-tertiary": "fs-color-bg-tertiary",
+      "--accent-color": "fs-color-accent",
+      "--text-primary": "fs-color-text-primary",
+      "--text-secondary": "fs-color-text-secondary",
+      "--text-placeholder": "fs-color-text-placeholder",
+      "--glow-color": "fs-color-glow",
     };
     Object.entries(mapping).forEach(([cssVar, pickerId]) => {
       const el = document.getElementById(pickerId);
       if (el) {
-        const val = state.get(`custom-${cssVar}`) ||
-          getComputedStyle(document.body).getPropertyValue(cssVar).trim();
+        const val = toPickerColor(
+          pendingThemeColor(cssVar) || state.get(`custom-${cssVar}`) ||
+            getComputedStyle(document.body).getPropertyValue(cssVar).trim(),
+        );
         if (val) el.value = val;
       }
     });
-    const toPickerColor = (value) => {
-      const raw = String(value || "").trim().replace(/^#/, "");
-      if (![3, 4, 6, 8].includes(raw.length) || !/^[\da-f]+$/i.test(raw)) {
-        return "";
-      }
-      const rgb = raw.length <= 4 ? raw.slice(0, 3) : raw.slice(0, 6);
-      const expanded = rgb.length === 3
-        ? rgb.split("").map((channel) => channel + channel).join("")
-        : rgb;
-      return `#${expanded}`;
-    };
     const gradientValues = [
       state.get("gradientColor1") ||
       getComputedStyle(document.body).getPropertyValue("--gradient-color-1")
@@ -2914,11 +3043,11 @@ export class FullSettingsModal {
       getComputedStyle(document.body).getPropertyValue("--gradient-color-2")
         .trim(),
     ].map(toPickerColor);
-    ["fs-gradient-color-1-picker", "fs-gradient-color-2-picker"].forEach(
+    ["fs-color-gradient-1", "fs-color-gradient-2"].forEach(
       (id, index) => {
         const picker = document.getElementById(id);
         if (picker && gradientValues[index]) {
-          picker.value = gradientValues[index].toLowerCase();
+          picker.value = gradientValues[index];
         }
       },
     );
@@ -2934,12 +3063,6 @@ export class FullSettingsModal {
     if (this.els.fsGenerateThemeBtn) {
       const generatorDisabled = disabled || this._generateThemeCooldown;
       this.els.fsGenerateThemeBtn.disabled = generatorDisabled;
-      this.els.fsGenerateThemeBtn.style.pointerEvents = generatorDisabled
-        ? "none"
-        : "auto";
-      this.els.fsGenerateThemeBtn.style.cursor = generatorDisabled
-        ? "not-allowed"
-        : "pointer";
       this.els.fsGenerateThemeBtn.setAttribute(
         "aria-disabled",
         String(generatorDisabled),
@@ -2969,7 +3092,7 @@ export class FullSettingsModal {
     }
     if (this.els.fsColorWarning) {
       this.els.fsColorWarning.textContent = hasBg
-        ? "(Advance Options is not available in Background)"
+        ? "Advanced options are unavailable while a wallpaper is applied."
         : "";
       this.els.fsColorWarning.classList.toggle("hidden", !hasBg);
     }
@@ -2982,9 +3105,7 @@ export class FullSettingsModal {
       document.body.classList.contains("gradient-mode-active") ||
       state.get("gradientModeActive") === true;
     const autoThemeDisabled = hasBg;
-    const glowDisabled = hasBg ||
-      isGradient ||
-      state.get("disableAnimations") === true;
+    const glowDisabled = hasBg || isGradient;
     const glassDisabled = hasBg || isGradient;
 
     const setDisabled = (input, row, disabled) => {
@@ -3006,13 +3127,14 @@ export class FullSettingsModal {
         state.get("darkMode") === true;
     }
 
-    const widgetControl = state.get("widgetControl") || "all";
-    const weatherVisible = [
-      "all",
-      "weather-only",
-      "search-weather",
-      "weather-quote",
-    ].includes(widgetControl);
+    // Each card's own settings are available only while the card is on.
+    const shown = widgetVisibility(state.get("widgetControl"));
+    setCardSettings(this.els.fsWeatherSection, shown.weather);
+    setCardSettings(this.els.fsSearchSection, shown.search);
+    setCardSettings(this.els.fsQuotesSection, shown.quote);
+    setCardSettings(this.els.fsHideVoiceRow, shown.search);
+    setCardSettings(this._linkRows?.searchOpen?.row, shown.search);
+
     const latitude = state.get("yd_lat");
     const longitude = state.get("yd_lon");
     const hasLocation = latitude !== null &&
@@ -3027,7 +3149,7 @@ export class FullSettingsModal {
       Number(latitude) <= 90 &&
       Number(longitude) >= -180 &&
       Number(longitude) <= 180;
-    const temperatureDisabled = !weatherVisible || !hasLocation;
+    const temperatureDisabled = !shown.weather || !hasLocation;
     setDisabled(
       this.els.fsTempUnit,
       this.els.fsTempUnitRow,
@@ -3076,7 +3198,6 @@ export class FullSettingsModal {
       this.els.fsRandomBgSchedule.value = schedule;
       this.els.fsRandomBgSchedule.classList.toggle("hidden", mode !== "random");
     }
-    this.updateRandomBackgroundBadge();
     if (this.els.fsRndBtn) {
       this.els.fsRndBtn.classList.toggle("hidden", mode === "random");
     }
@@ -3085,23 +3206,24 @@ export class FullSettingsModal {
       this.els.fsRemoveBg.classList.toggle("hidden", !hasBg);
     }
     if (this.els.fsFreezeBtn) {
-      if (mode === "freeze") {
-        this.els.fsFreezeBtn.textContent = "Unfreeze";
-        this.els.fsFreezeBtn.style.color = "var(--accent-color)";
-        this.els.fsFreezeBtn.classList.remove("hidden");
-      } else if (mode === "random") {
-        this.els.fsFreezeBtn.textContent = "Freeze";
-        this.els.fsFreezeBtn.style.color = "";
-        this.els.fsFreezeBtn.classList.remove("hidden");
-      } else {
-        this.els.fsFreezeBtn.textContent = "Freeze";
-        this.els.fsFreezeBtn.style.color = "";
-        this.els.fsFreezeBtn.classList.add("hidden");
-      }
+      const frozen = mode === "freeze";
+      this.els.fsFreezeBtn.textContent = frozen ? "Unfreeze" : "Freeze";
+      this.els.fsFreezeBtn.classList.toggle("is-selected", frozen);
+      this.els.fsFreezeBtn.classList.toggle(
+        "hidden",
+        !frozen && mode !== "random",
+      );
     }
     if (this.els.fsBlurRow) {
       this.els.fsBlurRow.classList.toggle("hidden", !hasBg);
     }
+    if (this.els.fsDimRow) {
+      this.els.fsDimRow.classList.toggle("hidden", !hasBg);
+    }
+    this.els.fsKeptRow?.classList.toggle(
+      "hidden",
+      localStorage.getItem("has_kept_bg") !== "true",
+    );
 
     this._updateColorControlsState();
   }
@@ -3114,6 +3236,7 @@ export class FullSettingsModal {
     const shortcuts = state.get("userShortcuts") || [];
 
     shortcuts.forEach((s, index) => {
+      const { id } = s;
       const div = this._el("div", {
         className: "shortcut-editor-item",
         draggable: "true",
@@ -3132,7 +3255,6 @@ export class FullSettingsModal {
         title: "Click to upload custom icon",
       });
       const img = this._el("img", {
-        src: s.customIcon || s.icon || getIconUrl(s.url),
         className: "icon",
         alt: `${s.name} icon`,
       });
@@ -3142,6 +3264,12 @@ export class FullSettingsModal {
         style: { display: "none" },
       });
       iconContainer.append(img, fileInput);
+      let letter = null;
+      loadShortcutIcon(img, s, () => {
+        img.style.display = "none";
+        letter = createLetterIcon(s.name, "icon ydd-letter-icon");
+        iconContainer.appendChild(letter);
+      });
       const chooseIcon = () => fileInput.click();
       iconContainer.addEventListener("click", chooseIcon);
       makeKeyboardInteractive(
@@ -3153,7 +3281,7 @@ export class FullSettingsModal {
       const inputsDiv = this._el("div", { className: "inputs" });
       const nameInput = this._el("input", {
         type: "text",
-        className: "name-input",
+        className: "ydd-field ydd-field--compact name-input",
         value: s.name,
         placeholder: "Name",
         maxlength: "35",
@@ -3161,43 +3289,65 @@ export class FullSettingsModal {
       });
       const urlInput = this._el("input", {
         type: "text",
-        className: "url-input",
+        className: "ydd-field ydd-field--compact url-input",
         value: s.url,
         placeholder: "URL",
         maxlength: "2048",
         "aria-label": `${s.name} shortcut URL`,
       });
-      inputsDiv.append(nameInput, urlInput);
+      const unsupportedNote = this._el("small", {
+        className: "shortcut-unsupported-note",
+        textContent: UNSUPPORTED_LINK_NOTE,
+      });
+      unsupportedNote.hidden = isNavigableUrl(s.url);
+      inputsDiv.append(nameInput, urlInput, unsupportedNote);
 
+      const nameTyped = trackUserInput(nameInput);
+      const urlTyped = trackUserInput(urlInput);
+      // A field the user did not type in is left as stored.
+      const typed = () => [
+        nameTyped.edited ? nameInput.value : undefined,
+        urlTyped.edited ? urlInput.value : undefined,
+      ];
       const triggerSave = () => {
         const sm = this._sm();
-        if (sm && !sm.updateShortcut(index, nameInput.value, urlInput.value)) {
-          const saved = (state.get("userShortcuts") || [])[index];
-          if (saved) {
-            nameInput.value = saved.name;
-            urlInput.value = saved.url;
-          }
+        if (!sm) return;
+        const accepted = sm.updateShortcut(id, ...typed());
+        nameTyped.reset();
+        urlTyped.reset();
+        const saved = itemByRef(state.get("userShortcuts") || [], id);
+        if (!saved) {
+          this._renderShortcutEditor();
+          return;
         }
+        if (!accepted) {
+          nameInput.value = saved.name;
+          urlInput.value = saved.url;
+        }
+        unsupportedNote.hidden = isNavigableUrl(saved.url);
       };
       nameInput.addEventListener("blur", triggerSave);
       urlInput.addEventListener("blur", triggerSave);
 
       const actionsDiv = this._el("div", { className: "actions" });
-      const resetIconBtn = this._el("button", {
-        type: "button",
-        className: "action-btn reset",
-        title: "Reset Custom Icon",
-      }, [createResetIcon()]);
+      const resetIconBtn = this._createResetIconButton(
+        "Reset Custom Icon",
+        () => {
+          const sm = this._sm();
+          if (!sm) return;
+          sm.updateShortcut(id, ...typed(), null, true);
+          this._renderShortcutEditor();
+        },
+      );
       resetIconBtn.setAttribute("aria-label", `Reset ${s.name} custom icon`);
-      resetIconBtn.hidden = !s.customIcon;
-      resetIconBtn.addEventListener("click", () => {
-        const sm = this._sm();
-        if (!sm) return;
-        sm.updateShortcut(index, nameInput.value, urlInput.value, null, true);
-        this._renderShortcutEditor();
-      });
+      // It discards an uploaded picture, unlike the other reset arrows.
+      resetIconBtn.classList.add("ydd-button--danger-hover");
+      // Keeps its space, so Delete stays where it is.
+      resetIconBtn.classList.toggle("is-invisible", !s.customIcon);
       const delBtn = this._el("button", {
-        className: "action-btn delete",
+        type: "button",
+        className:
+          "ydd-button ydd-button--icon ydd-button--compact ydd-button--danger-hover action-btn delete",
         title: "Delete",
         "aria-label": `Delete ${s.name} shortcut`,
       });
@@ -3205,7 +3355,7 @@ export class FullSettingsModal {
       delBtn.addEventListener("click", () => {
         const sm = this._sm();
         if (sm) {
-          sm.deleteShortcut(index);
+          sm.deleteShortcut(id);
           this._renderShortcutEditor();
         }
       });
@@ -3229,22 +3379,14 @@ export class FullSettingsModal {
         reader.onload = (ev) => {
           const tempImg = new Image();
           tempImg.onload = () => {
-            const canvas = document.createElement("canvas");
-            canvas.width = 256;
-            canvas.height = 256;
-            canvas.getContext("2d").drawImage(tempImg, 0, 0, 256, 256);
-            const dataUrl = canvas.toDataURL("image/png");
+            const dataUrl = encodeShortcutIcon(tempImg);
             const sm = this._sm();
-            if (
-              sm?.updateShortcut(
-                index,
-                nameInput.value,
-                urlInput.value,
-                dataUrl,
-              )
-            ) {
+            if (sm?.updateShortcut(id, ...typed(), dataUrl)) {
+              img.onload = img.onerror = null;
+              letter?.remove();
+              img.style.display = img.style.visibility = "";
               img.src = dataUrl;
-              resetIconBtn.hidden = false;
+              resetIconBtn.classList.remove("is-invisible");
             }
           };
           tempImg.onerror = () =>
@@ -3259,7 +3401,7 @@ export class FullSettingsModal {
       div.append(handle, iconContainer, inputsDiv, actionsDiv);
 
       div.addEventListener("dragstart", (e) => {
-        e.dataTransfer.setData("text/plain", index);
+        e.dataTransfer.setData("text/plain", id);
         div.classList.add("dragging");
         list.classList.add("is-reordering");
       });
@@ -3270,10 +3412,10 @@ export class FullSettingsModal {
       div.addEventListener("dragover", (e) => e.preventDefault());
       div.addEventListener("drop", (e) => {
         e.preventDefault();
-        const from = parseInt(e.dataTransfer.getData("text/plain"));
+        const from = e.dataTransfer.getData("text/plain");
         const sm = this._sm();
         if (sm) {
-          sm.reorderShortcuts(from, index);
+          sm.reorderShortcuts(from, id);
           this._renderShortcutEditor();
         }
       });
@@ -3285,80 +3427,31 @@ export class FullSettingsModal {
   _createResetIconButton(title, onClick) {
     const button = this._el("button", {
       type: "button",
-      className: "action-btn reset",
+      className:
+        "ydd-button ydd-button--icon ydd-button--compact action-btn reset",
       title,
     }, [createResetIcon()]);
     button.addEventListener("click", onClick);
     return button;
   }
 
-  async _resetKeyBinding(action) {
-    const defaults = DEFAULT_KEY_MAP[action];
-    if (!defaults) return;
-
-    const currentMap = state.get("keyMap") || {};
-    const defaultKey = defaults.key;
-    const getEntry = (entry) =>
-      typeof entry === "string" ? { key: entry, enabled: true } : entry || {};
-    const conflictAction = Object.keys(currentMap).find((key) => {
-      if (key === action) return false;
-      const entry = getEntry(currentMap[key]);
-      return entry.enabled !== false && entry.key === defaultKey;
-    });
-
-    if (conflictAction) {
-      const conflictLabel = KEY_LABELS[conflictAction] || conflictAction;
-      const decision = await showCustomModal(
-        `The default key “${defaultKey.toUpperCase()}” is already assigned to ${conflictLabel}. Swap the two keys so both shortcuts remain available?`,
-        true,
-        false,
-        [
-          { text: "Swap keys", value: "swap", width: "120px" },
-          {
-            text: "Cancel",
-            value: "cancel",
-            width: "120px",
-            style:
-              "background: var(--bg-interactive); color: var(--text-primary);",
-          },
-        ],
-      );
-      if (decision !== "swap") return;
-
-      const displaced = getEntry(currentMap[action]);
-      const displacedKey = displaced.key;
-      const displacedOwner = Object.keys(currentMap).find((key) => {
-        if (key === action || key === conflictAction) return false;
-        const entry = getEntry(currentMap[key]);
-        return entry.enabled !== false && entry.key === displacedKey;
-      });
-      if (!displacedKey || displacedKey === defaultKey || displacedOwner) {
-        await showCustomModal(
-          "These shortcuts already contain another key conflict. Change the conflicting shortcut first, then try resetting this one again.",
-        );
-        return;
-      }
-
-      const nextMap = { ...currentMap };
-      nextMap[action] = structuredClone(defaults);
-      nextMap[conflictAction] = {
-        ...getEntry(currentMap[conflictAction]),
-        key: displaced.key || defaults.key,
-      };
-      state.set("keyMap", nextMap);
-      this._renderKeyEditor();
-      return;
-    }
-
-    const nextMap = { ...currentMap, [action]: structuredClone(defaults) };
-    state.set("keyMap", nextMap);
-    this._renderKeyEditor();
+  // The key list is drawn again after every change. The control that had the
+  // keyboard gets it back.
+  _holdFocus(container) {
+    const active = document.activeElement;
+    const id = active && container.contains(active) ? active.id : "";
+    const visible = Boolean(id) && active.matches(":focus-visible");
+    return () => {
+      if (!id) return;
+      document.getElementById(id)?.focus({ preventScroll: true, focusVisible: visible });
+    };
   }
 
   // Key editor
   _renderKeyEditor() {
     const container = this.els.fsKeyList;
     if (!container) return;
+    const restoreFocus = this._holdFocus(container);
     container.replaceChildren();
     if (this.els.fsKeyNoteContainer) {
       this.els.fsKeyNoteContainer.replaceChildren();
@@ -3380,7 +3473,7 @@ export class FullSettingsModal {
         current.enabled !== baseline.enabled
       );
     });
-    if (this.els.fsResetKeys) this.els.fsResetKeys.hidden = !hasChanges;
+    this.els.fsResetKeys?.classList.toggle("is-invisible", !hasChanges);
 
     Object.entries(labels).forEach(([action, labelText]) => {
       let data = map[action];
@@ -3393,40 +3486,16 @@ export class FullSettingsModal {
         className: "shortcut-key-label",
         textContent: labelText,
       });
-      const usageCountKey = action === "settings"
-        ? "settingsShortcutUseCount"
-        : action === "miniSettings"
-        ? "miniSettingsShortcutUseCount"
-        : null;
-      if (usageCountKey && (Number(state.get(usageCountKey)) || 0) < 1) {
-        const updatedSticker = this._el(
-          "span",
-          { className: "fs-shortcut-updated-sticker" },
-          [createFeatureBadge("updated")],
-        );
-        label.appendChild(updatedSticker);
-      }
       row.appendChild(label);
 
       const controls = this._el("div", { className: "key-controls" });
-      const baseline = DEFAULT_KEY_MAP[action];
-      const changed = !baseline ||
-        data.key !== baseline.key ||
-        data.enabled !== baseline.enabled;
-      const resetButton = this._createResetIconButton(
-        `Reset ${labelText}`,
-        () => this._resetKeyBinding(action),
-      );
-      resetButton.hidden = !changed;
-
       if (data.fixed) {
         const status = this._el("span", {
           className: `key-fixed-status ${data.enabled ? "active" : "inactive"}`,
           textContent: data.enabled ? "ACTIVE" : "INACTIVE",
           style: {
             fontWeight: "bold",
-            padding: "0.4rem 1rem",
-            minWidth: "60px",
+            padding: "0.4rem 0.25rem",
             textAlign: "center",
             fontSize: "0.85rem",
             color: data.enabled
@@ -3437,6 +3506,8 @@ export class FullSettingsModal {
         controls.appendChild(status);
       } else {
         const btn = this._el("button", {
+          // The list is drawn again after a change; the id finds it again.
+          id: `fs-key-button-${action}`,
           className: `key-btn ${!data.enabled ? "disabled" : ""}`,
           textContent: (data.key || "?").toUpperCase(),
         });
@@ -3498,9 +3569,13 @@ export class FullSettingsModal {
               }, 1000);
               return;
             }
-            const newMap = { ...currentMap };
-            newMap[action] = { key: pressedKey, enabled: true };
-            state.set("keyMap", newMap);
+            state.update(
+              "keyMap",
+              (map) => ({
+                ...map,
+                [action]: { key: pressedKey, enabled: true },
+              }),
+            );
             this._renderKeyEditor();
           };
 
@@ -3517,20 +3592,20 @@ export class FullSettingsModal {
         controls.appendChild(btn);
       }
 
-      const toggleLabel = this._el("label", {
-        className: "toggle-switch mini",
-      });
-      const checkbox = this._el("input", { type: "checkbox" });
+      const { wrapper: toggleLabel, input: checkbox } = this._toggle(
+        `fs-key-${action}`,
+        "ydd-switch ydd-switch--mini",
+      );
+      checkbox.setAttribute("aria-label", `${labelText} shortcut`);
       checkbox.checked = data.enabled;
-      toggleLabel.append(checkbox, this._el("span", { className: "slider" }));
       checkbox.addEventListener("change", () => {
-        const newMap = { ...state.get("keyMap") };
-        newMap[action] = { ...data, enabled: checkbox.checked };
-        state.set("keyMap", newMap);
+        state.update("keyMap", (map) => ({
+          ...map,
+          [action]: { ...(map?.[action] || data), enabled: checkbox.checked },
+        }));
         this._renderKeyEditor();
       });
       controls.appendChild(toggleLabel);
-      controls.appendChild(resetButton);
 
       row.appendChild(controls);
       container.appendChild(row);
@@ -3560,20 +3635,31 @@ export class FullSettingsModal {
     if (this.els.fsKeyNoteContainer) {
       this.els.fsKeyNoteContainer.appendChild(note);
     } else container.appendChild(note);
+    restoreFocus();
   }
 
   // Link target editor
+  //
+  // The rows are built once and then only set, so the control in use stays.
   _renderLinkDirectionEditor() {
     const container = this.els.fsLinkDirList;
     if (!container) return;
-    container.replaceChildren();
 
     let targets = state.get("linkTargets");
     if (!targets) {
       targets = { ...CONFIG.defaults.linkTargets };
       state.set("linkTargets", targets);
     }
+    this._linkRows ||= this._buildLinkDirectionRows(container);
 
+    Object.entries(this._linkRows).forEach(([key, { choice }]) => {
+      choice.value = (targets[key] || "_blank") === "_blank"
+        ? "_blank"
+        : "_self";
+    });
+  }
+
+  _buildLinkDirectionRows(container) {
     const labels = {
       ai: "AI Tools & Socials",
       apps: "Google Apps",
@@ -3581,48 +3667,38 @@ export class FullSettingsModal {
       searchOpen: "Search Open Button",
       news: "News Stories",
     };
-    const defaults = CONFIG.defaults.linkTargets;
 
-    Object.entries(labels).forEach(([key, labelText]) => {
-      const isNewTab = (targets[key] || "_blank") === "_blank";
-      const resetButton = this._createResetIconButton(
-        `Reset ${labelText}`,
-        () => {
-          const currentTargets = { ...state.get("linkTargets") };
-          currentTargets[key] = defaults[key];
-          state.set("linkTargets", currentTargets);
+    container.replaceChildren();
+    return Object.fromEntries(
+      Object.entries(labels).map(([key, labelText]) => {
+        const row = this._el("div", { className: "key-row" });
+        const name = this._el("span", {
+          id: `fs-link-${key}-label`,
+          textContent: labelText,
+        });
+        row.appendChild(name);
+
+        const choice = createSegmented(`fs-link-${key}`, [
+          ["_blank", "New tab"],
+          ["_self", "Same tab"],
+        ]);
+        choice.classList.add("ydd-segmented--compact");
+        choice.setAttribute("aria-labelledby", name.id);
+        choice.addEventListener("change", () => {
+          state.update("linkTargets", (stored) => ({
+            ...stored,
+            [key]: choice.value,
+          }));
           this._renderLinkDirectionEditor();
-        },
-      );
-      resetButton.hidden = targets[key] === defaults[key];
-      const row = this._el("div", { className: "key-row" });
-      row.appendChild(this._el("span", { textContent: labelText }));
+        });
 
-      const controls = this._el("div", { className: "key-controls" });
-      controls.appendChild(
-        this._el("span", {
-          textContent: isNewTab ? "New Tab" : "Same Tab",
-          style: { marginRight: "10px", fontSize: "0.9em", opacity: "0.8" },
-        }),
-      );
-
-      const toggleLabel = this._el("label", {
-        className: "toggle-switch mini",
-      });
-      const checkbox = this._el("input", { type: "checkbox" });
-      checkbox.checked = isNewTab;
-      toggleLabel.append(checkbox, this._el("span", { className: "slider" }));
-      checkbox.addEventListener("change", () => {
-        const newTargets = { ...state.get("linkTargets") };
-        newTargets[key] = checkbox.checked ? "_blank" : "_self";
-        state.set("linkTargets", newTargets);
-        this._renderLinkDirectionEditor();
-      });
-      controls.appendChild(toggleLabel);
-      controls.appendChild(resetButton);
-      row.appendChild(controls);
-      container.appendChild(row);
-    });
+        const controls = this._el("div", { className: "key-controls" });
+        controls.append(choice);
+        row.appendChild(controls);
+        container.appendChild(row);
+        return [key, { row, choice }];
+      }),
+    );
   }
 }
-// [src/modules/settingsModal.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/settingsModal.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

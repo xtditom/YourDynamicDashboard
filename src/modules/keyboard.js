@@ -1,5 +1,8 @@
 import { state } from "../state.js";
+import { modalShortcuts } from "../modalLayers.js";
 import { COMMAND_PALETTE_SHORTCUT_USE_LIMIT } from "../config.js";
+import { isNavigableUrl } from "../validators.js";
+import { openLink } from "../utils.js";
 
 // Keyboard manager
 export class KeyboardManager {
@@ -16,9 +19,12 @@ export class KeyboardManager {
     if (e.repeat) return;
 
     const key = e.key.toLowerCase();
+    // With a dialog open, only the shortcuts it names still work.
+    const allowed = modalShortcuts();
 
     if ((e.ctrlKey || e.metaKey) && key === "k") {
       e.preventDefault();
+      if (allowed && !allowed.includes("palette")) return;
       if (window.YD_CommandPalette) {
         if (window.YD_CommandPalette.isOpen) {
           window.YD_CommandPalette.close();
@@ -34,7 +40,21 @@ export class KeyboardManager {
 
     const tag = e.target.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable) {
-      if (e.key === "Escape") e.target.blur();
+      if (e.key === "Escape") {
+        // Escape leaves a text field first. A switch or a slider has nothing
+        // to leave, so there it closes the popup.
+        const control = tag === "INPUT" &&
+          ["checkbox", "radio", "range", "color", "button"].includes(
+            e.target.type,
+          );
+        if (control) this.closeAllPopups();
+        else e.target.blur();
+      }
+      return;
+    }
+    // A dropdown takes letters to pick an option, so they are not shortcuts.
+    if (tag === "SELECT") {
+      if (e.key === "Escape") this.closeAllPopups();
       return;
     }
 
@@ -45,6 +65,8 @@ export class KeyboardManager {
 
     const isActionEnabled = (action) =>
       map && map[action] ? map[action].enabled : true;
+
+    if (allowed && !allowed.some(isEnabled)) return;
 
     if (state.get("zenMode") && key === "z") {
       if (isActionEnabled("zen")) {
@@ -62,11 +84,9 @@ export class KeyboardManager {
     else if (isEnabled("ai")) this.clickButton("ai-tools-toggle-button");
     else if (isEnabled("apps")) this.clickButton("apps-toggle-button");
     else if (isEnabled("settings")) {
-      if (this.openFullSettings()) this.recordSettingsShortcutUse("settings");
+      this.openFullSettings();
     } else if (isEnabled("miniSettings")) {
-      if (this.openMiniSettings()) {
-        this.recordSettingsShortcutUse("miniSettings");
-      }
+      this.openMiniSettings();
     } else if (isEnabled("clock")) {
       const current = state.get("clockType");
       state.set("clockType", current === "analog" ? "digital" : "analog");
@@ -149,20 +169,13 @@ export class KeyboardManager {
     }
   }
 
-  recordSettingsShortcutUse(action) {
-    const key = action === "miniSettings"
-      ? "miniSettingsShortcutUseCount"
-      : "settingsShortcutUseCount";
-    if ((Number(state.get(key)) || 0) < 1) state.set(key, 1);
-  }
-
   // Shortcut actions
   launchShortcut(index) {
     if (state.get("zenMode")) return;
     const shortcuts = state.get("userShortcuts");
-    if (shortcuts && shortcuts[index]) {
+    if (isNavigableUrl(shortcuts?.[index]?.url)) {
       const targets = state.get("linkTargets") || {};
-      window.open(shortcuts[index].url, targets.shortcuts || "_blank");
+      openLink(shortcuts[index].url, targets.shortcuts);
     }
   }
 
@@ -202,12 +215,17 @@ export class KeyboardManager {
   // Popup cleanup
   closeAllPopups() {
     const popups = document.querySelectorAll(".popup-container.visible");
+    const focused = document.activeElement;
+    // Focus inside a closing popup goes back to the button that opens it.
+    let returnTo = null;
     popups.forEach((p) => {
+      const button = document.querySelector(`[aria-controls="${p.id}"]`);
+      if (button && (button === focused || p.contains(focused))) {
+        returnTo = button;
+      }
       p.classList.remove("visible");
       p.setAttribute("aria-hidden", "true");
-      document
-        .querySelector(`[aria-controls="${p.id}"]`)
-        ?.setAttribute("aria-expanded", "false");
+      button?.setAttribute("aria-expanded", "false");
     });
 
     const openBtns = document.querySelectorAll(".corner-button.is-open");
@@ -218,7 +236,8 @@ export class KeyboardManager {
 
     window.__settingsManagerInstance?.closeInfoModal?.();
 
-    if (document.activeElement) document.activeElement.blur();
+    if (returnTo) returnTo.focus();
+    else document.activeElement?.blur();
   }
 }
-// [src/modules/keyboard.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/keyboard.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

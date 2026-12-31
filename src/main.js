@@ -1,4 +1,13 @@
 import { state } from "./state.js";
+import { followMotionPreference, prefersReducedMotion } from "./motion.js";
+import { loadConsent } from "./consent.js";
+import {
+  askAboutCategoriesInUse,
+  watchForIconConsent,
+} from "./modules/consentPrompt.js";
+import { watchForUpdateNotice } from "./modules/whatsNew.js";
+import { startDrawing, stopDrawing } from "./frames.js";
+import { openModalLayer } from "./modalLayers.js";
 import { applyFontFamily } from "./modules/fontLoader.js";
 import { installInteractionPolicy } from "./modules/interactionPolicy.js";
 import { Clock } from "./modules/clock.js";
@@ -19,7 +28,11 @@ import { KeyboardManager } from "./modules/keyboard.js";
 import { CommandPalette } from "./modules/palette.js";
 import { ZenModeController } from "./modules/zenMode.js";
 import { initializeDefaultTasks } from "./utils.js";
+import { newItemId } from "./items.js";
 import { isYddStorageKey } from "./storageKeys.js";
+import { isThemeRecoveryPending } from "./themeRecovery.js";
+import { isAppearanceKey } from "./appearance.js";
+import { trackDropdownFocus } from "./controls.js";
 
 // Startup migration
 function initializeGlowDefault() {
@@ -42,6 +55,17 @@ function initializeGlowDefault() {
 }
 
 // Dark background visual
+
+// The particles drift so slowly that more drawings than this look the same.
+// After the pointer moved them they are faster, and drawn more often.
+const PARTICLE_FRAME_MS = 1000 / 20;
+const PARTICLE_PUSHED_FRAME_MS = 1000 / 40;
+const PARTICLE_PUSHED_MS = 2000;
+// Their speeds are per frame of a 60 Hz screen, so that they move alike on every
+// monitor. A longer pause than this many of them is not caught up on.
+const PARTICLE_STEP_MS = 1000 / 60;
+const PARTICLE_MAX_STEPS = 6;
+
 class SampleDarkBackground {
   constructor() {
     this.container = document.getElementById("sample-dark-background");
@@ -51,30 +75,33 @@ class SampleDarkBackground {
     this.height = 0;
     this.dpr = 1;
     this.particles = [];
-    this.frameId = 0;
+    this.drawer = {
+      draw: (time) => this.draw(time),
+      every: (time) =>
+        time < this.pushedUntil ? PARTICLE_PUSHED_FRAME_MS : PARTICLE_FRAME_MS,
+    };
+    this.lastFrame = 0;
+    this.pushedUntil = 0;
     this.isAnimating = false;
     this.pointer = { x: -1000, y: -1000, active: false };
-    this.reduceMotion = Boolean(
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
-    );
 
     if (!this.container || !this.canvas || !this.context) return;
 
     this._onResize = () => {
-      if (this.isActive()) this.resize();
+      if (!this.isActive()) return;
+      this.resize();
+      // A resized canvas is blank until it is drawn on again.
+      if (!this.isAnimating) this.drawFrame();
     };
     this._onPointerMove = (event) => {
       if (!this.isActive()) return;
       this.pointer.x = event.clientX;
       this.pointer.y = event.clientY;
       this.pointer.active = true;
+      this.pushedUntil = performance.now() + PARTICLE_PUSHED_MS;
     };
     this._onPointerLeave = () => {
       this.pointer.active = false;
-    };
-    this._onMotionChange = (event) => {
-      this.reduceMotion = event.matches;
-      this.sync();
     };
 
     window.addEventListener("resize", this._onResize, { passive: true });
@@ -86,14 +113,7 @@ class SampleDarkBackground {
       passive: true,
     });
 
-    const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (motionQuery?.addEventListener) {
-      motionQuery.addEventListener("change", this._onMotionChange);
-    } else {
-      motionQuery?.addListener?.(this._onMotionChange);
-    }
-    this.motionQuery = motionQuery;
-
+    // Also how a change of the motion preference arrives: as a class on <html>.
     this.observer = new MutationObserver(() => this.sync());
     this.observer.observe(document.documentElement, {
       attributes: true,
@@ -123,13 +143,6 @@ class SampleDarkBackground {
     );
   }
 
-  shouldAnimate() {
-    return (
-      !this.reduceMotion &&
-      !document.documentElement.classList.contains("disable-animations")
-    );
-  }
-
   sync() {
     if (!this.container || !this.context) return;
 
@@ -139,12 +152,14 @@ class SampleDarkBackground {
 
     if (!active) {
       this.clear();
+      this.particles = [];
       return;
     }
 
-    this.resize();
-    if (this.shouldAnimate()) this.start();
-    else this.drawFrame(false);
+    // A new pattern only when the background appears or changes size.
+    if (!this.particles.length) this.resize();
+    if (prefersReducedMotion()) this.drawFrame();
+    else this.start();
   }
 
   makeParticle() {
@@ -158,9 +173,10 @@ class SampleDarkBackground {
   }
 
   resize() {
-    const bounds = this.canvas.getBoundingClientRect();
-    this.width = bounds.width || window.innerWidth;
-    this.height = bounds.height || window.innerHeight;
+    // The canvas covers the window. Asking the canvas its size would make the
+    // page be laid out in the middle of starting up.
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
@@ -175,13 +191,13 @@ class SampleDarkBackground {
   start() {
     if (this.isAnimating) return;
     this.isAnimating = true;
-    this.frameId = window.requestAnimationFrame(() => this.draw());
+    this.lastFrame = 0;
+    startDrawing(this.drawer);
   }
 
   stop() {
     this.isAnimating = false;
-    if (this.frameId) window.cancelAnimationFrame(this.frameId);
-    this.frameId = 0;
+    stopDrawing(this.drawer);
   }
 
   clear() {
@@ -190,35 +206,43 @@ class SampleDarkBackground {
     this.pointer.active = false;
   }
 
-  draw() {
+  draw(time) {
     if (!this.isAnimating || !this.isActive()) {
       this.stop();
       return;
     }
 
-    this.drawFrame(true);
-    this.frameId = window.requestAnimationFrame(() => this.draw());
+    const steps = this.lastFrame
+      ? Math.min(
+        (time - this.lastFrame) / PARTICLE_STEP_MS,
+        PARTICLE_MAX_STEPS,
+      )
+      : 1;
+    this.lastFrame = time;
+    this.drawFrame(steps);
   }
 
-  drawFrame(advanceParticles = true) {
+  // Draws the particles, after moving them on by `steps` 60 Hz frames.
+  drawFrame(steps = 0) {
     this.context.clearRect(0, 0, this.width, this.height);
+    const slowing = 0.992 ** steps;
     this.particles.forEach((particle, index) => {
-      if (advanceParticles && this.pointer.active) {
+      if (steps && this.pointer.active) {
         const dx = particle.x - this.pointer.x;
         const dy = particle.y - this.pointer.y;
         const distance = Math.hypot(dx, dy);
         if (distance < 145 && distance > 0) {
           const force = (145 - distance) / 145;
-          particle.vx += (dx / distance) * force * 0.018;
-          particle.vy += (dy / distance) * force * 0.018;
+          particle.vx += (dx / distance) * force * 0.018 * steps;
+          particle.vy += (dy / distance) * force * 0.018 * steps;
         }
       }
 
-      if (advanceParticles) {
-        particle.vx *= 0.992;
-        particle.vy *= 0.992;
-        particle.x += particle.vx;
-        particle.y += particle.vy;
+      if (steps) {
+        particle.vx *= slowing;
+        particle.vy *= slowing;
+        particle.x += particle.vx * steps;
+        particle.y += particle.vy * steps;
         if (particle.x < -10) particle.x = this.width + 10;
         if (particle.x > this.width + 10) particle.x = -10;
         if (particle.y < -10) particle.y = this.height + 10;
@@ -254,12 +278,16 @@ class SampleDarkBackground {
 
 // Application startup
 document.addEventListener("DOMContentLoaded", () => {
+  // Firefox is asked what it allows before anything that could send starts.
+  const loading = loadConsent();
+  if (loading) loading.then(start);
+  else start();
+});
+
+function start() {
   initializeGlowDefault();
   applyFontFamily(state.get("fontFamily"));
-  document.documentElement.classList.toggle(
-    "disable-animations",
-    state.get("disableAnimations") === true,
-  );
+  followMotionPreference();
 
   const initialize = (name, factory) => {
     try {
@@ -272,6 +300,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Core module startup
   initialize("Interaction Policy", () => installInteractionPolicy(document));
+  initialize("Controls", () => trackDropdownFocus());
   initialize("Zen Mode", () => new ZenModeController());
   initialize("Clock", () => new Clock());
   initialize("Search", () => new Search());
@@ -279,25 +308,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Data migration
   initialize("To-Do migration", () => {
-    const oldTodosJson = localStorage.getItem("todos");
-    if (oldTodosJson) {
-      const parsed = JSON.parse(oldTodosJson);
-      if (
-        Array.isArray(parsed) &&
-        parsed.length > 0 &&
-        typeof parsed[0] === "string"
-      ) {
-        console.log("Migrating older To-Do list format to v2.1 objects...");
-        const migrated = parsed.map((taskString, index) => ({
-          id: Date.now() + index,
-          text: taskString,
-          completed: false,
-          pinned: false,
-        }));
-        localStorage.setItem("todos", JSON.stringify(migrated));
-        console.log("V2.1 To-Do Migration Complete.");
-      }
-    }
+    // Unreadable or newer-version tasks are left as they are.
+    if (state.holdsUnusableValue("todos")) return;
+    state.update("todos", (todos) => {
+      if (typeof todos?.[0] !== "string") return undefined;
+      return todos.map((text) => ({
+        id: newItemId(),
+        text,
+        completed: false,
+        pinned: false,
+      }));
+    });
   });
 
   initialize("Welcome tasks", () => initializeDefaultTasks());
@@ -306,35 +327,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initialize("Google Apps", () => new AppGrid());
   initialize("AI Tools", () => new AiTools());
   initialize("Shortcuts", () => new Shortcuts());
-  const settingsManager = initialize("Settings", () => new SettingsManager());
-
-  // Deferred module startup
-  const continueStartup = Promise.resolve(
-    settingsManager?.whenBackgroundReady?.(),
-  )
-    .catch((error) => {
-      console.error("[YDD] Background startup failed:", error);
-    })
-    .then(() => {
-      const weather = initialize("Weather", () => new Weather());
-      return Promise.resolve(weather?.ready).catch((error) => {
-        console.error("[YDD] Weather startup failed:", error);
-      });
-    })
-    .then(() => {
-      initialize("News Feeds", () => new NewsManager());
-      initialize("Full Settings", () => new FullSettingsModal());
-      initialize(
-        "Dark signal theme gesture",
-        () => new DarkSignalThemeGesture(),
-      );
-      initialize("Keyboard", () => new KeyboardManager());
-      initialize("Command Palette", () => new CommandPalette());
-      initialize("Welcome popup", () => manageWelcomePopup());
-    });
-  void continueStartup.catch((error) => {
-    console.error("[YDD] Deferred startup failed:", error);
-  });
+  initialize("Settings", () => new SettingsManager());
 
   // Visual state
   if (state.get("transparencyActive")) {
@@ -350,13 +343,22 @@ document.addEventListener("DOMContentLoaded", () => {
       `gradient-${gradientId}`,
     );
   } else {
-    const normalThemeId = state.get("normalThemeId") || "default-dark";
+    // While an all-black theme awaits a choice, the default dark one is shown.
+    const recovering = isThemeRecoveryPending();
+    const normalThemeId = recovering
+      ? "default-dark"
+      : state.get("normalThemeId") || "default-dark";
     document.body.setAttribute("data-theme-id", normalThemeId);
     document.documentElement.setAttribute("data-theme-id", normalThemeId);
-    if (state.get("darkMode")) document.body.setAttribute("data-theme", "dark");
+    if (recovering || state.get("darkMode")) {
+      document.body.setAttribute("data-theme", "dark");
+    }
   }
 
-  state.subscribe((key, value) => {
+  state.subscribe((key, value, meta) => {
+    // A theme chosen in another tab is applied by the settings, before it is
+    // next needed here.
+    if (meta?.remote && isAppearanceKey(key)) return;
     if (key === "fontFamily") applyFontFamily(value);
     if (key === "transparencyActive") {
       document.body.classList.toggle("transparency-active", value);
@@ -384,12 +386,6 @@ document.addEventListener("DOMContentLoaded", () => {
       const welcomeEl = document.getElementById("welcome-text");
       if (welcomeEl) welcomeEl.classList.toggle("hidden", value === false);
     }
-    if (key === "disableAnimations") {
-      document.documentElement.classList.toggle(
-        "disable-animations",
-        value === true,
-      );
-    }
     if (key === "normalThemeId" || key === "gradientThemeId") {
       const themeId = state.get("gradientModeActive")
         ? `gradient-${state.get("gradientThemeId") || "gradient"}`
@@ -404,7 +400,20 @@ document.addEventListener("DOMContentLoaded", () => {
   // Welcome text
   const welcomeEl = document.getElementById("welcome-text");
   if (welcomeEl) {
-    welcomeEl.textContent = state.get("welcomeText") || "";
+    // What was last shown from storage. Only the user's own change to it is
+    // saved, so that leaving the field never undoes another tab's text.
+    let shownText = state.get("welcomeText") || "";
+    welcomeEl.textContent = shownText;
+    const showStored = () => {
+      shownText = state.get("welcomeText") || "";
+      welcomeEl.textContent = shownText;
+    };
+    state.subscribe((key, value, meta) => {
+      if (
+        key === "welcomeText" && meta?.remote &&
+        document.activeElement !== welcomeEl
+      ) showStored();
+    });
     welcomeEl.classList.toggle(
       "hidden",
       state.get("showEditableText") === false,
@@ -412,7 +421,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     welcomeEl.addEventListener("blur", () => {
       if (welcomeEl.textContent.trim() === "") welcomeEl.innerHTML = "";
-      state.set("welcomeText", welcomeEl.textContent);
+      if (welcomeEl.textContent === shownText) showStored();
+      else if (state.set("welcomeText", welcomeEl.textContent)) {
+        shownText = welcomeEl.textContent;
+      }
     });
 
     welcomeEl.addEventListener("input", () => {
@@ -434,64 +446,59 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // Nothing below waits for the network or for the background to be ready.
+  initialize("Weather", () => new Weather());
+  initialize("News Feeds", () => new NewsManager());
+  initialize("Full Settings", () => new FullSettingsModal());
+  initialize("Dark signal theme gesture", () => new DarkSignalThemeGesture());
+  initialize("Keyboard", () => new KeyboardManager());
+  initialize("Command Palette", () => new CommandPalette());
+  // Asked after the welcome: about settings that were in use before YDD asked,
+  // then about website icons when a link added here first needs one. The notice
+  // of an update follows the question, if there is one.
+  const askForConsent = () => {
+    watchForIconConsent();
+    void askAboutCategoriesInUse().finally(watchForUpdateNotice);
+  };
+  initialize("Welcome popup", () => manageWelcomePopup(askForConsent));
+
   setTimeout(() => document.body.classList.add("loaded"), 100);
-});
+}
 
 // Welcome popup
-function manageWelcomePopup() {
+function manageWelcomePopup(done) {
   const overlay = document.getElementById("welcome-modal-overlay");
 
-  if (!overlay) return;
+  if (!overlay) return done();
 
   const versionKey = "welcomeShown_v3.0.0";
   const alreadyShown = localStorage.getItem(versionKey);
   overlay.inert = true;
+  let release = null;
   const closeWelcome = () => {
     overlay.classList.add("hidden");
     overlay.setAttribute("aria-hidden", "true");
     overlay.inert = true;
-    document.removeEventListener("keydown", onKeyDown);
+    release?.();
     localStorage.setItem(versionKey, "true");
-  };
-  const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeWelcome();
-      return;
-    }
-    if (event.key === "Tab") {
-      const focusable = overlay.querySelectorAll(
-        "button, a[href], input, select, textarea",
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
+    done();
   };
 
   if (!alreadyShown && state.get("zenMode") !== true) {
     overlay.classList.remove("hidden");
     overlay.setAttribute("aria-hidden", "false");
     overlay.inert = false;
-    document.addEventListener("keydown", onKeyDown);
-  }
+    const dialog = document.getElementById("welcome-modal");
+    release = openModalLayer(dialog, { dismiss: closeWelcome });
+    dialog?.focus({ preventScroll: true });
+  } else done();
 
   overlay
     .querySelectorAll("[data-welcome-dismiss]")
     .forEach((button) => button.addEventListener("click", closeWelcome));
 }
 
-// Footer metadata
+// Footer metadata: the range runs to 2027 at least, then follows the year.
 const yearSpan = document.getElementById("copyright-year");
-const currentYear = new Date().getFullYear();
-if (currentYear > 2025) {
-  yearSpan.textContent = `2025 - ${currentYear}`;
-}
-// [src/main.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+yearSpan.textContent = `2025 - ${Math.max(2027, new Date().getFullYear())}`;
+// [src/main.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

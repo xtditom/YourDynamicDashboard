@@ -1,5 +1,8 @@
 import { state } from "../state.js";
+import { onMotionChange, prefersReducedMotion } from "../motion.js";
+import { startDrawing, stopDrawing } from "../frames.js";
 import { formatTime, showCustomPrompt } from "../utils.js";
+import { WorldClocks } from "./worldClocks.js";
 
 // Clock content
 const WEEKDAYS = [
@@ -14,6 +17,8 @@ const WEEKDAYS = [
 
 const DAILY_GREETING_STORAGE_KEY = "ydd_daily_greeting";
 const MAX_USER_NAME_LENGTH = 12;
+// At the second dot's speed, more drawings than this look the same.
+const SECOND_DOT_FRAME_MS = 1000 / 20;
 
 const GREETING_VARIANTS = Object.freeze({
   earlyMorning: [
@@ -142,7 +147,11 @@ export class Clock {
 
     this.currentGreeting = "";
     this._secondTimer = null;
-    this._animationFrame = null;
+    this._settleTimer = null;
+    this._secondDot = {
+      draw: () => this.updateSecondDot(new Date(), false),
+      every: () => SECOND_DOT_FRAME_MS,
+    };
     this._greetingDelayTimer = null;
     this._greetingTypingTimer = null;
     this._visibilityHandler = () => this.handleVisibilityChange();
@@ -150,6 +159,7 @@ export class Clock {
   }
 
   init() {
+    this.worldClocks = new WorldClocks();
     this.update();
     document.addEventListener("visibilitychange", this._visibilityHandler);
     this.startSecondTimer();
@@ -165,7 +175,9 @@ export class Clock {
     }
 
     state.subscribe((key, value) => {
-      if (key === "clockType" || key === "clockFormat") {
+      if (
+        key === "clockType" || key === "clockFormat" || key === "hideSeconds"
+      ) {
         this.update();
         this.syncAnalogLoop();
         if (key === "clockType" && this.els.master) {
@@ -174,7 +186,6 @@ export class Clock {
           this.els.master.classList.add("clock-switched");
         }
       }
-      if (key === "disableAnimations") this.syncAnalogLoop();
       if (key === "showDate") this.toggleDateRow(value);
       if (key === "hideGreetings") this.toggleGreetings(value);
       if (key === "userName") {
@@ -183,36 +194,45 @@ export class Clock {
       }
     });
 
+    onMotionChange((reduced) => {
+      if (reduced) this.finishGreeting();
+      this.syncAnalogLoop();
+    });
+
     this.syncAnalogLoop();
   }
 
+  // Once a second, just after the second changes.
   startSecondTimer() {
-    clearInterval(this._secondTimer);
+    clearTimeout(this._secondTimer);
     this._secondTimer = null;
     if (document.hidden) return;
-    this._secondTimer = window.setInterval(() => this.update(), 1000);
+    this._secondTimer = window.setTimeout(() => {
+      this.startSecondTimer();
+      this.update();
+    }, 1000 - (Date.now() % 1000) + 10);
   }
 
+  // The second dot sweeps, which needs more drawings than the once a second
+  // update gives. With motion reduced it steps with the other hands.
   syncAnalogLoop() {
-    const shouldAnimate = !document.hidden &&
-      state.get("clockType") === "analog";
-    if (!shouldAnimate) {
-      if (this._animationFrame !== null) {
-        cancelAnimationFrame(this._animationFrame);
-        this._animationFrame = null;
-      }
+    stopDrawing(this._secondDot);
+    if (state.get("clockType") !== "analog") {
+      clearTimeout(this._settleTimer);
+      this._settleTimer = null;
+      this.els.master.classList.remove("hands-settled");
       return;
     }
-    if (this._animationFrame !== null) return;
-    const animate = () => {
-      if (document.hidden || state.get("clockType") !== "analog") {
-        this._animationFrame = null;
-        return;
-      }
-      this.updateAnalog();
-      this._animationFrame = requestAnimationFrame(animate);
-    };
-    this._animationFrame = requestAnimationFrame(animate);
+    if (document.hidden) return;
+    this.updateAnalog();
+    if (!prefersReducedMotion()) startDrawing(this._secondDot);
+    // The hands sweep to the time as the clock appears. After that they creep
+    // too little to need a transition, and one that never ends would draw the
+    // page again on every frame (css/clock.css).
+    this._settleTimer ??= window.setTimeout(
+      () => this.els.master.classList.add("hands-settled"),
+      2000,
+    );
   }
 
   handleVisibilityChange() {
@@ -237,17 +257,15 @@ export class Clock {
       currentName,
       {
         maxLength: MAX_USER_NAME_LENGTH,
-        autoFocus: true,
         selectAll: currentName.length > 0,
       },
     );
     if (newName !== null) {
-      state.set(
-        "userName",
-        String(newName).trim().slice(0, MAX_USER_NAME_LENGTH),
-      );
+      const name = String(newName).trim().slice(0, MAX_USER_NAME_LENGTH);
+      // Confirmed as offered: another tab may have saved a newer name since.
+      if (name !== currentName) state.set("userName", name);
       import("../utils.js").then((utils) => {
-        utils.completeDefaultTask("dt-3");
+        utils.completeDefaultTask("dt-3", ...(name ? ["wt-name"] : []));
       });
     }
   }
@@ -271,6 +289,12 @@ export class Clock {
     const now = new Date();
     const type = state.get("clockType");
     const format = state.get("clockFormat");
+
+    this.els.master.classList.toggle(
+      "seconds-hidden",
+      state.get("hideSeconds") === true,
+    );
+    this.els.master.classList.toggle("clock-24h", format !== "12");
 
     if (type === "analog") {
       this.els.master.classList.add("analog-active");
@@ -325,6 +349,10 @@ export class Clock {
     if (this.els.day) this.els.day.textContent = dayName;
     if (this.els.date) this.els.date.textContent = `${dateNum} ${monthName}`;
 
+    this.worldClocks.update(now, format === "12");
+    // Not while hidden, so that the hands still sweep to the time when seen.
+    if (type === "analog" && !document.hidden) this.updateAnalog();
+
     if (now.getSeconds() === 0) this.updateGreeting();
   }
 
@@ -333,24 +361,24 @@ export class Clock {
     const hours = now.getHours();
     const minutes = now.getMinutes();
     const secondsWithMs = now.getSeconds() + now.getMilliseconds() / 1000;
-    const motionDisabled = state.get("disableAnimations") === true;
+    // With motion reduced the hands step instead of sweeping.
+    const reduced = prefersReducedMotion();
 
-    const hourDegrees = ((hours % 12) + (motionDisabled ? 0 : minutes / 60)) *
-      30;
-    const minuteDegrees =
-      (minutes + (motionDisabled ? 0 : secondsWithMs / 60)) * 6;
-
-    const secondAngle =
-      (motionDisabled ? now.getSeconds() : secondsWithMs) * 6 - 90;
-    const radius = 85;
-    const radian = secondAngle * (Math.PI / 180);
-    const cx = 100 + radius * Math.cos(radian);
-    const cy = 100 + radius * Math.sin(radian);
+    const hourDegrees = ((hours % 12) + minutes / 60) * 30;
+    const minuteDegrees = (minutes + (reduced ? 0 : secondsWithMs / 60)) * 6;
 
     this.els.hourHand.style.transform = `rotate(${hourDegrees}deg)`;
     this.els.minuteHand.style.transform = `rotate(${minuteDegrees}deg)`;
-    this.els.secondDot.setAttribute("cx", cx);
-    this.els.secondDot.setAttribute("cy", cy);
+    this.updateSecondDot(now, reduced);
+  }
+
+  updateSecondDot(now, reduced) {
+    const seconds = now.getSeconds() +
+      (reduced ? 0 : now.getMilliseconds() / 1000);
+    const radius = 85;
+    const radian = (seconds * 6 - 90) * (Math.PI / 180);
+    this.els.secondDot.setAttribute("cx", 100 + radius * Math.cos(radian));
+    this.els.secondDot.setAttribute("cy", 100 + radius * Math.sin(radian));
   }
 
   // Greeting display
@@ -366,7 +394,7 @@ export class Clock {
     this.cancelGreetingAnimation();
     this.currentGreeting = greeting;
     if (document.hidden || state.get("hideGreetings") === true) return;
-    if (state.get("disableAnimations") === true) {
+    if (prefersReducedMotion()) {
       this.els.greeting.textContent = greeting;
       return;
     }
@@ -376,6 +404,13 @@ export class Clock {
         this.typewriter(this.els.greeting, greeting, 45);
       }
     }, 400);
+  }
+
+  // A greeting waiting to be typed, or being typed, is shown whole.
+  finishGreeting() {
+    if (!this._greetingDelayTimer && !this._greetingTypingTimer) return;
+    this.cancelGreetingAnimation();
+    this.els.greeting.textContent = this.currentGreeting;
   }
 
   getGreetingText() {
@@ -435,4 +470,4 @@ export class Clock {
     }, speed);
   }
 }
-// [src/modules/clock.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/clock.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

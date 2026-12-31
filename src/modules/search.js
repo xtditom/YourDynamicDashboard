@@ -1,20 +1,32 @@
+import { moveItem } from "../items.js";
+import { setBusy } from "../controls.js";
+import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
+import { onMotionChange, prefersReducedMotion } from "../motion.js";
+import { widgetVisibility } from "../widgetVisibility.js";
+import { isAllowed, onConsentChange, voiceNoticeAccepted } from "../consent.js";
+import { confirmVoiceNotice } from "./consentPrompt.js";
 import {
+  BROWSER_SEARCH_ID,
   CONFIG,
   SEARCH_PROVIDERS,
   SEARCH_SUGGESTION_MODES,
   SEARCH_SUGGESTIONS,
 } from "../config.js";
 import {
+  completeDefaultTask,
   createHoverPauseTimer,
+  createLetterIcon,
   getIconUrl,
+  getItemIcon,
   makeKeyboardInteractive,
+  openLink,
   playNotificationSound,
+  searchWithBrowser,
   showCustomModal,
 } from "../utils.js";
 import { BANG_MAP } from "./palette.js";
 import {
-  dismissSearchSuggestionBadge,
   isOnlineSuggestionMode,
   MAX_QUERY_LENGTH,
   SuggestionEngine,
@@ -51,6 +63,8 @@ const GOOGLE_PROVIDER_ID = "google";
 const GOOGLE_AI_ICON = "google-ai.png";
 const GOOGLE_AI_QUERY_PARAMETER = "udm";
 const GOOGLE_AI_QUERY_VALUE = "50";
+// Google's documented way into AI Mode, for Open.
+const GOOGLE_AI_MODE_URL = "https://www.google.com/ai";
 const GOOGLE_AI_HINT_DURATION_MS = 8 * 1000;
 const GOOGLE_AI_HINT_MAX_SHOWS = 5;
 
@@ -79,6 +93,14 @@ export class Search {
 
     this._dropdownHomeParent = this.els.dropdown?.parentNode || this.els.form;
     this._dropdownHomeNextSibling = this.els.dropdown?.nextSibling || null;
+    // Google was the default before Browser Default, and a default is not
+    // stored: with its AI badge on, Google had been chosen.
+    if (
+      state.get("googleAiSearchActive") === true &&
+      !state.load("searchProvider").stored
+    ) {
+      state.set("searchProvider", { id: GOOGLE_PROVIDER_ID, type: "engines" });
+    }
     this.current = this.getValidProvider(state.get("searchProvider"));
     this.customSearchEditMode = false;
     this._customSearchDragSourceId = null;
@@ -97,10 +119,13 @@ export class Search {
     this.isListening = false;
     this._voiceStartPending = false;
     this._voiceStartId = 0;
+    this._voiceNoticeOpen = false;
     this._voicePlaceholderBeforeStart = null;
     this._typewriterTimer = null;
     this._typewriterInterval = null;
     this._typewriterRunId = 0;
+    // The suggestion the placeholder is typing or showing.
+    this._suggestion = "";
     this._resizeHandler = () => {
       if (this._historyDropdownEl) this.renderSuggestionsForCurrentInput();
       if (this.els.dropdown?.classList.contains("search-dropdown-overlay")) {
@@ -143,12 +168,6 @@ export class Search {
   }
 
   getValidProvider(value) {
-    if (value?.id === "brave") {
-      const replacement = { id: "perplexity", type: "engines" };
-      state.set("searchProvider", replacement);
-      return replacement;
-    }
-
     const providers = this.getProviders(value?.type);
     if (
       Array.isArray(providers) &&
@@ -183,21 +202,16 @@ export class Search {
     this.startTypewriterEffect();
     window.addEventListener("resize", this._resizeHandler);
 
-    state.subscribe((key) => {
+    state.subscribe((key, value, meta) => {
+      if (meta?.remote) this.showRemoteChange(key, value);
       if (key === "linkTargets") this.updateButtons();
       if (key === "hideVoiceSearch") this.updateVoiceButton();
       if (key === "googleAiSearchActive") {
         this.updateUI();
+        this.updateButtons();
         this.updateGoogleAiBadge();
       }
       if (key === "widgetControl") this.syncTypewriterVisibility();
-      if (key === "disableAnimations") {
-        if (this._isSearchOverlayOpen()) {
-          this._hideQuoteForOverlay();
-        } else {
-          this._restoreQuotesImmediately();
-        }
-      }
       if (key === "searchHistory" || key === "searchAutoDeleteDays") {
         this.pruneExpiredHistory();
       }
@@ -211,6 +225,23 @@ export class Search {
         this.updateButtons();
       }
     });
+    onMotionChange((reduced) => this.applyTypewriterMotion(reduced));
+    onConsentChange((changed) => {
+      if (changed.has("icons")) {
+        this.renderProviderDropdown();
+        this.updateUI();
+      }
+      if (changed.has("suggestions")) {
+        this._cancelOnlineSuggestions();
+        this._onlineSuggestions = [];
+        this._onlineRequestCompletedQuery = "";
+        if (this._historyDropdownEl) this.renderSuggestionsForCurrentInput();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.pauseTypewriter();
+      else this.resumeTypewriter();
+    });
     this.pruneExpiredHistory();
 
     this.els.input.addEventListener("input", (e) => {
@@ -223,6 +254,7 @@ export class Search {
         if (target) {
           this.setProvider(target.id, target.type);
           this.els.input.value = "";
+          this.updateButtons();
           this.renderSuggestionsForCurrentInput();
           return;
         }
@@ -308,6 +340,24 @@ export class Search {
     });
   }
 
+  // Views that otherwise change only when this tab changes the value.
+  showRemoteChange(key, value) {
+    if (key === "searchProvider") {
+      this.current = this.getValidProvider(value);
+      this.updateUI();
+      this.updateButtons();
+      this.renderProviderDropdown();
+    } else if (key === "searchHistory") {
+      this.refreshOpenHistoryViews(state.get("searchHistory") || []);
+    } else if (key === "searchHistoryPaused") {
+      const pause = document.querySelector(".sh-ghost-toggle input");
+      if (pause) pause.checked = Boolean(value);
+    } else if (key === "searchAutoDeleteDays") {
+      const days = document.querySelector(".sh-auto-delete-select");
+      if (days) days.value = String(value);
+    }
+  }
+
   // Search history
   getHistoryMaxAge() {
     const configuredDays = Number(state.get("searchAutoDeleteDays"));
@@ -318,10 +368,7 @@ export class Search {
   }
 
   isSearchVisible() {
-    const control = state.get("widgetControl") || "all";
-    return ["all", "search-only", "search-weather", "search-quote"].includes(
-      control,
-    );
+    return widgetVisibility(state.get("widgetControl")).search;
   }
 
   syncTypewriterVisibility() {
@@ -353,22 +400,26 @@ export class Search {
   }
 
   pruneExpiredHistory() {
-    const history = state.get("searchHistory") || [];
     const cutoff = Date.now() - this.getHistoryMaxAge();
-    const retained = history.filter((item) => item.timestamp > cutoff);
+    let expired = false;
+    const saved = state.update("searchHistory", (history) => {
+      const retained = history.filter((item) => item.timestamp > cutoff);
+      if (retained.length === history.length) return undefined;
+      expired = true;
+      return retained;
+    });
+    const history = state.get("searchHistory") || [];
 
-    if (retained.length !== history.length) {
-      if (!state.set("searchHistory", retained)) {
-        clearTimeout(this._historyExpiryTimer);
-        this._historyExpiryTimer = null;
-        return history;
-      }
-      this.refreshOpenHistoryViews(retained);
+    if (!saved) {
+      clearTimeout(this._historyExpiryTimer);
+      this._historyExpiryTimer = null;
+    } else if (expired) {
+      this.refreshOpenHistoryViews(history);
     } else {
-      this.scheduleHistoryExpiry(retained);
+      this.scheduleHistoryExpiry(history);
     }
 
-    return retained;
+    return history;
   }
 
   refreshOpenHistoryViews(history) {
@@ -385,29 +436,15 @@ export class Search {
   }
 
   saveSearch(query, engineId) {
-    const suggestionMode = state.get("searchSuggestionMode");
-    if (
-      [
-        SEARCH_SUGGESTION_MODES.HISTORY_ONLINE,
-        SEARCH_SUGGESTION_MODES.HISTORY_CUSTOM,
-        "history-local-online",
-      ].includes(suggestionMode) &&
-      state.get("searchSuggestionBadgeDismissed") !== true
-    ) {
-      dismissSearchSuggestionBadge();
-    }
     if (state.get("searchHistoryPaused")) return;
 
-    if (engineId === "brave") engineId = "perplexity";
-
     const now = Date.now();
-    let history = this.pruneExpiredHistory();
-
-    history.unshift({ query, engineId, timestamp: now });
-
-    history = history.slice(0, 1000);
-
-    state.set("searchHistory", history);
+    const cutoff = now - this.getHistoryMaxAge();
+    state.update("searchHistory", (history) =>
+      [
+        { query, engineId, timestamp: now },
+        ...history.filter((item) => item.timestamp > cutoff),
+      ].slice(0, 1000));
   }
 
   // Search suggestions
@@ -452,11 +489,12 @@ export class Search {
       this._onlineSuggestions = [];
     }
 
-    const online = isOnlineSuggestionMode(mode) ? this._onlineSuggestions : [];
+    const onlineOn = isOnlineSuggestionMode(mode) && isAllowed("suggestions");
+    const online = onlineOn ? this._onlineSuggestions : [];
 
     this._renderSuggestionSections(history, online);
 
-    if (isOnlineSuggestionMode(mode)) {
+    if (onlineOn) {
       this._scheduleOnlineSuggestions(rawQuery);
     } else {
       this._cancelOnlineSuggestions();
@@ -615,31 +653,29 @@ export class Search {
     });
 
     if (visibleHistory.length) {
+      // The last option, so the arrow keys reach it like any suggestion.
+      const fullHistory = { source: "full-history" };
+      this._suggestionItems.push(fullHistory);
       const footerLi = document.createElement("li");
-      footerLi.className = "sh-full-history-btn";
-      footerLi.setAttribute("role", "button");
-      footerLi.tabIndex = 0;
+      footerLi.id = "sh-full-history";
+      footerLi.className = "ydd-button sh-full-history-btn";
+      footerLi.setAttribute("role", "option");
+      footerLi.setAttribute("aria-selected", "false");
       footerLi.setAttribute("aria-label", "Open full search history");
       footerLi.textContent = "Full Search History";
       footerLi.addEventListener("mousedown", (event) => {
         event.preventDefault();
         clearTimeout(this._blurTimer);
-        this._removeHistoryDropdown();
-        this.buildHistoryModal();
-      });
-      footerLi.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          this._removeHistoryDropdown();
-          this.buildHistoryModal();
-        }
+        this._selectSuggestion(fullHistory);
       });
       ul.appendChild(footerLi);
     }
 
     const inputRect = this.els.input.getBoundingClientRect();
     const dropdownWidth = Math.min(360, window.innerWidth - 32);
-    ul.style.top = inputRect.bottom + window.scrollY + "px";
+    const gap = 24; // the list's own top margin
+    ul.style.top = this._fitList(ul, inputRect, gap) - gap + window.scrollY +
+      "px";
     ul.style.left = Math.max(16, inputRect.left + window.scrollX) + "px";
     ul.style.width = dropdownWidth + "px";
   }
@@ -649,23 +685,22 @@ export class Search {
   }
 
   _selectSuggestion(item) {
-    if (item.source === "history") {
-      this._removeHistoryDropdown();
-      this._executeViaEngine(item.query, this.current.id);
+    this._removeHistoryDropdown();
+    if (item.source === "full-history") {
+      this.buildHistoryModal();
       return;
     }
-    this._removeHistoryDropdown();
     this._executeViaEngine(item.query, this.current.id);
   }
 
   _setActiveSuggestion(index) {
     if (index < 0 || index >= this._suggestionItems.length) return;
     this._activeSuggestionIndex = index;
+    // In the same order as _suggestionItems.
     const rows =
-      this._historyDropdownEl?.querySelectorAll("[data-suggestion-index]") ||
-      [];
-    rows.forEach((row) => {
-      const active = Number(row.dataset.suggestionIndex) === index;
+      this._historyDropdownEl?.querySelectorAll('[role="option"]') || [];
+    rows.forEach((row, position) => {
+      const active = position === index;
       row.classList.toggle("is-active", active);
       row.setAttribute("aria-selected", String(active));
       if (active) {
@@ -689,7 +724,7 @@ export class Search {
       const el = this._historyDropdownEl;
       this._historyDropdownEl = null;
 
-      if (immediate || state.get("disableAnimations") === true) {
+      if (immediate || prefersReducedMotion()) {
         el.remove();
         this._restoreQuotes();
       } else {
@@ -723,7 +758,7 @@ export class Search {
           "popup-scale-entry",
           "quote-dropdown-fade-in",
         );
-        if (state.get("disableAnimations") === true) {
+        if (prefersReducedMotion()) {
           quoteWidget.style.opacity = "1";
         } else {
           quoteWidget.style.opacity = "0";
@@ -817,25 +852,6 @@ export class Search {
     quoteWidget.style.opacity = "0";
   }
 
-  _restoreQuotesImmediately() {
-    if (!this._quoteHiddenBySearch) return;
-
-    this._quoteHiddenBySearch = false;
-    const quoteWidget = document.getElementById("quote-widget");
-    if (!quoteWidget) return;
-
-    clearTimeout(this._quoteRestoreTimer);
-    this._quoteRestoreTimer = null;
-    quoteWidget.style.removeProperty("visibility");
-    quoteWidget.style.opacity = "1";
-    quoteWidget.classList.remove(
-      "fade-up",
-      "fade-down",
-      "popup-scale-entry",
-      "quote-dropdown-fade-in",
-    );
-  }
-
   // History modal
   buildHistoryModal() {
     this.closeHistoryModal(true);
@@ -869,17 +885,14 @@ export class Search {
     titleWrap.className = "sh-title-wrap";
 
     const infoBtn = document.createElement("button");
-    infoBtn.className = "sh-info-btn";
+    infoBtn.type = "button";
+    infoBtn.className =
+      "ydd-button ydd-button--icon ydd-button--compact sh-info-btn";
     infoBtn.setAttribute("aria-label", "About search history");
     infoBtn.title = "About Search History";
-    infoBtn.style.background = "transparent";
-    infoBtn.style.border = "none";
-    infoBtn.style.padding = "0";
-    infoBtn.style.display = "flex";
-    infoBtn.style.alignItems = "center";
 
     const svgString =
-      `<svg class="sh-info-btn" xmlns="http://www.w3.org/2000/svg" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-right: 8px; opacity: 0.8; transition: opacity 0.2s;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`;
+      `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`;
     const parser = new DOMParser();
     const svgDoc = parser.parseFromString(svgString, "image/svg+xml");
     infoBtn.appendChild(svgDoc.documentElement);
@@ -887,9 +900,10 @@ export class Search {
     infoBtn.addEventListener("click", () => {
       import("../utils.js").then(({ showCustomModal: scm }) => {
         scm(
-          "Searches are saved locally on your device up to 1,000 items. " +
-            "The oldest ones are deleted first. Searches are auto-deleted " +
-            "after your chosen timeframe. No data is ever sent to any server.",
+          "Your search history is saved only in this browser (up to 1,000 " +
+            "searches). Old entries are removed after the time you choose, " +
+            "and YDD never sends the saved list anywhere.\n\nWhen you search, " +
+            "that search goes to your search engine so it can show results.",
         );
       });
     });
@@ -908,6 +922,7 @@ export class Search {
     ghostLabel.className = "sh-ghost-toggle";
     const ghostCheck = document.createElement("input");
     ghostCheck.type = "checkbox";
+    ghostCheck.className = "ydd-check";
     ghostCheck.setAttribute("aria-label", "Pause saving search history");
     ghostCheck.checked = state.get("searchHistoryPaused") || false;
     const ghostSpan = document.createElement("span");
@@ -923,15 +938,14 @@ export class Search {
     const autoDeleteLabel = document.createElement("span");
     autoDeleteLabel.textContent = "Auto Delete:";
     const autoDeleteSelect = document.createElement("select");
-    autoDeleteSelect.className = "sh-auto-delete-select";
+    autoDeleteSelect.className =
+      "ydd-select ydd-select--compact sh-auto-delete-select";
     const savedDays = state.get("searchAutoDeleteDays") || 365;
     [30, 90, 180, 365].forEach((days) => {
       const opt = document.createElement("option");
       opt.value = String(days);
       opt.textContent = days === 365 ? "1 year" : `${days} days`;
       if (days === savedDays) opt.selected = true;
-      opt.style.color = "#ffffff";
-      opt.style.backgroundColor = "#000000";
       autoDeleteSelect.appendChild(opt);
     });
     autoDeleteSelect.addEventListener("change", () => {
@@ -943,7 +957,9 @@ export class Search {
     autoDeleteWrap.appendChild(autoDeleteSelect);
 
     const clearBtn = document.createElement("button");
-    clearBtn.className = "sh-clear-btn";
+    clearBtn.type = "button";
+    clearBtn.className =
+      "ydd-button ydd-button--compact ydd-button--danger-hover sh-clear-btn";
     clearBtn.textContent = "Clear All";
     clearBtn.addEventListener("click", () => {
       showCustomModal(
@@ -956,7 +972,7 @@ export class Search {
             text: "Clear All",
             value: "ok",
             width: "90px",
-            style: "background-color: #c0392b; color: #fff;",
+            variant: "danger-hover",
           },
         ],
       ).then((result) => {
@@ -972,7 +988,9 @@ export class Search {
     controls.appendChild(clearBtn);
 
     const closeBtn = document.createElement("button");
-    closeBtn.className = "sh-close-btn";
+    closeBtn.type = "button";
+    closeBtn.className =
+      "ydd-button ydd-button--icon ydd-button--compact sh-close-btn";
     closeBtn.textContent = "×";
     closeBtn.setAttribute("aria-label", "Close history");
 
@@ -985,6 +1003,8 @@ export class Search {
     const filterInput = document.createElement("input");
     filterInput.type = "text";
     filterInput.id = "sh-filter-input";
+    filterInput.className = "ydd-field";
+    filterInput.autocomplete = "off";
     filterInput.setAttribute("aria-label", "Filter search history");
     filterInput.placeholder = "Filter history…";
     filterRow.appendChild(filterInput);
@@ -1006,16 +1026,20 @@ export class Search {
     modal.appendChild(filterRow);
     modal.appendChild(listContainer);
     overlay.appendChild(modal);
+    const release = openModalLayer(modal, { dismiss: () => closeOverlay() });
     document.body.appendChild(overlay);
-    window.requestAnimationFrame(() => overlay.classList.add("is-open"));
-
     let isClosing = false;
+    window.requestAnimationFrame(() => {
+      overlay.classList.add("is-open");
+      if (!isClosing) filterInput.focus({ preventScroll: true });
+    });
+
     let closeTimer = null;
     const closeOverlay = (immediate = false) => {
       if (isClosing && !immediate) return;
       isClosing = true;
       clearTimeout(filterTimer);
-      document.removeEventListener("keydown", escHandler);
+      release();
       overlay.classList.add("closing");
       const finishClose = () => {
         closeTimer = null;
@@ -1031,32 +1055,9 @@ export class Search {
         closeTimer = window.setTimeout(finishClose, 250);
       }
     };
-    const escHandler = (e) => {
-      if (e.key === "Escape") {
-        closeOverlay();
-        return;
-      }
-      if (e.key === "Tab") {
-        const focusable = overlay.querySelectorAll(
-          "button, input, select, [tabindex]:not([tabindex='-1'])",
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
     this._historyModalClose = closeOverlay;
     closeBtn.addEventListener("click", closeOverlay);
     overlay.addEventListener("click", closeOverlay);
-    document.addEventListener("keydown", escHandler);
   }
 
   closeHistoryModal(immediate = false) {
@@ -1127,15 +1128,18 @@ export class Search {
         timeEl.textContent = this._formatTime(item.timestamp);
 
         const delBtn = document.createElement("button");
-        delBtn.className = "sh-delete-btn";
+        delBtn.type = "button";
+        delBtn.className = "ydd-button ydd-button--icon ydd-button--compact " +
+          "ydd-button--danger-hover sh-delete-btn";
         delBtn.textContent = "×";
         delBtn.title = "Remove this entry";
         delBtn.setAttribute("aria-label", `Remove search ${item.query}`);
         delBtn.addEventListener("click", () => {
-          const h = (state.get("searchHistory") || []).filter(
-            (x) => x.timestamp !== item.timestamp,
-          );
-          state.set("searchHistory", h);
+          state.update("searchHistory", (saved) =>
+            saved.filter((other) =>
+              other.timestamp !== item.timestamp ||
+              other.query !== item.query || other.engineId !== item.engineId
+            ));
           this._renderModalList(filter, container);
         });
 
@@ -1149,7 +1153,6 @@ export class Search {
   }
 
   _executeViaEngine(query, engineId) {
-    if (engineId === "brave") engineId = "perplexity";
     let provider = null;
     for (const type of ["engines", "platforms"]) {
       provider = this.getProviders(type).find((p) => p.id === engineId);
@@ -1162,9 +1165,30 @@ export class Search {
 
     this._markGoogleAiSearchUsed(provider);
     this.saveSearch(query, engineId);
+    this._runSearch(provider, query);
+  }
 
-    const url = this.buildProviderUrl(provider, query);
-    window.location.href = url;
+  // Browser Default hands the query to the browser; the others have an address.
+  _runSearch(provider, query) {
+    if (provider.id !== BROWSER_SEARCH_ID) {
+      window.location.href = this.buildProviderUrl(provider, query);
+      return;
+    }
+    searchWithBrowser(query).catch((error) => {
+      console.warn("Browser search failed:", error);
+      // The browser's copy of the manifest is older than the files on disk: a
+      // loaded extension gets a new permission only when it is reloaded.
+      const granted = globalThis.chrome?.runtime?.getManifest?.()?.permissions;
+      void showCustomModal(
+        granted && !granted.includes("search")
+          ? "YDD needs to be reloaded before it can use your browser's " +
+            "search. Open your browser's Extensions page and choose Reload " +
+            "for YourDynamicDashboard. Until then, you can choose another " +
+            "engine from the list beside the search box."
+          : "The browser could not run this search with its default engine. " +
+            "Choose another engine from the list beside the search box.",
+      );
+    });
   }
 
   buildProviderUrl(provider, query) {
@@ -1268,8 +1292,8 @@ export class Search {
   }
 
   _createHistoryIcon(engineId, className = "", size = 16) {
-    const engineIcon = this._resolveEngineIcon(engineId);
-    if (!engineIcon) {
+    const engine = this._findHistoryEngine(engineId);
+    if (!engine?.icon) {
       const globe = document.createElement("span");
       globe.className = `${className} sh-history-globe-icon`.trim();
       globe.setAttribute("role", "img");
@@ -1281,9 +1305,24 @@ export class Search {
       return globe;
     }
 
+    const src = this._getProviderImage(engine);
+    if (!src) {
+      const letter = createLetterIcon(
+        engine.name,
+        `${className} ydd-letter-icon`.trim(),
+      );
+      letter.removeAttribute("aria-hidden");
+      letter.setAttribute("role", "img");
+      letter.setAttribute("aria-label", engine.name);
+      letter.style.width = `${size}px`;
+      letter.style.height = `${size}px`;
+      letter.style.fontSize = `${Math.round(size * 0.75)}px`;
+      return letter;
+    }
+
     const icon = document.createElement("img");
     icon.className = [className, "ydd-asset-image"].filter(Boolean).join(" ");
-    icon.src = this._getProviderIconUrl(engineIcon);
+    icon.src = src;
     icon.alt = engineId || "";
     icon.width = size;
     icon.height = size;
@@ -1295,12 +1334,11 @@ export class Search {
     return icon;
   }
 
-  _resolveEngineIcon(engineId) {
+  _findHistoryEngine(engineId) {
     if (!engineId) return null;
-    if (engineId === "brave") engineId = "perplexity";
     for (const type of ["engines", "platforms"]) {
       const found = this.getProviders(type).find((p) => p.id === engineId);
-      if (found) return found.icon;
+      if (found) return found;
     }
     return null;
   }
@@ -1310,8 +1348,39 @@ export class Search {
     return icon.includes("/") ? icon : `${CONFIG.paths.search}${icon}`;
   }
 
+  // Null for a custom engine with no icon it may load.
+  _getProviderImage(provider, asset = provider.icon) {
+    return provider.isCustom
+      ? getItemIcon(provider)
+      : this._getProviderIconUrl(asset);
+  }
+
+  // The icon in the search box, or a letter in its place.
+  _showCurrentProviderIcon(src, name) {
+    this._providerLetter?.remove();
+    this._providerLetter = null;
+    this.els.providerIcon.classList.toggle("hidden", !src);
+    if (src) {
+      this.els.providerIcon.src = src;
+      return;
+    }
+    this.els.providerIcon.removeAttribute("src");
+    this._providerLetter = createLetterIcon(
+      name,
+      "ydd-letter-icon provider-letter",
+    );
+    this.els.providerBtn.prepend(this._providerLetter);
+  }
+
   _isGoogleAiActive() {
     return state.get("googleAiSearchActive") === true;
+  }
+
+  // The AI badge is on and Google is the engine in the search box.
+  _isGoogleAiSelected() {
+    return this.current.id === GOOGLE_PROVIDER_ID &&
+      this.current.type === "engines" &&
+      this._isGoogleAiActive();
   }
 
   _markGoogleAiSearchUsed(provider = null) {
@@ -1371,6 +1440,21 @@ export class Search {
   }
 
   // Voice search
+  // While it runs, the placeholder is its own: nothing else types into it.
+  _isVoiceActive() {
+    return this.isListening || this._voiceStartPending;
+  }
+
+  // A failure message stays to be read, then is erased like a suggestion and
+  // the typing goes on. With motion reduced it stays.
+  _showVoiceMessage(message) {
+    this._stopTypewriterTimers();
+    this.els.input.placeholder = message;
+    if (!prefersReducedMotion()) {
+      this.startTypewriterEffect({ holding: message });
+    }
+  }
+
   updateVoiceButton() {
     if (!this.els.voiceBtn) return;
     const hide = state.get("hideVoiceSearch") === true;
@@ -1447,9 +1531,26 @@ export class Search {
     const SpeechRecognition = this.getSpeechRecognitionConstructor();
     if (!SpeechRecognition || !this.isVoiceButtonAvailable()) return;
 
+    // Before the first use: where the audio goes.
+    if (!voiceNoticeAccepted()) {
+      if (this._voiceNoticeOpen) return;
+      this._voiceNoticeOpen = true;
+      let accepted = false;
+      try {
+        accepted = await confirmVoiceNotice();
+      } finally {
+        this._voiceNoticeOpen = false;
+      }
+      if (
+        !accepted || this.isListening || this._voiceStartPending ||
+        !this.isVoiceButtonAvailable()
+      ) return;
+    }
+
     const startId = ++this._voiceStartId;
     this._voiceStartPending = true;
     this._voicePlaceholderBeforeStart = this.els.input.placeholder;
+    this._stopTypewriterTimers();
     this.els.voiceBtn.classList.add("listening");
     this.els.voiceBtn.setAttribute("aria-label", "Cancel voice search");
     this.els.voiceBtn.setAttribute("aria-pressed", "true");
@@ -1515,15 +1616,17 @@ export class Search {
         }
       };
 
+      // Left in the box when recognition ends.
+      let failure = "";
       recognition.onnomatch = () => {
         if (this.recognition !== recognition) return;
-        this.els.input.placeholder = "Could not understand. Try again.";
+        failure = "Could not understand. Try again.";
+        this.els.input.placeholder = failure;
       };
 
       recognition.onerror = (event) => {
         if (this.recognition !== recognition) return;
-        this.finishVoiceSearch(recognition);
-        this.els.input.placeholder = "Error. Try again.";
+        this.finishVoiceSearch(recognition, "Error. Try again.");
         void this.showVoiceError(event).catch((modalError) =>
           console.error(
             "Could not show the Voice Search error dialog.",
@@ -1533,7 +1636,7 @@ export class Search {
       };
 
       recognition.onend = () => {
-        this.finishVoiceSearch(recognition);
+        this.finishVoiceSearch(recognition, failure);
       };
 
       this.recognition = recognition;
@@ -1542,8 +1645,10 @@ export class Search {
     } catch (error) {
       if (startId !== this._voiceStartId) return;
       this._voiceStartPending = false;
-      this.finishVoiceSearch(recognition);
-      this.els.input.placeholder = "Voice search unavailable. Try again.";
+      this.finishVoiceSearch(
+        recognition,
+        "Voice search unavailable. Try again.",
+      );
       void this.showVoiceError(error).catch((modalError) =>
         console.error(
           "Could not show the Voice Search error dialog.",
@@ -1566,7 +1671,7 @@ export class Search {
     }
   }
 
-  finishVoiceSearch(recognition) {
+  finishVoiceSearch(recognition, failure = "") {
     if (recognition && this.recognition !== recognition) return;
     this.recognition = null;
     this._voiceStartPending = false;
@@ -1588,14 +1693,15 @@ export class Search {
       this.els.input.placeholder = this._voicePlaceholderBeforeStart || "";
     }
     this._voicePlaceholderBeforeStart = null;
-    this.syncTypewriterVisibility();
+    if (failure) this._showVoiceMessage(failure);
+    else this.syncTypewriterVisibility();
   }
 
   async showVoiceError(error) {
     const code = error?.error || error?.name || "unknown";
     if (code === "aborted") return;
     if (code === "no-speech") {
-      this.els.input.placeholder = "No speech detected. Try again.";
+      this._showVoiceMessage("No speech detected. Try again.");
       return;
     }
 
@@ -1646,14 +1752,23 @@ export class Search {
         text: "Hide",
         value: "hide",
         width: "120px",
-        style:
-          "background-color: var(--bg-interactive); color: var(--text-primary);",
       },
-      { text: "Try again", value: "retry", width: "120px" },
+      {
+        text: "Try again",
+        value: "retry",
+        focus: true,
+        width: "120px",
+        variant: "primary",
+      },
     ]);
 
     if (result === "hide") {
       state.set("hideVoiceSearch", true);
+    } else if (result === "retry") {
+      // A fresh request: the browser decides again whether it has to ask.
+      // Focus goes to the button that cancels it.
+      this.els.voiceBtn.focus({ preventScroll: true });
+      void this.startVoiceSearch();
     }
   }
 
@@ -1668,14 +1783,55 @@ export class Search {
   }
 
   // UI animation
-  startTypewriterEffect() {
-    this.stopTypewriterEffect();
+  // Types a suggestion into the placeholder, leaves it to be read, erases it
+  // and types the next. With motion reduced, one suggestion stands still.
+  // `holding` starts from a suggestion that is already shown whole.
+  startTypewriterEffect({ holding = "" } = {}) {
+    // Voice search starts the typing again when it ends.
+    if (this._isVoiceActive()) return;
+    if (holding) this._stopTypewriterTimers();
+    else this.stopTypewriterEffect();
     if (!this.isSearchVisible()) return;
+    // A hidden tab types nothing; what it shows is read when the tab is.
+    if (document.hidden) {
+      if (!holding) this.showSuggestion();
+      return;
+    }
+    if (prefersReducedMotion()) {
+      this.showSuggestion();
+      return;
+    }
 
     const typeSpeed = 50;
     const deleteSpeed = 25;
     const readDelay = 9500;
     const runId = ++this._typewriterRunId;
+
+    const hold = (text) => {
+      this._typingText = text;
+      this._typewriterTimer = window.setTimeout(() => {
+        this._typewriterTimer = null;
+        let j = text.length;
+        this._typewriterInterval = window.setInterval(() => {
+          if (
+            runId !== this._typewriterRunId ||
+            !this.isSearchVisible()
+          ) {
+            this.stopTypewriterEffect();
+            return;
+          }
+
+          this.els.input.placeholder = text.substring(0, j) + "|";
+          j--;
+          if (j < 0) {
+            clearInterval(this._typewriterInterval);
+            this._typewriterInterval = null;
+            this.els.input.placeholder = "";
+            loop(200);
+          }
+        }, deleteSpeed);
+      }, readDelay);
+    };
 
     const loop = (delay = 0) => {
       this._typewriterTimer = window.setTimeout(() => {
@@ -1684,21 +1840,14 @@ export class Search {
           runId !== this._typewriterRunId ||
           !this.isSearchVisible()
         ) return;
-        if (this.isListening || this._voiceStartPending) {
-          loop(1000);
-          return;
-        }
 
-        const text = SEARCH_SUGGESTIONS[
-          Math.floor(Math.random() * SEARCH_SUGGESTIONS.length)
-        ];
+        const text = this.nextSuggestion();
+        this._typingText = text;
         let i = 0;
         this._typewriterInterval = window.setInterval(() => {
           if (
             runId !== this._typewriterRunId ||
-            !this.isSearchVisible() ||
-            this.isListening ||
-            this._voiceStartPending
+            !this.isSearchVisible()
           ) {
             this.stopTypewriterEffect();
             return;
@@ -1711,45 +1860,71 @@ export class Search {
             clearInterval(this._typewriterInterval);
             this._typewriterInterval = null;
             this.els.input.placeholder = text;
-            this._typewriterTimer = window.setTimeout(() => {
-              this._typewriterTimer = null;
-              let j = text.length;
-              this._typewriterInterval = window.setInterval(() => {
-                if (
-                  runId !== this._typewriterRunId ||
-                  !this.isSearchVisible() ||
-                  this.isListening ||
-                  this._voiceStartPending
-                ) {
-                  this.stopTypewriterEffect();
-                  return;
-                }
-
-                this.els.input.placeholder = text.substring(0, j) + "|";
-                j--;
-                if (j < 0) {
-                  clearInterval(this._typewriterInterval);
-                  this._typewriterInterval = null;
-                  this.els.input.placeholder = "";
-                  loop(200);
-                }
-              }, deleteSpeed);
-            }, readDelay);
+            hold(text);
           }
         }, typeSpeed);
       }, delay);
     };
 
-    loop();
+    if (holding) hold(holding);
+    else loop();
   }
 
-  stopTypewriterEffect() {
+  // What was being typed or erased is shown whole, and stays until the tab is
+  // seen again.
+  pauseTypewriter() {
+    if (!this._typewriterTimer && !this._typewriterInterval) return;
+    this._stopTypewriterTimers();
+    this.els.input.placeholder = this._typingText || "";
+  }
+
+  resumeTypewriter() {
+    if (
+      this._typewriterTimer || this._typewriterInterval ||
+      prefersReducedMotion()
+    ) return;
+    this.startTypewriterEffect({ holding: this.els.input.placeholder });
+  }
+
+  nextSuggestion() {
+    this._suggestion = SEARCH_SUGGESTIONS[
+      Math.floor(Math.random() * SEARCH_SUGGESTIONS.length)
+    ];
+    return this._suggestion;
+  }
+
+  // The whole suggestion, unless voice search is using the placeholder.
+  showSuggestion() {
+    if (this._isVoiceActive()) return;
+    this.els.input.placeholder = this._suggestion || this.nextSuggestion();
+  }
+
+  // Reducing motion completes the suggestion being typed. Motion returning
+  // leaves it to be read, then types the next.
+  applyTypewriterMotion(reduced) {
+    if (reduced) {
+      this._stopTypewriterTimers();
+      if (this.isSearchVisible()) this.showSuggestion();
+    } else {
+      this.startTypewriterEffect({
+        holding: this.els.input.placeholder === this._suggestion
+          ? this._suggestion
+          : "",
+      });
+    }
+  }
+
+  _stopTypewriterTimers() {
     this._typewriterRunId++;
     clearTimeout(this._typewriterTimer);
     clearInterval(this._typewriterInterval);
     this._typewriterTimer = null;
     this._typewriterInterval = null;
-    if (this.els.input && !this.els.input.value) {
+  }
+
+  stopTypewriterEffect() {
+    this._stopTypewriterTimers();
+    if (this.els.input && !this.els.input.value && !this._isVoiceActive()) {
       this.els.input.placeholder = "";
     }
   }
@@ -1764,17 +1939,22 @@ export class Search {
       const selectProvider = () => {
         if (this._customSearchDragOccurred) return;
         this.setProvider(p.id, type);
-        if (p.id === "perplexity") this.recordPerplexityUse();
         this.closeDropdown();
       };
       makeKeyboardInteractive(div, selectProvider, `Use ${p.name}`);
       div.setAttribute("role", "option");
       div.setAttribute("aria-selected", String(p.id === this.current.id));
 
-      const img = document.createElement("img");
-      img.className = "ydd-asset-image";
-      img.src = this._getProviderIconUrl(p.icon);
-      img.alt = p.name;
+      const src = this._getProviderImage(p);
+      let img;
+      if (src) {
+        img = document.createElement("img");
+        img.className = "ydd-asset-image";
+        img.src = src;
+        img.alt = p.name;
+      } else {
+        img = createLetterIcon(p.name, "ydd-letter-icon dropdown-letter");
+      }
 
       const span = document.createElement("span");
       span.className = "custom-search-provider-name";
@@ -1865,7 +2045,7 @@ export class Search {
 
         const editButton = document.createElement("button");
         editButton.type = "button";
-        editButton.className = "custom-search-edit";
+        editButton.className = "ydd-button ydd-button--icon custom-search-edit";
         editButton.classList.toggle("hidden", !this.customSearchEditMode);
         editButton.setAttribute("aria-label", `Edit ${p.name}`);
         editButton.title = `Edit ${p.name}`;
@@ -1884,7 +2064,8 @@ export class Search {
 
         const deleteButton = document.createElement("button");
         deleteButton.type = "button";
-        deleteButton.className = "custom-search-delete";
+        deleteButton.className =
+          "ydd-button ydd-button--icon ydd-button--danger-hover custom-search-delete";
         deleteButton.classList.toggle("hidden", !this.customSearchEditMode);
         deleteButton.setAttribute("aria-label", `Delete ${p.name}`);
         deleteButton.title = `Delete ${p.name}`;
@@ -1912,17 +2093,6 @@ export class Search {
         });
         actionGroup.append(editButton, deleteButton);
         div.appendChild(actionGroup);
-      }
-
-      if (
-        p.id === "perplexity" &&
-        (Number(state.get("perplexityUseCount")) || 0) < 1
-      ) {
-        const badge = document.createElement("span");
-        badge.className = "search-new-badge";
-        badge.textContent = "NEW";
-        badge.setAttribute("aria-label", "New");
-        div.appendChild(badge);
       }
 
       div.addEventListener("click", selectProvider);
@@ -2081,11 +2251,14 @@ export class Search {
   }
 
   deleteCustomSearchEngine(id) {
-    const current = state.get("customSearchEngines") || [];
-    const next = current.filter((provider) => provider.id !== id);
-    if (
-      next.length === current.length || !state.set("customSearchEngines", next)
-    ) return false;
+    let next = null;
+    const saved = state.update("customSearchEngines", (current) => {
+      const retained = current.filter((provider) => provider.id !== id);
+      if (retained.length === current.length) return undefined;
+      next = retained;
+      return retained;
+    });
+    if (!saved || !next) return false;
 
     if (this.current.id === id) {
       this.current = this.getValidProvider(CONFIG.defaults.searchProvider);
@@ -2102,18 +2275,13 @@ export class Search {
 
   reorderCustomSearchEngines(sourceId, targetId) {
     if (!sourceId || !targetId || sourceId === targetId) return false;
-    const current = [...(state.get("customSearchEngines") || [])];
-    const sourceIndex = current.findIndex((provider) =>
-      provider.id === sourceId
-    );
-    const targetIndex = current.findIndex((provider) =>
-      provider.id === targetId
-    );
-    if (sourceIndex < 0 || targetIndex < 0) return false;
-
-    const [moved] = current.splice(sourceIndex, 1);
-    current.splice(targetIndex, 0, moved);
-    return state.set("customSearchEngines", current);
+    let moved = false;
+    const saved = state.update("customSearchEngines", (current) => {
+      const next = moveItem(current || [], sourceId, targetId);
+      moved = Boolean(next);
+      return next;
+    });
+    return saved && moved;
   }
 
   openCustomSearchEngineModal(editProvider = null) {
@@ -2189,6 +2357,7 @@ export class Search {
       labelRow.append(label, count);
       const input = document.createElement("input");
       input.type = inputType;
+      input.className = "ydd-field";
       input.placeholder = placeholder;
       input.autocomplete = "off";
       input.spellcheck = false;
@@ -2205,7 +2374,7 @@ export class Search {
     const nameField = createField(
       "Name",
       "text",
-      "e.g. Ecosia",
+      "e.g. Startpage",
       MAX_CUSTOM_SEARCH_NAME_LENGTH,
     );
     const urlField = createField(
@@ -2228,10 +2397,12 @@ export class Search {
     const queryOptions = document.createElement("div");
     queryOptions.className = "ydd-search-query-options";
     const customParamRow = document.createElement("div");
-    customParamRow.className = "ydd-search-custom-param-row";
+    customParamRow.className =
+      "ydd-search-custom-param-row ydd-field-group";
     const customParamInput = document.createElement("input");
     customParamInput.type = "text";
-    customParamInput.className = "ydd-search-query-custom-input";
+    customParamInput.className =
+      "ydd-field ydd-field--compact ydd-search-query-custom-input";
     customParamInput.placeholder = "Custom parameter";
     customParamInput.maxLength = MAX_CUSTOM_SEARCH_QUERY_PARAM_LENGTH;
     customParamInput.autocomplete = "off";
@@ -2240,7 +2411,7 @@ export class Search {
     const customParamAddButton = document.createElement("button");
     customParamAddButton.type = "button";
     customParamAddButton.className =
-      "settings-button ydd-search-query-add-button";
+      "ydd-button ydd-button--compact ydd-search-query-add-button";
     customParamAddButton.textContent = "Add";
     customParamRow.append(customParamInput, customParamAddButton);
     const customParamError = document.createElement("span");
@@ -2266,11 +2437,11 @@ export class Search {
     actions.className = "ydd-add-tool-actions";
     const cancelButton = document.createElement("button");
     cancelButton.type = "button";
-    cancelButton.className = "settings-button ydd-add-tool-cancel";
+    cancelButton.className = "ydd-button ydd-add-tool-cancel";
     cancelButton.textContent = "Cancel";
     const addButton = document.createElement("button");
     addButton.type = "submit";
-    addButton.className = "settings-button";
+    addButton.className = "ydd-button ydd-button--primary";
     addButton.textContent = isEditing ? "Save" : "Add";
     actions.append(cancelButton, addButton);
 
@@ -2346,6 +2517,7 @@ export class Search {
         label.className = "ydd-search-query-option";
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
+        checkbox.className = "ydd-check";
         checkbox.value = param;
         checkbox.checked = selected.size ? selected.has(param) : index === 0;
         const text = document.createElement("span");
@@ -2363,7 +2535,7 @@ export class Search {
       ) {
         customParamError.textContent =
           "Use a parameter name beginning with a letter; letters, numbers, ., _, and - are allowed.";
-        customParamInput.classList.add("is-invalid");
+        customParamInput.setAttribute("aria-invalid", "true");
         return;
       }
       if (
@@ -2372,12 +2544,12 @@ export class Search {
       ) {
         customParamError.textContent =
           `You can add up to ${MAX_CUSTOM_SEARCH_QUERY_PARAMS} query parameters.`;
-        customParamInput.classList.add("is-invalid");
+        customParamInput.setAttribute("aria-invalid", "true");
         return;
       }
       customQueryParams.add(parameter);
       customParamInput.value = "";
-      customParamInput.classList.remove("is-invalid");
+      customParamInput.setAttribute("aria-invalid", "false");
       customParamError.textContent = "";
       renderQueryOptions();
       const checkbox = [...queryOptions.querySelectorAll("input")]
@@ -2429,7 +2601,7 @@ export class Search {
     const closeModal = (immediate = false) => {
       if (closing) return;
       closing = true;
-      document.removeEventListener("keydown", keyHandler, true);
+      release();
       overlay.classList.remove("is-open");
       const remove = () => {
         if (overlay.isConnected) overlay.remove();
@@ -2440,37 +2612,22 @@ export class Search {
       if (immediate) remove();
       else window.setTimeout(remove, 220);
     };
-    const keyHandler = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeModal();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = modal.querySelectorAll(
-        "button, input, [tabindex]:not([tabindex='-1'])",
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
+    const release = openModalLayer(modal, { dismiss: () => closeModal() });
 
     this.customSearchModal = {
       overlay,
       close: (immediate = false) => closeModal(immediate),
     };
     if (iconData) {
-      const preview = document.createElement("img");
-      preview.src = iconData;
-      preview.alt = "Current icon preview";
-      iconPreview.replaceChildren(preview);
+      const currentIcon = getItemIcon(editProvider);
+      if (currentIcon) {
+        const preview = document.createElement("img");
+        preview.src = currentIcon;
+        preview.alt = "Current icon preview";
+        iconPreview.replaceChildren(preview);
+      } else {
+        iconPreview.replaceChildren(createLetterIcon(editProvider.name));
+      }
       iconHint.textContent = "Change icon";
     }
     renderQueryOptions();
@@ -2483,7 +2640,7 @@ export class Search {
       addCustomQueryParameter();
     });
     customParamInput.addEventListener("input", () => {
-      customParamInput.classList.remove("is-invalid");
+      customParamInput.setAttribute("aria-invalid", "false");
       customParamError.textContent = "";
     });
     nameField.input.addEventListener("input", () => {
@@ -2546,7 +2703,7 @@ export class Search {
       event.preventDefault();
       if (isSubmitting || !validateFields()) return;
       isSubmitting = true;
-      addButton.disabled = true;
+      setBusy(addButton, true);
       try {
         const current = state.get("customSearchEngines") || [];
         if (!isEditing && current.length >= MAX_CUSTOM_SEARCH_ENGINES) {
@@ -2574,8 +2731,6 @@ export class Search {
                   text: "Cancel",
                   value: "cancel",
                   width: "120px",
-                  style:
-                    "background: var(--bg-interactive); color: var(--text-primary);",
                 },
               ],
             );
@@ -2598,12 +2753,24 @@ export class Search {
           queryParams,
           queryParam: queryParams[0],
         };
-        const next = isEditing
-          ? current.map((
-            item,
-          ) => (item.id === editProvider.id ? provider : item))
-          : [...current, provider];
-        if (!state.set("customSearchEngines", next)) {
+        // Applied to the list as stored now: it may have changed while the
+        // dialog was open. An engine deleted meanwhile stays deleted.
+        let full = false;
+        const saved = state.update("customSearchEngines", (stored = []) => {
+          if (isEditing) {
+            return stored.map((item) =>
+              item.id === editProvider.id ? provider : item
+            );
+          }
+          full = stored.length >= MAX_CUSTOM_SEARCH_ENGINES;
+          return full ? undefined : [...stored, provider];
+        });
+        if (full) {
+          formError.textContent =
+            `You can add up to ${MAX_CUSTOM_SEARCH_ENGINES} custom search engines.`;
+          return;
+        }
+        if (!saved) {
           formError.textContent =
             "The search engine could not be saved. Check browser storage.";
           return;
@@ -2622,20 +2789,14 @@ export class Search {
           "The search engine could not be saved.";
       } finally {
         isSubmitting = false;
-        addButton.disabled = false;
+        setBusy(addButton, false);
       }
     });
 
-    document.addEventListener("keydown", keyHandler, true);
     window.requestAnimationFrame(() => {
       overlay.classList.add("is-open");
+      if (!closing) nameField.input.focus({ preventScroll: true });
     });
-  }
-
-  recordPerplexityUse() {
-    if ((Number(state.get("perplexityUseCount")) || 0) >= 1) return;
-    if (!state.set("perplexityUseCount", 1)) return;
-    this.renderProviderDropdown();
   }
 
   setProvider(id, type) {
@@ -2644,16 +2805,19 @@ export class Search {
     this.updateUI();
     this.updateButtons();
     this.renderProviderDropdown();
+    completeDefaultTask("wt-engine");
   }
 
   updateUI() {
     const provider = this.getProvider(this.current.id, this.current.type);
     if (provider) {
-      const googleAiActive = provider.id === GOOGLE_PROVIDER_ID &&
-        this.current.type === "engines" &&
-        this._isGoogleAiActive();
-      this.els.providerIcon.src = this._getProviderIconUrl(
-        this._getProviderIconAsset(provider, this.current.type),
+      const googleAiActive = this._isGoogleAiSelected();
+      this._showCurrentProviderIcon(
+        this._getProviderImage(
+          provider,
+          this._getProviderIconAsset(provider, this.current.type),
+        ),
+        provider.name,
       );
       this.els.providerIcon.alt = googleAiActive
         ? `${provider.name} AI Search`
@@ -2673,7 +2837,8 @@ export class Search {
     const hasText = this.els.input.value.trim().length > 0;
     const provider = this.getProvider(this.current.id, this.current.type);
 
-    if (hasText) {
+    // The browser's engine has no address to open, so the button stays Search.
+    if (hasText || this.current.id === BROWSER_SEARCH_ID) {
       this.els.searchBtn.classList.remove("hidden");
       this.els.openBtn.classList.add("hidden");
     } else {
@@ -2681,13 +2846,21 @@ export class Search {
       this.els.openBtn.classList.remove("hidden");
 
       if (provider) {
+        const aiMode = this._isGoogleAiSelected();
         this.els.openBtn.textContent = "Open";
-        this.els.openBtn.title = `Open ${provider.name}`;
+        // The button reads "Open"; its name says what that opens.
+        const label = aiMode
+          ? "Open Google AI Mode"
+          : `Open ${provider.name}`;
+        this.els.openBtn.title = label;
+        this.els.openBtn.setAttribute("aria-label", label);
         this.els.openBtn.onclick = () => {
-          const urlObj = new URL(provider.url);
+          const url = aiMode
+            ? GOOGLE_AI_MODE_URL
+            : new URL(provider.url).origin;
           const targets = state.get("linkTargets") ||
             CONFIG.defaults.linkTargets;
-          window.open(urlObj.origin, targets.searchOpen || "_blank");
+          openLink(url, targets.searchOpen);
         };
       }
     }
@@ -2720,8 +2893,25 @@ export class Search {
     if (!dropdown?.classList.contains("search-dropdown-overlay")) return;
 
     const formRect = this.els.form.getBoundingClientRect();
-    dropdown.style.top = `${Math.round(formRect.bottom + 3)}px`;
+    dropdown.style.top = `${Math.round(this._fitList(dropdown, formRect, 3))}px`;
     dropdown.style.left = `${Math.round(formRect.left + 15)}px`;
+  }
+
+  // Keeps a floating list inside the window: below its anchor, or above it where
+  // there is more room, scrolling if it fits neither way. Returns its top.
+  _fitList(list, anchor, gap) {
+    list.style.maxHeight = "";
+    list.style.overflowY = "";
+    const height = list.offsetHeight;
+    const below = window.innerHeight - anchor.bottom - gap - 8;
+    const above = anchor.top - gap - 8;
+    const flip = height > below && above > below;
+    const room = Math.max(0, flip ? above : below);
+    if (height > room) {
+      list.style.maxHeight = `${room}px`;
+      list.style.overflowY = "auto";
+    }
+    return flip ? anchor.top - gap - Math.min(height, room) : anchor.bottom + gap;
   }
 
   _unmountProviderDropdownOverlay() {
@@ -2731,6 +2921,8 @@ export class Search {
     dropdown.classList.remove("search-dropdown-overlay");
     dropdown.style.removeProperty("top");
     dropdown.style.removeProperty("left");
+    dropdown.style.removeProperty("max-height");
+    dropdown.style.removeProperty("overflow-y");
 
     const parent = this._dropdownHomeParent;
     const nextSibling = this._dropdownHomeNextSibling;
@@ -2749,6 +2941,8 @@ export class Search {
     this._mountProviderDropdownOverlay();
     this.els.dropdown.classList.remove("closing");
     this.els.dropdown.classList.remove("hidden");
+    // Its height is known only now that it is shown.
+    this._positionProviderDropdownOverlay();
     this.els.dropdown.setAttribute("aria-hidden", "false");
     this.els.providerBtn.classList.add("is-open");
     this.els.providerBtn.setAttribute("aria-expanded", "true");
@@ -2833,7 +3027,7 @@ export class Search {
 
     this.els.providerBtn.classList.remove("is-open");
 
-    if (state.get("disableAnimations") === true) {
+    if (prefersReducedMotion()) {
       this.els.dropdown.classList.add("hidden");
       this.els.dropdown.setAttribute("aria-hidden", "true");
       this.els.providerBtn.setAttribute("aria-expanded", "false");
@@ -2870,16 +3064,18 @@ export class Search {
   handleSubmit(e) {
     if (e.preventDefault) e.preventDefault();
     const query = this.els.input.value.trim();
-    if (!query) return;
+    if (!query) {
+      // Search stays on screen for Browser Default with nothing typed.
+      if (this.current.id === BROWSER_SEARCH_ID) this.els.input.focus();
+      return;
+    }
 
     const provider = this.getProvider(this.current.id, this.current.type);
     if (!provider) return;
 
     this._markGoogleAiSearchUsed(provider);
     this.saveSearch(query, this.current.id);
-    const url = this.buildProviderUrl(provider, query);
-
-    window.location.href = url;
+    this._runSearch(provider, query);
   }
 }
-// [src/modules/search.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/search.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

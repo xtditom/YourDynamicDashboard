@@ -3,7 +3,7 @@
   background-color: var(--bg-secondary);
   border-radius: 24px;
   width: 510px;
-  max-width: 90vw;
+  max-width: min(90vw, 100%);
 }
 
 #weather-widget {
@@ -11,6 +11,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  position: relative;
   transition:
     opacity 1s ease-out,
     transform 0.85s ease-out;
@@ -19,9 +20,44 @@ body:not(.loaded) #weather-widget {
   opacity: 0;
   transform: translateY(-30px);
 }
+/* Age of a forecast that could not be refreshed. In the card's bottom padding,
+   so that nothing moves when it appears. */
+#weather-updated {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 0.3rem;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: var(--text-secondary);
+}
+/* Shown where the note would be while weather updates are not allowed */
+#weather-consent-btn {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 0.2rem;
+  padding: 0.1rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+#weather-consent-btn:hover {
+  color: var(--text-primary);
+}
+#weather-consent-btn:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
 .weather-details {
   text-align: left;
   flex-grow: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 #weather-condition {
   font-weight: 500;
@@ -53,6 +89,7 @@ body:not(.loaded) #weather-widget {
 }
 .weather-extra-info {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 .info-box {
@@ -61,10 +98,23 @@ body:not(.loaded) #weather-widget {
   padding: 0.25rem 0.75rem;
   border-radius: 12px;
   font-size: 0.875rem;
+  max-width: 100%;
+}
+#feels-like-temp {
+  overflow-wrap: normal;
+}
+/* A long city name is shortened; the full name is in its tooltip. */
+#location {
+  flex: 1 1 4rem;
+  max-width: max-content;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .weather-current {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   margin-left: 2rem;
 }
@@ -111,33 +161,19 @@ html[data-font-family="lexend"] #current-temp {
   color: var(--text-primary);
 }
 .weather-setup-controls {
-  display: flex;
-  gap: 10px;
-  align-items: stretch;
   width: 100%;
 }
-#widget-location-input {
-  flex: 3;
-  padding: 12px 16px;
-  border-radius: 8px;
-  border: none;
-  background: var(--bg-interactive);
-  color: var(--text-primary);
-  outline: none;
-  font-family: inherit;
-  font-size: 1rem;
+/* A large field with Save and detect-location beside it */
+.weather-setup-controls > * {
+  --control-height: 40px;
+  --control-radius: 10px;
 }
-#widget-location-input::placeholder {
-  color: var(--text-placeholder);
+#widget-save-btn {
+  min-width: 4.5rem;
 }
 #widget-gps-btn {
-  flex: 1;
+  width: 40px;
   padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  cursor: pointer;
 }
 
 #quote-widget {
@@ -147,8 +183,7 @@ html[data-font-family="lexend"] #current-temp {
   justify-content: center;
   align-items: center;
   text-align: center;
-  height: 140px;
-  overflow: hidden;
+  min-height: 140px;
   opacity: 0;
 }
 #quote-widget.quote-dropdown-fade-in {
@@ -169,12 +204,16 @@ html[data-font-family="lexend"] #current-temp {
   margin-bottom: 0.5rem;
   color: var(--text-primary);
   line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   transition: opacity 0.5s ease-in-out;
 }
 #quote-author {
   font-size: 0.9rem;
   color: var(--text-secondary);
   font-weight: 400;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   transition: opacity 0.5s ease-in-out;
 }
 .quote-fading {
@@ -234,6 +273,7 @@ body:not(.loaded) #search-form {
 
 #search-input {
   flex-grow: 1;
+  min-width: 0;
   border: none;
   background-color: transparent;
   color: var(--text-primary);
@@ -255,20 +295,19 @@ html[data-font-family="lexend"] #search-input::placeholder {
   font-family: "Lexend", sans-serif;
   font-weight: 400;
 }
+/* Search and Open: pills at the end of the search bar */
 .search-btn {
-  background-color: var(--bg-tertiary);
-  color: var(--text-primary);
-  border: 0px solid var(--border-color);
-  border-radius: 18px;
-  padding: 0.5rem 1.5rem;
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.5s ease-in-out;
-  text-decoration: none;
+  --control-height: 2.25rem;
 }
-.search-btn:hover {
-  background-color: var(--bg-interactive-hover);
+.ydd-button.search-btn {
+  padding: 0 1.5rem;
+  font-size: 1rem;
+}
+
+/* A quiet edge while the search bar is being typed in */
+#search-form:has(#search-input:focus) {
+  outline: 1px solid color-mix(in srgb, var(--text-primary) 40%, transparent);
+  outline-offset: -1px;
 }
 
 #voice-search-btn {
@@ -312,7 +351,7 @@ html[data-font-family="lexend"] #search-input::placeholder {
   width: 480px;
   background-color: var(--bg-secondary);
   border-radius: 14px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--popup-shadow);
   padding: 0;
   z-index: 1000;
   border: 1px solid var(--border-color);
@@ -337,14 +376,6 @@ html[data-font-family="lexend"] #search-input::placeholder {
 
 #search-dropdown.hidden {
   display: none;
-}
-html.disable-animations #search-dropdown:not(.hidden) {
-  animation: none !important;
-  opacity: 1 !important;
-  transition: none !important;
-}
-html.disable-animations #search-dropdown.closing {
-  opacity: 0 !important;
 }
 .dropdown-grid {
   display: grid;
@@ -382,19 +413,6 @@ html.disable-animations #search-dropdown.closing {
   border-left-color: var(--accent-color);
   background-color: var(--bg-interactive);
   font-weight: 500;
-}
-.search-new-badge {
-  margin-left: auto;
-  padding: 0.1rem 0.28rem;
-  border: 1px solid #141414;
-  border-radius: 4px;
-  background: #ffe05b;
-  color: #141414;
-  font-size: 0.52rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.1;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 .google-ai-badge {
   appearance: none;
@@ -508,32 +526,12 @@ html.disable-animations #search-dropdown.closing {
   margin-left: auto;
   flex: 0 0 auto;
 }
-.custom-search-edit,
-.custom-search-delete {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: #ef4444;
-  cursor: pointer;
+/* Edit and delete on a custom engine: small icon buttons */
+.custom-search-actions .ydd-button {
+  --control-height: 24px;
+  --control-radius: 5px;
 }
-.custom-search-edit {
-  color: var(--text-primary);
-}
-.custom-search-edit:hover {
-  background: var(--bg-hover-translucent);
-  color: var(--accent-color);
-}
-.custom-search-delete:hover {
-  background: rgba(239, 68, 68, 0.16);
-}
-.custom-search-edit svg,
-.custom-search-delete svg {
+.custom-search-actions svg {
   display: block;
   width: 16px;
   height: 16px;
@@ -616,6 +614,46 @@ html.disable-animations #search-dropdown.closing {
   text-align: left;
 }
 
+/* Four tasks or more. */
+#pinned-tasks-widget.compact {
+  padding-block: 1rem;
+}
+#pinned-tasks-widget.compact li {
+  padding: 1px 0;
+}
+
+/* Welcome tasks: how far along, and the way out. */
+.welcome-tasks-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.welcome-tasks-footer.hidden {
+  display: none;
+}
+.welcome-tasks-skip {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.welcome-tasks-skip:hover {
+  color: var(--text-primary);
+}
+.welcome-tasks-skip:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
 .pinned-task-dot {
   display: none;
 }
@@ -624,35 +662,17 @@ html.disable-animations #search-dropdown.closing {
   word-break: break-word;
 }
 
-#history-modal-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 1rem;
-  color: var(--text-primary);
-  opacity: 0.65;
-  padding: 0 4px;
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
-  line-height: 1;
-}
-#history-modal-btn:hover {
-  opacity: 1;
-  transform: scale(1.2);
-}
-
 /* Search history quick dropdown */
 #sh-quick-dropdown {
   position: fixed;
   z-index: 90;
   list-style: none;
   margin: 24px 0 0;
-  padding: 6px 0;
+  padding: 6px;
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  border-radius: 12px;
+  box-shadow: var(--popup-shadow);
   max-height: min(365px, 60vh);
   overflow-x: hidden;
   overflow-y: auto;
@@ -674,15 +694,10 @@ html.disable-animations #search-dropdown.closing {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
   cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-#sh-quick-dropdown li:hover {
-  background-color: var(--bg-hover-translucent);
 }
 #sh-quick-dropdown .sh-suggestion-section {
-  padding: 8px 14px 4px;
+  padding: 4px 10px;
   color: var(--text-secondary);
   cursor: default;
   font-size: 0.7rem;
@@ -691,12 +706,38 @@ html.disable-animations #search-dropdown.closing {
   line-height: 1.2;
   text-transform: uppercase;
 }
-#sh-quick-dropdown .sh-suggestion-section:hover {
-  background-color: transparent;
+#sh-quick-dropdown .sh-suggestion-row {
+  padding: 8px 10px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
 }
-#sh-quick-dropdown .sh-suggestion-row.is-active,
 #sh-quick-dropdown .sh-suggestion-row:hover {
-  background-color: var(--bg-hover-translucent);
+  background-color: color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+/* The row the arrow keys are on: a stronger tint and the focus ring. */
+#sh-quick-dropdown .sh-suggestion-row.is-active {
+  background-color: color-mix(in srgb, var(--text-primary) 15%, transparent);
+  outline: 2px solid var(--control-focus, var(--text-primary));
+  outline-offset: -2px;
+}
+#sh-quick-dropdown .sh-suggestion-row:active {
+  background-color: color-mix(in srgb, var(--text-primary) 22%, transparent);
+}
+
+/* The provider menu's rows: one pressed state and one focus ring, drawn inside
+   the row so that neighbours don't cover it */
+.dropdown-item:active {
+  background-color: color-mix(
+    in srgb,
+    var(--bg-interactive-hover),
+    var(--text-primary) 10%
+  );
+}
+.dropdown-item:focus-visible,
+.dropdown-add-custom-item:focus-visible,
+.dropdown-section-action:focus-visible {
+  outline: 2px solid var(--control-focus, var(--text-primary));
+  outline-offset: -2px;
 }
 #sh-quick-dropdown img {
   flex-shrink: 0;
@@ -725,21 +766,14 @@ html.disable-animations #search-dropdown.closing {
   flex-shrink: 0;
 }
 
-.sh-full-history-btn {
-  display: flex !important;
-  align-items: center;
+/* A shared button (controls.css) across the foot of the list */
+#sh-quick-dropdown .sh-full-history-btn {
   justify-content: center;
-  padding: 10px 14px !important;
-  cursor: pointer;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--accent-color);
-  border-top: 1px solid var(--border-color);
-  letter-spacing: 0.02em;
-  transition: background-color 0.15s ease;
+  margin-top: 6px;
 }
-.sh-full-history-btn:hover {
-  background-color: var(--bg-hover-translucent);
+#sh-quick-dropdown .sh-full-history-btn.is-active {
+  outline: 2px solid var(--_focus);
+  outline-offset: 2px;
 }
 
-/* [css/widgets.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/widgets.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */

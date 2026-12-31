@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "YourDynamicDashboard",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "A dynamic and personalized new tab dashboard.",
   "author": "Ditom Baroi Antu",
   "homepage_url": "https://github.com/xtditom/YourDynamicDashboard",
   "short_name": "YDD",
-  "permissions": ["geolocation"],
+  "permissions": ["geolocation", "search"],
   "optional_permissions": ["topSites"],
   "optional_host_permissions": [
     "https://feeds.bbci.co.uk/*",
@@ -19,12 +19,17 @@
   "chrome_url_overrides": {
     "newtab": "index.html"
   },
+  "background": {
+    "scripts": ["src/background.js"],
+    "type": "module"
+  },
   "browser_specific_settings": {
     "gecko": {
       "id": "your-dynamic-dashboard@ditom.com",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
-        "required": ["none"]
+        "required": ["none"],
+        "optional": ["locationInfo", "browsingActivity", "searchTerms"]
       }
     }
   },

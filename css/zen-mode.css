@@ -79,21 +79,16 @@
   top: 0.65rem;
   right: 0.65rem;
   width: 2rem;
-  height: 2rem;
-  border: 0;
-  border-radius: 50%;
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
-  font-family: inherit;
+  padding: 0;
   font-size: 1.25rem;
-  font-weight: 600;
   line-height: 1;
-  cursor: pointer;
   opacity: 0.35;
+  --control-height: 2rem;
+  --control-radius: 999px;
 }
 
 .zen-notice-close:disabled {
-  cursor: not-allowed;
+  opacity: 0.35;
 }
 
 .zen-mode-notice.close-unlocked .zen-notice-close {
@@ -102,34 +97,12 @@
 
 .zen-notice-understand {
   justify-self: start;
-  padding: 0.55rem 0.85rem;
-  border: 0;
-  border-radius: 7px;
-  background: var(--accent-color);
-  color: var(--bg-primary);
-  font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
 }
 
+/* Once acknowledged it says so, and stays readable. */
 .zen-notice-understand:disabled {
   cursor: default;
   opacity: 0.75;
-}
-
-/* Custom-background readability */
-body.has-custom-bg .zen-notice-understand {
-  background: #ffffff !important;
-  color: #111111 !important;
-  border: 1px solid #111111;
-  text-shadow: none;
-}
-
-body.has-custom-bg .zen-notice-understand:hover {
-  background: #f0f0f0 !important;
-  color: #000000 !important;
 }
 
 @media (max-width: 600px) {
@@ -140,4 +113,4 @@ body.has-custom-bg .zen-notice-understand:hover {
   }
 }
 
-/* [css/zen-mode.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/zen-mode.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */

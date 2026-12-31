@@ -2,12 +2,14 @@
 
 /* Shortcut bar */
 #shortcuts-container {
+  --shortcut-size: 52px;
+  --shortcut-gap: 0.75rem;
   position: absolute;
   bottom: 2rem;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 0.75rem;
+  gap: var(--shortcut-gap);
   flex-wrap: wrap;
   justify-content: center;
   width: min(92vw, 760px);
@@ -19,13 +21,17 @@
 #shortcuts-container.position-bottom {
   flex-wrap: wrap-reverse;
 }
+/* Columns of up to 12; shortcutLayout.js lowers that in a short window, and
+   sets the width the columns take. */
 #shortcuts-container.position-left,
 #shortcuts-container.position-right {
   top: 50%;
   bottom: auto;
   width: auto;
-  max-width: calc(100vw - 4rem);
-  height: calc(12 * 52px + 11 * 0.75rem);
+  height: calc(
+    var(--shortcut-rows, 12) * var(--shortcut-size) +
+    (var(--shortcut-rows, 12) - 1) * var(--shortcut-gap)
+  );
   flex-direction: column;
   flex-wrap: wrap;
   transform: translateY(-50%);
@@ -38,6 +44,60 @@
   left: auto;
   right: 2rem;
   flex-wrap: wrap-reverse;
+}
+
+/* More shortcuts than the window can show: the bar scrolls. */
+#shortcuts-container.is-scrolling {
+  max-height: var(--shortcut-max-height);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-interactive) transparent;
+}
+/* A scrolling side bar is a grid: wrapped columns cannot scroll down. */
+#shortcuts-container.position-left.is-scrolling,
+#shortcuts-container.position-right.is-scrolling {
+  height: auto;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--shortcut-size);
+  grid-template-rows: repeat(var(--shortcut-rows), var(--shortcut-size));
+}
+/* The first column is the one at the edge. */
+#shortcuts-container.position-right.is-scrolling {
+  direction: rtl;
+}
+#shortcuts-container.position-right.is-scrolling .shortcut-item {
+  direction: ltr;
+}
+#shortcuts-container.position-top.is-scrolling,
+#shortcuts-container.position-bottom.is-scrolling {
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+/* Firefox draws its thin scroll bar over the icons, where it takes their
+   clicks, or, set to give it room, gives a side bar none. */
+@supports (-moz-orient: vertical) {
+  #shortcuts-container.position-left.is-scrolling,
+  #shortcuts-container.position-right.is-scrolling {
+    padding-inline-end: 12px;
+  }
+  #shortcuts-container.position-top.is-scrolling,
+  #shortcuts-container.position-bottom.is-scrolling {
+    padding-inline: 12px;
+  }
+}
+/* A scrolling bar would cut its labels off, so one outside it is used. */
+#shortcuts-container.is-scrolling .shortcut-label {
+  display: none;
+}
+.shortcut-label.shortcut-floating-label {
+  position: fixed;
+  bottom: auto;
+  opacity: 1;
+  visibility: visible;
+  z-index: 200;
 }
 .shortcut-item {
   opacity: 0;
@@ -80,8 +140,8 @@ body.loaded #shortcuts-container.position-right .shortcut-item {
 
 .shortcut-icon {
   background-color: var(--bg-tertiary);
-  width: 52px;
-  height: 52px;
+  width: var(--shortcut-size, 52px);
+  height: var(--shortcut-size, 52px);
   border-radius: 50%;
   display: flex;
   justify-content: center;
@@ -93,6 +153,14 @@ body.loaded #shortcuts-container.position-right .shortcut-item {
   background-color: var(--bg-interactive);
 }
 
+/* Shown when a shortcut's icon cannot be loaded. */
+.shortcut-fallback-text {
+  color: var(--text-primary);
+  /* Large bold text, also where the root font size is 14px or 12px. */
+  font-size: max(1.2rem, 19px);
+  font-weight: 700;
+}
+
 .shortcut-item:hover,
 .shortcut-item:focus-visible {
   z-index: 30;
@@ -102,6 +170,13 @@ body.loaded #shortcuts-container.position-right .shortcut-item {
   filter: grayscale(0%);
   opacity: 1;
   transform: scale(1.1);
+}
+
+.shortcut-item.is-unsupported {
+  cursor: not-allowed;
+}
+.shortcut-item.is-unsupported .shortcut-icon {
+  opacity: 0.45;
 }
 
 .shortcut-label {
@@ -170,6 +245,37 @@ body.loaded #shortcuts-container.position-right .shortcut-item {
   transition: all 0.25s ease-in-out;
 }
 
+/* A letter where an item has no icon it may load, in the icon's own box. */
+.ydd-letter-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-primary);
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+.app-icon.ydd-letter-icon {
+  font-size: 1.6rem;
+}
+.ai-tool-icon .ydd-letter-icon {
+  width: 100%;
+  height: 100%;
+  font-size: 1.1rem;
+}
+.provider-letter {
+  width: 24px;
+  height: 24px;
+  font-size: 1.1rem;
+}
+.dropdown-letter {
+  width: 20px;
+  height: 20px;
+  font-size: 1rem;
+}
+
 /* Shortcut editor */
 .shortcut-editor-item {
   display: flex;
@@ -213,50 +319,18 @@ body.gradient-light .shortcut-editor-item .icon-container:hover .icon {
   flex-direction: column;
   gap: 6px;
   flex-grow: 1;
+  min-width: 0;
 }
-.shortcut-editor-item input {
-  width: 100%;
-  background-color: var(--form-control-bg);
-  border: 1px solid var(--form-control-border);
-  color: var(--form-control-text);
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 0.85rem;
-  outline: none;
-  transition: border-color 0.2s;
-}
-.shortcut-editor-item input:focus {
-  border-color: var(--accent-color);
-  background-color: var(--bg-secondary);
+.shortcut-unsupported-note {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
 }
 .shortcut-editor-item .actions {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.shortcut-editor-item .action-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-secondary);
-  padding: 4px;
-  transition:
-    color 0.2s,
-    transform 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.shortcut-editor-item .action-btn:hover {
-  color: var(--text-primary);
-  transform: scale(1.1);
-}
-.shortcut-editor-item .action-btn.delete:hover {
-  color: #e53e3e;
-}
-
 /* Add-shortcut forms */
-#add-shortcut-form,
 #fs-add-shortcut-form {
   border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
   padding-top: 1.25rem;
@@ -266,9 +340,7 @@ body.gradient-light .shortcut-editor-item .icon-container:hover .icon {
   align-items: center;
   width: 100%;
 }
-#add-shortcut-form .settings-header,
-#fs-add-shortcut-form .settings-header,
-#fs-add-shortcut-form h3 {
+#fs-add-shortcut-form .settings-header {
   font-size: 1rem;
   font-weight: 700;
   color: var(--text-primary);
@@ -277,7 +349,6 @@ body.gradient-light .shortcut-editor-item .icon-container:hover .icon {
   margin-top: 0.25rem;
   letter-spacing: 0.02em;
 }
-#add-shortcut-form .add-shortcut-inputs,
 #fs-add-shortcut-form .add-shortcut-inputs {
   display: flex;
   flex-direction: column;
@@ -286,77 +357,34 @@ body.gradient-light .shortcut-editor-item .icon-container:hover .icon {
   width: 100%;
   max-width: 480px;
 }
-#add-shortcut-form input,
-#fs-add-shortcut-form input {
-  width: 100%;
-  box-sizing: border-box;
-  background-color: var(--form-control-bg, var(--bg-interactive));
-  color: var(--form-control-text, var(--text-primary)) !important;
-  caret-color: var(--accent-color, #ffffff);
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  border: 1px solid var(--form-control-border, var(--border-color));
-  outline: none;
-  font-size: 0.9rem;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color
-    0.2s ease;
-}
-#add-shortcut-form input:focus,
-#fs-add-shortcut-form input:focus {
-  border-color: var(--accent-color);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
-}
-#add-shortcut-form input::placeholder,
-#fs-add-shortcut-form input::placeholder {
-  color: var(--form-control-placeholder, var(--text-secondary,
-    var(--text-placeholder, #b8c0cc))) !important;
-  opacity: 1;
-  font-size: 0.88rem;
-}
-#add-shortcut-form button,
-#fs-add-shortcut-form button {
-  width: 100%;
-  max-width: 480px;
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  background-color: var(--form-control-bg, var(--bg-interactive, rgba(255, 255,
-    255, 0.08)));
-  color: var(--form-control-text, var(--accent-color));
-  font-weight: 600;
-  font-size: 0.92rem;
-  border: 1px solid var(--form-control-border, transparent);
-  cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.1s ease, color 0.2s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-#add-shortcut-form button:hover,
-#fs-add-shortcut-form button:hover {
-  background-color: var(--bg-interactive-hover, var(--bg-tertiary, rgba(255,
-    255, 255, 0.14)));
-  transform: translateY(-1px);
-}
-#add-shortcut-form button:active,
-#fs-add-shortcut-form button:active {
-  transform: translateY(0);
-}
-
-body.gradient-mode-active.gradient-dark #custom-location-input::placeholder {
-  color: #ffffff;
-}
-body.gradient-mode-active:not(.gradient-dark) #custom-location-input::placeholder {
-  color: #000000;
-}
 
 /* Responsive shortcuts */
-@media (max-width: 500px), (max-height: 700px) {
+/* Beside the corner buttons, the bar stops short of them. */
+@media (max-width: 920px) {
+  #shortcuts-container.position-top,
+  #shortcuts-container.position-bottom {
+    width: min(760px, calc(100vw - 5rem - 96px));
+  }
+}
+
+/* A narrow window has no room for that, so the bar is lifted clear of them. */
+@media (max-width: 500px), (max-width: 920px) and (max-height: 700px) {
   #shortcuts-container {
     bottom: 7rem;
-    gap: 0.5rem;
   }
   #shortcuts-container.position-top {
     top: 7rem;
+  }
+  #shortcuts-container.position-top,
+  #shortcuts-container.position-bottom {
+    width: min(92vw, 760px);
+  }
+}
+
+@media (max-width: 500px), (max-height: 700px) {
+  #shortcuts-container {
+    --shortcut-size: 48px;
+    --shortcut-gap: 0.5rem;
   }
   #shortcuts-container.position-left {
     left: 0.75rem;
@@ -364,14 +392,6 @@ body.gradient-mode-active:not(.gradient-dark) #custom-location-input::placeholde
   #shortcuts-container.position-right {
     right: 0.75rem;
   }
-  #shortcuts-container.position-left,
-  #shortcuts-container.position-right {
-    height: calc(12 * 48px + 11 * 0.5rem);
-  }
-  .shortcut-icon {
-    width: 48px;
-    height: 48px;
-  }
 }
 
-/* [css/shortcuts.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/shortcuts.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */

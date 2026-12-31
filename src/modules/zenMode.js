@@ -13,15 +13,21 @@ export class ZenModeController {
     this.timers = [];
 
     this.apply(state.get("zenMode") === true);
-    this.unsubscribe = state.subscribe((key, value) => {
-      if (key === "zenMode") this.apply(value === true);
+    this.unsubscribe = state.subscribe((key, value, meta) => {
+      if (key === "zenMode") this.apply(value === true, meta?.remote);
     });
   }
 
-  apply(active) {
+  // `remote`: another tab switched it. Panels open here are left as they are,
+  // so that what is being typed in them is not lost, and no notice is shown.
+  apply(active, remote = false) {
     document.body.classList.toggle("zen-mode", active);
     document.documentElement.classList.remove("zen-mode-preload");
 
+    if (remote) {
+      if (!active) this.hideNotice();
+      return;
+    }
     if (active) this.closeBorderUi();
 
     if (active && state.get("zenNoticeAcknowledged") !== true) {
@@ -63,7 +69,7 @@ export class ZenModeController {
 
     const closeButton = document.createElement("button");
     closeButton.type = "button";
-    closeButton.className = "zen-notice-close";
+    closeButton.className = "ydd-button zen-notice-close";
     closeButton.textContent = "×";
     closeButton.disabled = true;
     closeButton.setAttribute("aria-label", "Close Zen Mode guidance");
@@ -84,7 +90,8 @@ export class ZenModeController {
 
     const understandButton = document.createElement("button");
     understandButton.type = "button";
-    understandButton.className = "zen-notice-understand hidden";
+    understandButton.className =
+      "ydd-button ydd-button--primary zen-notice-understand hidden";
     understandButton.textContent = "I understand";
 
     const timer = document.createElement("div");
@@ -141,4 +148,4 @@ export class ZenModeController {
     this.notice = null;
   }
 }
-// [src/modules/zenMode.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/zenMode.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

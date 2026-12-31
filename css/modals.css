@@ -1,6 +1,5 @@
 /* Modals and shortcut keys */
-#info-modal-overlay,
-#night-mode-modal-overlay {
+#info-modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
@@ -10,13 +9,13 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 2000;
+  /* Above Full Settings, which the command palette can open it over. */
+  z-index: 3100;
   opacity: 1;
   visibility: visible;
   transition: opacity 0.3s ease, visibility 0s linear 0s;
 }
-#info-modal-overlay.hidden,
-#night-mode-modal-overlay.hidden {
+#info-modal-overlay.hidden {
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
@@ -35,6 +34,13 @@
   position: relative;
   border: 1px solid var(--border-color);
 }
+@supports (color: rgb(from red r g b)) {
+  .modal-box {
+    background-color: rgb(
+      from var(--bg-secondary) r g b / max(alpha, var(--dialog-min-alpha))
+    );
+  }
+}
 .ydd-modal-checkbox {
   display: flex;
   align-items: center;
@@ -46,50 +52,143 @@
   cursor: pointer;
   user-select: none;
 }
-.ydd-modal-checkbox input,
-.sh-ghost-toggle input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  display: grid;
-  place-content: center;
-  border: 1.5px solid var(--text-secondary);
-  border-radius: 50%;
-  background: transparent;
+/* One choice to a line, in the privacy dialog */
+.ydd-modal-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: -0.25rem 0 1rem;
+  text-align: left;
+}
+.ydd-modal-choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
   cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
 }
-.ydd-modal-checkbox input {
-  width: 1rem;
-  height: 1rem;
-  margin: 0;
+.ydd-modal-choices .ydd-check {
+  flex: none;
+  margin-top: 0.1rem;
 }
-.sh-ghost-toggle input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
+.ydd-modal-choices strong,
+.ydd-modal-choices small {
+  display: block;
+  line-height: 1.4;
 }
-.ydd-modal-checkbox input:checked,
-.sh-ghost-toggle input[type="checkbox"]:checked {
-  border-color: var(--accent-color);
-  background: radial-gradient(
-    circle,
-    var(--accent-color) 0 38%,
-    transparent 42%
-  );
+.ydd-modal-choices strong {
+  color: var(--text-primary);
+  font-size: 0.9rem;
 }
-.ydd-modal-checkbox input:focus-visible,
-.sh-ghost-toggle input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: 2px;
+.ydd-modal-choices small,
+.ydd-dialog-note {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
 }
-.ydd-custom-modal-overlay .settings-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
+.ydd-dialog-note {
+  margin: -0.25rem 0 1rem;
 }
+.ydd-dialog-link,
+.settings-note a {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+/* Confirm, notice and prompt dialogs (src/utils.js), which fade and grow in */
 .ydd-custom-modal-overlay {
-  z-index: 12200 !important;
+  position: fixed;
+  inset: 0;
+  z-index: 12200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.modal-box.ydd-dialog {
+  max-width: 400px;
+  text-align: center;
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+/* A long question stays reachable in a short window. */
+.modal-box.ydd-dialog:has(.ydd-modal-choices),
+.modal-box.ydd-dialog:has(.ydd-dialog-note) {
+  box-sizing: border-box;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+/* It takes focus itself when none of its answers is safe to start on. */
+.modal-box.ydd-dialog:focus {
+  outline: none;
+}
+.modal-box.ydd-dialog--prompt {
+  width: 400px;
+  max-width: 90%;
+  text-align: left;
+}
+.modal-box.ydd-dialog h2 {
+  margin-bottom: 1rem;
+}
+/* A tick above the title; decoration, so it has no spoken text. */
+.ydd-dialog--celebration h2::before {
+  content: "✓";
+  content: "✓" / "";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 1rem;
+  border: 2px solid var(--accent-color);
+  border-radius: 50%;
+  font-size: 1.5rem;
+  color: var(--text-primary);
+}
+.ydd-dialog-text {
+  margin-bottom: 1.5rem;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  white-space: pre-line;
+}
+.ydd-dialog-eyebrow {
+  margin-bottom: 0.8rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.ydd-dialog-question {
+  margin-bottom: 1rem;
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+.ydd-dialog--prompt > .ydd-field {
+  width: 100%;
+  margin-bottom: 1.5rem;
+}
+.ydd-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.ydd-dialog-actions--end {
+  justify-content: flex-end;
+}
+/* The buttons share the row, and a long label wraps inside its button. */
+.ydd-dialog-actions > .ydd-button {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: var(--control-height, 34px);
+  max-width: 100%;
+  padding-block: 0.3rem;
+  white-space: normal;
+}
+.ydd-dialog-actions--end > .ydd-button {
+  flex: 0 0 auto;
+  padding-inline: 1.5rem;
 }
 
 .ydd-add-tool-overlay {
@@ -212,50 +311,21 @@
   font-weight: 400;
 }
 .ydd-add-tool-count.is-over-limit {
-  color: #ef4444;
+  color: var(--control-danger-ink, #ff9d9d);
   font-weight: 700;
 }
-.ydd-add-tool-field input {
+.ydd-add-tool-field > .ydd-field {
   width: 100%;
-  box-sizing: border-box;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--form-control-border, var(--border-color));
-  border-radius: 8px;
-  outline: none;
-  background-color: var(--form-control-bg, var(--bg-interactive));
-  color: var(--form-control-text, var(--text-primary)) !important;
-  caret-color: var(--accent-color, #ffffff);
-  font: inherit;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color
-    0.2s ease;
 }
-.ydd-add-tool-field input:focus {
-  border-color: var(--accent-color);
-  background-color: var(--bg-secondary);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
-}
-.ydd-add-tool-field input::placeholder {
-  color: var(
-    --form-control-placeholder,
-    var(--text-secondary, var(--text-placeholder, #b8c0cc))
-  ) !important;
-  opacity: 1;
-}
-.ydd-add-tool-field input.is-invalid {
-  border-color: #ef4444;
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
-}
-.ydd-add-tool-field.is-readonly input {
-  cursor: not-allowed;
-  opacity: 0.72;
-  background-color: var(--bg-interactive);
+.ydd-add-tool-field textarea {
+  resize: none;
 }
 .ydd-add-tool-error,
 .ydd-add-tool-form-error {
   display: block;
   min-height: 1.1em;
   margin-top: 0.3rem;
-  color: #ef4444;
+  color: var(--control-danger-ink, #ff9d9d);
   font-size: 0.75rem;
 }
 .ydd-add-tool-form-error {
@@ -267,12 +337,8 @@
   gap: 0.65rem;
   margin-top: 0.35rem;
 }
-.ydd-add-tool-actions .settings-button {
+.ydd-add-tool-actions > .ydd-button {
   flex: 1;
-}
-.ydd-add-tool-cancel {
-  background: var(--bg-interactive);
-  color: var(--text-primary);
 }
 .ydd-search-query-fieldset {
   min-width: 0;
@@ -307,27 +373,7 @@
   margin-top: 0.7rem;
 }
 .ydd-search-query-custom-input {
-  min-width: 0;
-  flex: 1 1 auto;
-  box-sizing: border-box;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid var(--form-control-border, var(--border-color));
-  border-radius: 7px;
-  outline: none;
-  background: var(--form-control-bg, var(--bg-interactive));
-  color: var(--form-control-text, var(--text-primary));
-  font: inherit;
-  font-size: 0.78rem;
-}
-.ydd-search-query-custom-input:focus {
-  border-color: var(--accent-color);
-}
-.ydd-search-query-custom-input.is-invalid {
-  border-color: #ef4444;
-}
-.ydd-search-query-add-button {
-  flex: 0 0 auto;
-  padding: 0.5rem 0.75rem;
+  flex: 1 1 0;
 }
 .ydd-search-custom-param-error {
   margin-bottom: -0.25rem;
@@ -341,30 +387,95 @@
   font-size: 0.78rem;
   cursor: pointer;
 }
-.ydd-search-query-option input {
-  appearance: none;
-  -webkit-appearance: none;
-  display: grid;
-  place-content: center;
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
+
+/* A dialog that manages a list of the user's own items (quotes, clocks). The
+   list scrolls by itself; in a very low window the whole dialog does. */
+.ydd-add-tool-modal.ydd-list-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: min(520px, 100%);
+  max-height: min(600px, calc(100vh - 2rem));
+}
+.ydd-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.ydd-list-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+.ydd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 4.5rem;
   margin: 0;
-  border: 1px solid var(--form-control-border, var(--border-color));
-  border-radius: 50%;
-  background: var(--form-control-bg, var(--bg-interactive));
-  cursor: pointer;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
 }
-.ydd-search-query-option input:checked {
-  background: radial-gradient(
-    circle,
-    var(--accent-color) 0 38%,
-    transparent 42%
-  ), var(--form-control-bg, var(--bg-interactive));
+.ydd-list-item {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
 }
-.ydd-search-query-option input:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: 2px;
+.ydd-list-text {
+  flex: 1;
+  min-width: 0;
+  margin-right: 0.5rem;
+}
+.ydd-list-primary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+.ydd-list-secondary {
+  display: block;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ydd-list-action {
+  --control-height: 32px;
+  --control-icon-ink: var(--text-secondary);
+}
+/* The display rules above would otherwise show what is hidden. */
+.ydd-list-view[hidden],
+.ydd-list[hidden] {
+  display: none;
+}
+.ydd-list-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  text-align: center;
+}
+.ydd-list-view .ydd-add-tool-actions {
+  margin-top: 0;
+}
+@media (max-height: 500px) {
+  .ydd-add-tool-modal.ydd-list-modal {
+    gap: 0.6rem;
+    padding: 1rem;
+  }
 }
 
 /* Add-tool modal gradient surface */
@@ -374,48 +485,41 @@ body.gradient-mode-active .ydd-add-tool-modal {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
+/* These dialogs are dark on a light gradient, so what is inside them, controls
+   included, takes dark values. */
+body.gradient-mode-active.gradient-light .ydd-add-tool-modal {
+  --form-control-bg: #34353d;
+  --form-control-text: #ffffff;
+  --control-fill: #34353d;
+  --control-off: #3f4350;
+  /* The light theme's accent is too dark to stand out here. */
+  --control-on: oklch(from var(--switch-active-bg) max(l, 0.8) c h);
+  --control-danger-ink: #ffb4b4;
+  --text-primary: #ffffff;
+  --text-secondary: rgba(255, 255, 255, 0.72);
+}
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal h2,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal p,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal label,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal legend,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal span,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal input,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal button,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-search-query-option {
-  color: #ffffff !important;
-}
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal input::placeholder {
-  color: rgba(255, 255, 255, 0.72) !important;
-}
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-add-tool-field input,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-search-query-custom-input,
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-search-query-option input {
-  background: #34353d !important;
-  border-color: rgba(255, 255, 255, 0.62) !important;
+body.gradient-mode-active.gradient-light .ydd-add-tool-modal label span {
   color: #ffffff !important;
 }
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-search-engine-note,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-tool-icon-preview {
   background: rgba(20, 22, 30, 0.72) !important;
 }
-body.gradient-mode-active.gradient-light .ydd-add-tool-modal .settings-button {
-  background: #34353d !important;
-  border-color: rgba(255, 255, 255, 0.62) !important;
-  color: #ffffff !important;
-}
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-add-tool-error,
 body.gradient-mode-active.gradient-light .ydd-add-tool-modal .ydd-add-tool-form-error {
   color: #ef4444 !important;
 }
-#info-modal-overlay .modal-box,
-#night-mode-modal-overlay .modal-box {
+#info-modal-overlay .modal-box {
   opacity: 0;
   transform: scale(0.96);
   transition: opacity 0.3s ease, transform 0.3s ease;
 }
-#info-modal-overlay:not(.hidden) .modal-box,
-#night-mode-modal-overlay:not(.hidden) .modal-box {
+#info-modal-overlay:not(.hidden) .modal-box {
   opacity: 1;
   transform: scale(1);
 }
@@ -432,7 +536,7 @@ body.transparency-active #welcome-modal {
 body.transparency-active .modal-box,
 body.transparency-active .sh-modal,
 body.transparency-active #full-settings-modal {
-  background-color: rgba(248, 248, 248, 0.50) !important;
+  background-color: rgba(248, 248, 248, var(--dialog-min-alpha)) !important;
 }
 
 body[data-theme="dark"].transparency-active .modal-box,
@@ -444,11 +548,10 @@ body.has-custom-bg.transparency-active #full-settings-modal,
 body.gradient-dark.transparency-active .modal-box,
 body.gradient-dark.transparency-active .sh-modal,
 body.gradient-dark.transparency-active #full-settings-modal {
-  background-color: rgba(16, 16, 16, 0.60) !important;
+  background-color: rgba(16, 16, 16, var(--dialog-min-alpha)) !important;
 }
 
 body.transparency-active #info-modal-overlay,
-body.transparency-active #night-mode-modal-overlay,
 body.transparency-active #full-settings-overlay,
 body.transparency-active #sh-modal-overlay,
 body.transparency-active #welcome-modal-overlay {
@@ -466,11 +569,10 @@ body.transparency-active .ydd-custom-modal-overlay {
   position: absolute;
   top: 1rem;
   right: 1rem;
-  background: none;
-  border: none;
+}
+.ydd-button.modal-close {
+  --control-icon-ink: var(--text-secondary);
   font-size: 1.5rem;
-  color: var(--text-secondary);
-  cursor: pointer;
 }
 .modal-box h2 {
   color: var(--accent-color);
@@ -494,7 +596,7 @@ body.transparency-active .ydd-custom-modal-overlay {
   padding: 1rem;
   border-radius: 8px;
 }
-.info-item strong {
+.info-item > strong {
   display: block;
   color: var(--text-primary);
   margin-bottom: 0.25rem;
@@ -515,30 +617,16 @@ body.transparency-active .ydd-custom-modal-overlay {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.5rem;
+  /* Controls end where those of the setting rows do. */
+  padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--bg-interactive);
 }
-.key-row span {
+.key-row > span {
   font-weight: 500;
   color: var(--text-primary);
 }
 .key-row > .shortcut-key-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
   white-space: nowrap;
-}
-.fs-shortcut-updated-sticker {
-  width: 4.8rem;
-  height: 1.6rem;
-  flex: 0 0 auto;
-  line-height: 0;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.38));
-}
-.fs-shortcut-updated-sticker svg {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 .key-controls {
   display: flex;
@@ -549,14 +637,20 @@ body.transparency-active .ydd-custom-modal-overlay {
   background-color: var(--bg-tertiary);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
-  padding: 0.4rem 1rem;
+  padding: 0.4rem 0.25rem;
   border-radius: 6px;
-  min-width: 60px;
   text-align: center;
   cursor: pointer;
   font-family: monospace;
   font-size: 1rem;
   transition: all 0.2s;
+}
+/* One width, so that keys and switches line up and nothing moves while a
+   button says "Taken!". */
+.key-btn,
+.key-fixed-status {
+  box-sizing: border-box;
+  width: 6.5rem;
 }
 .key-btn:hover {
   border-color: var(--accent-color);
@@ -584,32 +678,6 @@ body.transparency-active .ydd-custom-modal-overlay {
     opacity: 1;
   }
 }
-.modal-footer {
-  margin-top: 1.5rem;
-  text-align: center;
-}
-#edit-keys-btn {
-  flex-grow: 0 !important;
-  width: auto !important;
-  min-width: 80px;
-  padding: 0.4rem 1rem;
-  margin-left: auto;
-}
-.toggle-switch.mini {
-  width: 36px;
-  height: 20px;
-  min-width: 36px;
-}
-.toggle-switch.mini .slider:before {
-  height: 14px;
-  width: 14px;
-  left: 3px;
-  bottom: 3px;
-}
-.toggle-switch.mini input:checked + .slider:before {
-  transform: translateX(16px);
-}
-
 html.zen-mode-preload .corner-button,
 html.zen-mode-preload #shortcuts-container,
 html.zen-mode-preload #news-feed-container,
@@ -674,6 +742,13 @@ body.zen-mode .text-container {
   transform: scale(0.96);
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
+@supports (color: rgb(from red r g b)) {
+  .sh-modal {
+    background-color: rgb(
+      from var(--bg-secondary) r g b / max(alpha, var(--dialog-min-alpha))
+    );
+  }
+}
 #sh-modal-overlay.is-open .sh-modal {
   opacity: 1;
   transform: scale(1);
@@ -717,43 +792,17 @@ body.zen-mode .text-container {
   user-select: none;
   white-space: nowrap;
 }
-.sh-ghost-toggle input[type="checkbox"] {
-  flex-shrink: 0;
+.ydd-button.sh-clear-btn,
+.ydd-button.sh-close-btn,
+.ydd-button.sh-info-btn,
+.ydd-button.sh-delete-btn {
+  --control-icon-ink: var(--text-secondary);
 }
-.sh-clear-btn {
-  background: none;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-  white-space: nowrap;
-}
-.sh-clear-btn:hover {
-  background-color: rgba(197, 48, 48, 0.15);
-  color: #e53e3e;
-  border-color: #e53e3e;
-}
-.sh-close-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
+.ydd-button.sh-close-btn {
   font-size: 1.5rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 6px;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
 }
-.sh-close-btn:hover {
-  background-color: var(--bg-hover-translucent);
-  color: var(--text-primary);
+.ydd-button.sh-delete-btn {
+  font-size: 1.1rem;
 }
 
 .sh-filter-row {
@@ -761,23 +810,8 @@ body.zen-mode .text-container {
   flex-shrink: 0;
   border-bottom: 1px solid var(--border-color);
 }
-#sh-filter-input {
+.sh-filter-row > .ydd-field {
   width: 100%;
-  box-sizing: border-box;
-  background-color: var(--bg-interactive);
-  color: var(--text-primary);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 0.9rem;
-  outline: none;
-  transition: border-color 0.2s ease;
-}
-#sh-filter-input:focus {
-  border-color: var(--accent-color);
-}
-#sh-filter-input::placeholder {
-  color: var(--text-secondary);
 }
 
 #sh-list-container {
@@ -841,24 +875,6 @@ body.zen-mode .text-container {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.sh-delete-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 1.1rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 3px 6px;
-  border-radius: 6px;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-.sh-delete-btn:hover {
-  background-color: rgba(197, 48, 48, 0.15);
-  color: #e53e3e;
-}
-
 .sh-empty-msg {
   text-align: center;
   color: var(--text-secondary);
@@ -882,22 +898,7 @@ body.zen-mode .text-container {
   white-space: nowrap;
 }
 .sh-info-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
-}
-.sh-info-btn:hover {
-  color: var(--accent-color);
-  background-color: var(--bg-hover-translucent);
+  --control-radius: 999px;
 }
 
 .sh-controls-row {
@@ -916,25 +917,6 @@ body.zen-mode .text-container {
   cursor: default;
   white-space: nowrap;
 }
-.sh-auto-delete-select {
-  background-color: var(--bg-interactive);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 3px 6px;
-  font-size: 0.8rem;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.15s ease;
-}
-.sh-auto-delete-select:focus {
-  border-color: var(--accent-color);
-}
-.sh-auto-delete-select option {
-  background-color: var(--bg-secondary);
-  color: var(--text-primary);
-}
-
 .sh-modal-header {
   flex-wrap: wrap;
   row-gap: 8px;
@@ -953,6 +935,7 @@ body.gradient-dark #search-dropdown {
 body.force-white-text:not(.has-custom-bg) #digital-clock-container,
 body.force-white-text:not(.has-custom-bg) #digital-clock-container *,
 body.force-white-text:not(.has-custom-bg) #clock-date-row,
+body.force-white-text:not(.has-custom-bg) #world-clocks,
 body.force-white-text:not(.has-custom-bg) #greeting-text,
 body.force-white-text:not(.has-custom-bg) #welcome-text,
 body.force-white-text:not(.has-custom-bg) #current-temp {
@@ -978,18 +961,14 @@ body.force-white-text:not(.has-custom-bg) .popup-container,
 body.force-white-text:not(.has-custom-bg) .popup-container h2,
 body.force-white-text:not(.has-custom-bg) .popup-container h3,
 body.force-white-text:not(.has-custom-bg) .popup-container label,
-body.force-white-text:not(.has-custom-bg) .popup-container span,
+/* A control's own words take the control's colour. */
+body.force-white-text:not(.has-custom-bg)
+  .popup-container span:not(:where(.ydd-segmented span, .ydd-button span)),
 body.force-white-text:not(.has-custom-bg) .popup-container .settings-header,
 body.force-white-text:not(.has-custom-bg) .popup-container .settings-note p,
 body.force-white-text:not(.has-custom-bg) .popup-container li,
 body.force-white-text:not(.has-custom-bg) .apps-footer {
   color: #000000 !important;
-}
-
-body.force-white-text:not(.has-custom-bg) #sh-filter-input,
-body.force-white-text:not(.has-custom-bg) .sh-auto-delete-select {
-  background-color: rgba(255, 255, 255, 0.1) !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
 }
 
 /* Force black text in overlay modals for light gradients */
@@ -998,7 +977,8 @@ body.force-white-text:not(.has-custom-bg) .modal-box p,
 body.force-white-text:not(.has-custom-bg) .modal-box .modal-subtitle,
 body.force-white-text:not(.has-custom-bg) .info-item strong,
 body.force-white-text:not(.has-custom-bg) .info-item p,
-body.force-white-text:not(.has-custom-bg) .key-row span {
+body.force-white-text:not(.has-custom-bg) .key-row > span,
+body.force-white-text:not(.has-custom-bg) .key-row .key-fixed-status {
   color: #000000 !important;
 }
 
@@ -1012,7 +992,6 @@ html.high-bg-blur body.has-custom-bg .popup-container,
 html.high-bg-blur body.has-custom-bg .corner-button,
 html.high-bg-blur body.has-custom-bg .shortcut-icon,
 html.high-bg-blur body.has-custom-bg #search-dropdown,
-html.high-bg-blur body.has-custom-bg .settings-dropdown,
 html.high-bg-blur body.has-custom-bg .dropdown-item {
   backdrop-filter: blur(3px) !important;
   -webkit-backdrop-filter: blur(3px) !important;
@@ -1093,6 +1072,7 @@ body.transparency-active #welcome-modal-overlay {
   animation: ydd-welcome-fade-in 0.58s ease-out both;
 }
 
+#full-settings-modal:focus,
 .ydd-welcome-dialog:focus {
   outline: none;
 }
@@ -1359,6 +1339,13 @@ body.transparency-active #welcome-modal-overlay {
   line-height: 1.35;
 }
 
+/* The silver text around it has no colour of its own for a link to take. */
+.ydd-welcome-footer a {
+  color: #f7f7f7;
+  -webkit-text-fill-color: #f7f7f7;
+  text-decoration: underline;
+}
+
 .ydd-welcome-cta {
   opacity: 0;
   transform: translateY(1rem);
@@ -1437,17 +1424,6 @@ body.transparency-active #welcome-modal-overlay {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #welcome-modal-overlay:not(.hidden) .ydd-welcome-dialog,
-  #welcome-modal-overlay:not(.hidden) .ydd-welcome-about,
-  #welcome-modal-overlay:not(.hidden) .ydd-welcome-support,
-  #welcome-modal-overlay:not(.hidden) .ydd-welcome-cta {
-    animation: none;
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @media (max-width: 560px) {
   .ydd-welcome-dialog {
     width: 94vw;
@@ -1479,4 +1455,4 @@ html[data-font-family="lexend"] .ydd-custom-modal-overlay {
   font-family: "Inter", system-ui, sans-serif;
 }
 
-/* [css/modals.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/modals.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */

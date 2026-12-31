@@ -33,7 +33,7 @@
       <div id="welcome-modal" class="ydd-welcome-dialog" tabindex="-1">
         <div class="ydd-welcome-version">
           <span class="ydd-welcome-silver-text">
-            YourDynamicDashboard v3.0.0
+            YourDynamicDashboard v3.1.0
           </span>
         </div>
 
@@ -118,7 +118,9 @@
 
         <footer class="ydd-welcome-footer">
           <span class="ydd-welcome-silver-text">
-            No analytics. Your settings stay in your browser.
+            No analytics or ads. Your settings are saved in your browser.
+            <a href="privacy-policy.html" target="_blank"
+              rel="noopener noreferrer">Privacy Policy</a>
           </span>
           <button
             type="button"
@@ -277,15 +279,17 @@
       aria-labelledby="todo-popup-title" aria-hidden="true">
       <h2 id="todo-popup-title">To-Do List</h2>
       <div id="todo-list"></div>
-      <form id="todo-add-form">
+      <form id="todo-add-form" class="ydd-field-group">
         <input
           type="text"
           id="todo-input"
+          class="ydd-field ydd-field--large"
           aria-label="New task"
           placeholder="Add a new task..."
           autocomplete="off"
           maxlength="50"
-        /><button type="submit" id="todo-add-btn" aria-label="Add task">+</button>
+        /><button type="submit" id="todo-add-btn" class="ydd-button"
+          aria-label="Add task">+</button>
       </form>
     </div>
 
@@ -301,7 +305,8 @@
             Social Media
           </button>
         </div>
-        <button id="tool-edit-button" class="tool-edit-button"
+        <button id="tool-edit-button"
+          class="ydd-button ydd-button--icon tool-edit-button"
           aria-label="Edit AI and social tools" aria-pressed="false">
           <svg
             class="icon-pencil"
@@ -342,7 +347,8 @@
           </svg>
         </button>
         <button id="tool-add-button"
-          class="tool-edit-button tool-add-button hidden" type="button"
+          class="ydd-button ydd-button--icon tool-edit-button tool-add-button hidden"
+          type="button"
           aria-label="Add a new AI tool" title="Add a new tool">
           <svg
             class="icon-add"
@@ -374,7 +380,8 @@
       <div id="apps-grid"></div>
       <div class="apps-footer">
         <button id="apps-edit-button"
-          class="tool-edit-button apps-footer-action" type="button"
+          class="ydd-button ydd-button--icon tool-edit-button apps-footer-action"
+          type="button"
           aria-label="Edit apps" aria-pressed="false">
           <svg class="icon-pencil" stroke="currentColor" width="24" height="24"
             viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
@@ -403,7 +410,8 @@
         <span class="apps-footer-label">Drag and drop to rearrange apps</span>
         <div class="apps-footer-actions">
           <button id="apps-more-button"
-            class="tool-edit-button apps-footer-action hidden" type="button"
+            class="ydd-button ydd-button--icon tool-edit-button apps-footer-action hidden"
+            type="button"
             aria-label="Actions for selected apps">
             <svg stroke="currentColor" width="24" height="24"
               viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
@@ -430,7 +438,8 @@
             </svg>
           </button>
           <button id="apps-add-button"
-            class="tool-edit-button apps-footer-action hidden" type="button"
+            class="ydd-button ydd-button--icon tool-edit-button apps-footer-action hidden"
+            type="button"
             aria-label="Add a new app">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none"
               xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -448,13 +457,14 @@
 
     <!-- Mini settings -->
     <div id="settings-popup" class="popup-container" role="dialog"
-      aria-labelledby="settings-popup-title" aria-hidden="true">
-      <div style="position: relative; text-align: center; margin-bottom: 1rem">
+      aria-labelledby="settings-popup-title" aria-hidden="true" inert>
+      <div class="mini-title">
         <button
+          type="button"
           id="info-btn"
+          class="ydd-button ydd-button--icon"
           aria-label="Open tips and tricks"
           title="Tips &amp; Tricks"
-          style="position: absolute; left: 0; top: 0"
         >
           <svg
             height="24"
@@ -468,13 +478,13 @@
             />
           </svg>
         </button>
-        <h2 id="settings-popup-title"
-          style="margin: 0; display: inline-block">Mini Settings</h2>
+        <h2 id="settings-popup-title">Mini Settings</h2>
         <button
+          type="button"
           id="open-full-settings-btn"
+          class="ydd-button ydd-button--icon"
           aria-label="Open full settings"
           title="Open Full Settings"
-          style="position: absolute; right: 0; top: 0"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -495,7 +505,7 @@
         </button>
       </div>
 
-      <div class="settings-tabs">
+      <div class="settings-tabs" role="tablist" aria-label="Settings sections">
         <button id="quick-tab" class="settings-tab-button active" role="tab"
           aria-selected="true" aria-controls="quick-content">Quick</button>
         <button id="look-tab" class="settings-tab-button" role="tab"
@@ -504,82 +514,88 @@
 
       <div class="settings-content">
         <!-- Quick settings -->
-        <div id="quick-content" class="settings-pane active">
+        <div id="quick-content" class="settings-pane active" role="tabpanel"
+          aria-labelledby="quick-tab">
           <div class="setting-row">
             <div class="label">
-              <span>Analog Clock</span><small>Use the analog clock.</small>
+              <span id="mini-clock-type-label">Clock Style</span>
+              <small>Digital or analog clock.</small>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="clock-type-toggle"
-                aria-label="Use analog clock" />
-              <span class="slider"></span>
-            </label>
+            <div id="mini-clock-type" class="ydd-segmented ydd-segmented--compact"
+              role="radiogroup" aria-labelledby="mini-clock-type-label">
+              <label>
+                <input autocomplete="off" type="radio" name="mini-clock-type"
+                  id="mini-clock-type-digital" value="digital" />
+                <span>Digital</span>
+              </label>
+              <label>
+                <input autocomplete="off" type="radio" name="mini-clock-type"
+                  id="mini-clock-type-analog" value="analog" />
+                <span>Analog</span>
+              </label>
+            </div>
           </div>
           <div class="setting-row" id="clock-format-row">
             <div class="label">
-              <span>Clock Format</span><small>Toggle for 24-hour format.</small>
+              <span id="mini-clock-format-label">Clock Format</span>
+              <small>Hours shown by the clock.</small>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="clock-format-toggle"
-                aria-label="Use 24-hour clock format" />
-              <span class="slider"></span>
-            </label>
+            <div id="mini-clock-format" class="ydd-segmented ydd-segmented--compact"
+              role="radiogroup" aria-labelledby="mini-clock-format-label">
+              <label>
+                <input autocomplete="off" type="radio" name="mini-clock-format"
+                  id="mini-clock-format-12" value="12" />
+                <span>12-hour</span>
+              </label>
+              <label>
+                <input autocomplete="off" type="radio" name="mini-clock-format"
+                  id="mini-clock-format-24" value="24" />
+                <span>24-hour</span>
+              </label>
+            </div>
           </div>
           <div class="setting-row">
             <div class="label">
-              <span>Temperature Display</span><small>Switch between Min-Max and Feels like.</small>
+              <span id="mini-temp-display-label">Temperature Display</span>
+              <small>Shown under the temperature.</small>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="temp-display-toggle"
-                aria-label="Show daily minimum and maximum temperatures" />
-              <span class="slider"></span>
-            </label>
+            <div id="mini-temp-display" class="ydd-segmented ydd-segmented--compact"
+              role="radiogroup" aria-labelledby="mini-temp-display-label">
+              <label>
+                <input autocomplete="off" type="radio" name="mini-temp-display"
+                  id="mini-temp-display-true" value="true" />
+                <span>Min&ndash;Max</span>
+              </label>
+              <label>
+                <input autocomplete="off" type="radio" name="mini-temp-display"
+                  id="mini-temp-display-false" value="false" />
+                <span>Feels like</span>
+              </label>
+            </div>
           </div>
           <div class="api-key-section">
             <div class="label">
-              <span class="mini-weather-location-label">
-                <span>Weather Location</span>
-                <span id="weather-location-updated-sticker"
-                  class="fs-updated-sticker" aria-label="Updated">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 36"
-                    role="img" aria-label="Updated">
-                    <title>Updated</title>
-                    <path d="M10 3h88l7 7v16l-7 7H10l-7-7V10z" fill="#ffe05b"
-                      stroke="#141414" stroke-width="2.5"
-                      stroke-linejoin="round" />
-                    <path d="M13 8h12" stroke="#ffffff" stroke-width="2"
-                      stroke-linecap="round" opacity=".9" />
-                    <text x="54" y="24" fill="#141414"
-                      font-family="Arial, sans-serif" font-size="13"
-                      font-weight="800" letter-spacing="1.1"
-                      text-anchor="middle">UPDATED</text>
-                  </svg>
-                </span>
-              </span>
+              <span>Weather Location</span>
             </div>
-            <div class="api-key-input-wrapper" style="display: flex; gap: 8px">
-              <input
+            <div class="api-key-input-wrapper ydd-field-group">
+              <input autocomplete="off"
                 type="text"
                 id="custom-location-input"
+                class="ydd-field ydd-field--compact"
                 aria-label="Weather location"
                 placeholder="Enter city name..."
-                style="flex: 1"
               />
-              <button id="save-location-btn" class="settings-button"
+              <button type="button" id="save-location-btn"
+                class="ydd-button ydd-button--compact mini-location-save"
                 aria-label="Save weather location">
                 Save
               </button>
               <button
+                type="button"
                 id="settings-gps-btn"
                 aria-label="Detect my location"
-                class="settings-button"
+                class="ydd-button ydd-button--compact"
                 title="Detect My Location"
-                style="
-                  padding: 0 12px;
-                  display: flex;
-                  align-items: center;
-                  justify-content: center;
-                "
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18">
                   <g fill="none" fill-rule="evenodd">
@@ -595,81 +611,13 @@
           </div>
           <div class="setting-row">
             <div class="label">
-              <span
-                class="mini-search-suggestion-label">Search Suggestions</span>
-              <span id="search-suggestion-new-sticker"
-                class="fs-new-sticker mini-new-sticker" aria-label="New">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 78 36"
-                  role="img" aria-label="New">
-                  <title>New</title>
-                  <path d="M10 3h58l7 7v16l-7 7H10l-7-7V10z" fill="#ffe05b"
-                    stroke="#141414" stroke-width="2.5"
-                    stroke-linejoin="round" />
-                  <path d="M13 8h11" stroke="#ffffff" stroke-width="2"
-                    stroke-linecap="round" opacity=".9" />
-                  <text x="39" y="24" fill="#141414"
-                    font-family="Arial, sans-serif" font-size="14"
-                    font-weight="800" letter-spacing="1"
-                    text-anchor="middle">NEW</text>
-                </svg>
-              </span>
-            </div>
-            <select id="search-suggestion-mode-select"
-              aria-label="Search suggestion mode" class="settings-dropdown"
-              style="padding: 5px; border-radius: 5px; background: var(--bg-interactive); color: var(--text-primary); border: none;">
-              <option value="history-only">History Only</option>
-              <option value="history-online">History + Online</option>
-            </select>
-          </div>
-          <div class="setting-row mini-news-row">
-            <div class="label">
-              <span class="mini-news-label">
-                <span>News Feeds</span>
-                <span id="news-feeds-new-sticker"
-                  class="fs-new-sticker mini-new-sticker" aria-label="New">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 78 36"
-                    role="img" aria-label="New">
-                    <title>New</title>
-                    <path d="M10 3h58l7 7v16l-7 7H10l-7-7V10z" fill="#ffe05b"
-                      stroke="#141414" stroke-width="2.5"
-                      stroke-linejoin="round" />
-                    <path d="M13 8h11" stroke="#ffffff" stroke-width="2"
-                      stroke-linecap="round" opacity=".9" />
-                    <text x="39" y="24" fill="#141414"
-                      font-family="Arial, sans-serif" font-size="14"
-                      font-weight="800" letter-spacing="1"
-                      text-anchor="middle">NEW</text>
-                  </svg>
-                </span>
-              </span>
-              <small>Enable or configure news feeds.</small>
-            </div>
-            <div class="mini-news-controls">
-              <label class="toggle-switch" title="Enable news feeds">
-                <input type="checkbox" id="news-enabled-toggle"
-                  aria-label="Enable news feeds" />
-                <span class="slider"></span>
-              </label>
-              <button id="configure-news-btn"
-                class="settings-button">Configure</button>
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="label">
               <span>Widget Control</span>
               <small>Control widget visibility.</small>
             </div>
-            <select
+            <select autocomplete="off"
               id="widget-control-select"
               aria-label="Widget visibility"
-              class="settings-dropdown"
-              style="
-                padding: 5px;
-                border-radius: 5px;
-                background: var(--bg-interactive);
-                color: var(--text-primary);
-                border: none;
-              "
+              class="ydd-select ydd-select--compact"
             >
               <option value="all">All Visible</option>
               <option value="search-only">Search Only</option>
@@ -683,20 +631,38 @@
           </div>
           <div class="setting-row">
             <div class="label">
+              <span>Search Suggestions</span>
+            </div>
+            <select autocomplete="off" id="search-suggestion-mode-select"
+              aria-label="Search suggestion mode" class="ydd-select ydd-select--compact">
+              <option value="history-only">History Only</option>
+              <option value="history-online">History + Online</option>
+            </select>
+          </div>
+          <div class="setting-row mini-news-row">
+            <div class="label">
+              <span>News Feeds</span>
+              <small>Enable or configure news feeds.</small>
+            </div>
+            <div class="mini-news-controls">
+              <label class="ydd-switch" title="Enable news feeds">
+                <input autocomplete="off" type="checkbox" id="news-enabled-toggle"
+                  aria-label="Enable news feeds" />
+                <span class="slider"></span>
+              </label>
+              <button type="button" id="configure-news-btn"
+                class="ydd-button ydd-button--compact">Configure</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="label">
               <span>Shortcuts Position</span>
               <small>Position or hide the shortcuts bar.</small>
             </div>
-            <select
+            <select autocomplete="off"
               id="shortcuts-position-select"
               aria-label="Shortcuts bar position"
-              class="settings-dropdown"
-              style="
-                padding: 5px;
-                border-radius: 5px;
-                background: var(--bg-interactive);
-                color: var(--text-primary);
-                border: none;
-              "
+              class="ydd-select ydd-select--compact"
             >
               <option value="bottom">Bottom</option>
               <option value="top">Top</option>
@@ -705,18 +671,11 @@
               <option value="hide">Hide</option>
             </select>
           </div>
-          <div class="setting-row"
-            style="margin-top: 0.5rem; justify-content: center;">
+          <div class="setting-row mini-updates-row">
             <button
+              type="button"
               id="check-for-updates-btn"
-              class="settings-button"
-              style="
-                width: 100%;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 8px;
-              "
+              class="ydd-button ydd-button--compact"
             >
               <svg
                 stroke="currentColor"
@@ -736,128 +695,85 @@
         </div>
 
         <!-- Appearance settings -->
-        <div id="look-content" class="settings-pane">
+        <div id="look-content" class="settings-pane" role="tabpanel"
+          aria-labelledby="look-tab">
           <div class="setting-row">
             <div class="label">
-              <span class="mini-dark-mode-label">
-                Dark / Light
-                <span id="dark-mode-updated-sticker" class="fs-updated-sticker">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 36" role="img" aria-label="Updated">
-                    <title>Updated</title>
-                    <path d="M10 3h88l7 7v16l-7 7H10l-7-7V10z" fill="#ffe05b" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/>
-                    <path d="M13 8h12" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".9"/>
-                    <text x="54" y="24" fill="#141414" font-family="Arial, sans-serif" font-size="13" font-weight="800" letter-spacing="1.1" text-anchor="middle">UPDATED</text>
-                  </svg>
-                </span>
-              </span><small>Toggle the selected theme's appearance.</small>
+              <span>Dark Mode</span><small>Toggle the selected theme's appearance.</small>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="dark-mode-toggle"
+            <label class="ydd-switch">
+              <input autocomplete="off" type="checkbox" id="dark-mode-toggle"
                 aria-label="Toggle selected theme appearance" />
               <span class="slider"></span>
             </label>
           </div>
           <div class="setting-row">
             <div class="label">
-              <span>Custom BG</span><small>Upload your custom wallpaper.</small>
+              <span>Wallpaper</span><small>Upload your own image.</small>
             </div>
             <div class="mini-bg-actions mini-custom-bg-actions">
-              <button id="upload-bg-button" class="settings-button"
-                aria-label="Upload custom background">Upload</button>
-              <input type="file" id="bg-file-input" accept="image/*"
-                class="hidden" aria-label="Choose background image" />
-              <button id="remove-bg-button" class="settings-button hidden"
-                aria-label="Remove custom background">Remove</button>
+              <button type="button" id="remove-bg-button"
+                class="ydd-button ydd-button--compact ydd-button--danger-hover hidden"
+                aria-label="Remove wallpaper">Remove</button>
+              <input autocomplete="off" type="file" id="bg-file-input" accept="image/*"
+                class="hidden" aria-label="Choose a wallpaper image" />
+              <button type="button" id="upload-bg-button"
+                class="ydd-button ydd-button--compact"
+                aria-label="Upload a wallpaper">Upload</button>
+            </div>
+          </div>
+          <div class="setting-row hidden" id="mini-kept-bg-row">
+            <div class="label">
+              <span>Saved wallpaper</span><small>Saved but not shown.</small>
+            </div>
+            <div class="mini-bg-actions">
+              <button type="button" id="use-kept-bg-button"
+                class="ydd-button ydd-button--compact">Use my wallpaper</button>
             </div>
           </div>
           <div class="setting-row">
             <div class="label">
-              <span class="mini-random-bg-label">
-                <span>Random BG</span>
-                <span id="random-bg-updated-sticker" class="fs-updated-sticker"
-                  aria-label="Updated">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 36"
-                    role="img" aria-label="Updated">
-                    <title>Updated</title>
-                    <path d="M10 3h88l7 7v16l-7 7H10l-7-7V10z" fill="#ffe05b"
-                      stroke="#141414" stroke-width="2.5"
-                      stroke-linejoin="round" />
-                    <path d="M13 8h12" stroke="#ffffff" stroke-width="2"
-                      stroke-linecap="round" opacity=".9" />
-                    <text x="54" y="24" fill="#141414"
-                      font-family="Arial, sans-serif" font-size="13"
-                      font-weight="800" letter-spacing="1.1"
-                      text-anchor="middle">UPDATED</text>
-                  </svg>
-                </span>
-              </span>
-              <small>Picsum wallpaper features.</small>
+              <span>Random Wallpaper</span>
+              <small>Images from Lorem Picsum.</small>
             </div>
             <div class="mini-bg-actions mini-random-bg-actions">
-              <button id="random-bg-rnd-btn" class="settings-button"
-                title="Get new random wallpaper"
-                aria-label="Get a new random background">New BG</button>
-              <button id="random-bg-freeze-btn" class="settings-button hidden"
-                title="Freeze random background"
-                aria-label="Freeze random background">Freeze</button>
+              <button type="button" id="random-bg-rnd-btn"
+                class="ydd-button ydd-button--compact"
+                title="Get a new random wallpaper"
+                aria-label="New wallpaper">New wallpaper</button>
+              <button type="button" id="random-bg-freeze-btn"
+                class="ydd-button ydd-button--compact hidden"
+                title="Freeze random wallpaper"
+                aria-label="Freeze random wallpaper">Freeze</button>
             </div>
           </div>
           <div class="setting-row">
             <div class="label">
               <span>Glow Effect</span><small>Toggle clock glow &amp; pulsing.</small>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="glow-effect-toggle"
+            <label class="ydd-switch">
+              <input autocomplete="off" type="checkbox" id="glow-effect-toggle"
                 aria-label="Enable glow effect" />
               <span class="slider"></span>
             </label>
           </div>
           <div class="setting-row" id="transparency-effect-row">
             <div class="label">
-              <span class="mini-appearance-label">
-                <span>Glassmorphism effect</span>
-                <span id="glassmorphism-new-sticker"
-                  class="fs-new-sticker mini-new-sticker" aria-label="New">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 78 36"
-                    role="img" aria-label="New">
-                    <title>New</title>
-                    <path d="M10 3h58l7 7v16l-7 7H10l-7-7V10z" fill="#ffe05b"
-                      stroke="#141414" stroke-width="2.5"
-                      stroke-linejoin="round" />
-                    <path d="M13 8h11" stroke="#ffffff" stroke-width="2"
-                      stroke-linecap="round" opacity=".9" />
-                    <text x="39" y="24" fill="#141414"
-                      font-family="Arial, sans-serif" font-size="14"
-                      font-weight="800" letter-spacing="1"
-                      text-anchor="middle">NEW</text>
-                  </svg>
-                </span>
-              </span>
+              <span>Glassmorphism effect</span>
               <small>Add a transparent glass effect to dashboard surfaces.</small>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="transparency-toggle"
+            <label class="ydd-switch">
+              <input autocomplete="off" type="checkbox" id="transparency-toggle"
                 aria-label="Enable Glassmorphism effect" />
               <span class="slider"></span>
             </label>
           </div>
           <div class="setting-row">
             <div class="label">
-              <span class="mini-appearance-label">
-                <span>Font Style</span>
-                <span id="font-family-new-sticker" class="fs-new-sticker mini-new-sticker" aria-label="New">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 78 36" role="img" aria-label="New">
-                    <title>New</title>
-                    <path d="M10 3h58l7 7v16l-7 7H10l-7-7V10z" fill="#ffe05b" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/>
-                    <path d="M13 8h11" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".9"/>
-                    <text x="39" y="24" fill="#141414" font-family="Arial, sans-serif" font-size="14" font-weight="800" letter-spacing="1" text-anchor="middle">NEW</text>
-                  </svg>
-                </span>
-              </span><small>Choose the dashboard font.</small>
+              <span>Font Style</span><small>Choose the dashboard font.</small>
             </div>
-            <select id="font-family-select" class="settings-dropdown"
-              aria-label="Choose dashboard font"
-              style="padding: 5px; border-radius: 5px; background: var(--bg-interactive); color: var(--text-primary); border: none;">
+            <select autocomplete="off" id="font-family-select" class="ydd-select ydd-select--compact"
+              aria-label="Choose dashboard font">
               <option value="outfit">Outfit</option>
               <option value="lexend">Lexend</option>
               <option value="inter">Inter</option>
@@ -868,9 +784,8 @@
               <option value="roboto-mono">Roboto Mono</option>
             </select>
           </div>
-          <div class="setting-row"
-            style="flex-direction: column; align-items: stretch; margin-top: 0.5rem;">
-            <div class="label" style="margin-bottom: 4px;">
+          <div class="setting-row mini-themes-row">
+            <div class="label">
               <span>Themes &amp; Presets</span><small>Click to apply theme or saved preset.</small>
             </div>
             <div id="mini-themes-grid" class="mini-themes-grid"></div>
@@ -879,14 +794,13 @@
       </div>
 
       <div class="settings-footer">
-        <p>&copy; Ditom Baroi Antu <span id="copyright-year">2025</span></p>
-        <p><strong>YourDynamicDashboard</strong> V3.0.0</p>
+        <p>&copy; Ditom Baroi Antu <span id="copyright-year">2025 - 2027</span></p>
+        <p><strong>YourDynamicDashboard</strong> V3.1.0</p>
         <p>
           Weather data provided by
           <a
             href="https://open-meteo.com/"
             target="_blank"
-            style="color: inherit"
             >Open-Meteo.com</a
           >
         </p>
@@ -901,7 +815,7 @@
             <span id="clock-hours">00</span
             ><span class="clock-separator">:</span
             ><span id="clock-minutes">00</span
-            ><span class="clock-separator">:</span
+            ><span id="clock-seconds-separator" class="clock-separator">:</span
             ><span id="clock-seconds">00</span>
             <span id="clock-ampm"></span>
           </div>
@@ -927,6 +841,7 @@
             </svg>
           </div>
         </div>
+        <ul id="world-clocks" aria-label="World clocks" hidden></ul>
         <div class="text-container">
           <h1 id="greeting-text"></h1>
           <p id="welcome-text" contenteditable="true" title="Click to edit"></p>
@@ -936,41 +851,34 @@
         <div id="pinned-tasks-widget" class="widget-container hidden">
           <h3 class="pinned-title">Your Tasks</h3>
           <ul id="pinned-tasks-list"></ul>
+          <div id="welcome-tasks-footer" class="welcome-tasks-footer hidden">
+            <span id="welcome-tasks-progress"></span>
+            <button type="button" id="welcome-tasks-skip"
+              class="welcome-tasks-skip">Skip welcome tasks</button>
+          </div>
         </div>
         <div id="weather-widget" class="widget-container">
           <div id="weather-setup-ui" class="hidden">
             <h3>Enter your location for Weather Forecast</h3>
             <br />
-            <div
-              class="weather-setup-controls"
-              style="display: flex; gap: 0.5rem; width: 100%"
-            >
+            <div class="weather-setup-controls ydd-field-group">
               <input
                 type="text"
                 id="widget-location-input"
+                class="ydd-field ydd-field--large"
                 aria-label="Weather location"
                 placeholder="Enter city name..."
-                style="flex: 3"
+                autocomplete="off"
               />
-              <button
-                id="widget-save-btn"
-                class="settings-button"
-                style="flex: 1"
-              >
+              <button type="button" id="widget-save-btn" class="ydd-button">
                 Save
               </button>
               <button
+                type="button"
                 id="widget-gps-btn"
+                class="ydd-button"
                 aria-label="Detect my location"
-                class="settings-button"
                 title="Detect Location"
-                style="
-                  flex: 1;
-                  display: flex;
-                  align-items: center;
-                  justify-content: center;
-                  padding: 0.5rem;
-                "
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
                   <g fill="none" fill-rule="evenodd">
@@ -1005,6 +913,10 @@
             <div id="weather-icon"></div>
             <div id="current-temp">--°</div>
           </div>
+          <div id="weather-updated" class="hidden"></div>
+          <button type="button" id="weather-consent-btn" class="hidden">
+            Updates are off. Turn on
+          </button>
         </div>
 
         <form
@@ -1062,10 +974,12 @@
               />
             </svg>
           </button>
-          <button type="submit" id="search-button" class="search-btn">
+          <button type="submit" id="search-button"
+            class="ydd-button ydd-button--pill search-btn">
             Search
           </button>
-          <button type="button" id="open-site-button" class="search-btn hidden"
+          <button type="button" id="open-site-button"
+            class="ydd-button ydd-button--pill search-btn hidden"
             aria-label="Open search provider">
             Open
           </button>
@@ -1104,13 +1018,18 @@
           </div>
         </div>
       </div>
+
+      <!-- News feed: a row above or below the columns (css/layout.css) -->
+      <section id="news-feed-container" class="hidden"
+        aria-label="News feeds"></section>
     </div>
 
     <!-- Information modal -->
     <div id="info-modal-overlay" class="hidden" role="dialog" aria-modal="true"
       aria-labelledby="info-modal-title" aria-hidden="true">
       <div class="modal-box">
-        <button class="modal-close" id="info-modal-close"
+        <button type="button" class="ydd-button ydd-button--icon modal-close"
+          id="info-modal-close"
           aria-label="Close information dialog">&times;</button>
         <h2 id="info-modal-title">Did You Know? (Read this)</h2>
         <div class="info-content">
@@ -1141,9 +1060,9 @@
           <div class="info-item">
             <strong>🎙️ Voice Search Issue</strong>
             <p>
-              If you are using Gecko based browser (like Firefox), you can't use
-              Voice Search. It's a
-              <b>privacy feature</b> of Gecko based browsers.
+              Voice Search uses your browser's own speech service. Some
+              browsers, such as <b>Firefox</b>, don't offer one, so it isn't
+              available there.
             </p>
           </div>
           <div class="info-item">
@@ -1158,9 +1077,6 @@
       </div>
     </div>
 
-    <!-- News feed -->
-    <section id="news-feed-container" class="hidden"
-      aria-label="News feeds"></section>
     <!-- Shortcuts -->
     <div id="shortcuts-container"></div>
 
@@ -1169,4 +1085,4 @@
   </body>
 </html>
 
-<!-- [index.html] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) -->
+<!-- [index.html] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) -->

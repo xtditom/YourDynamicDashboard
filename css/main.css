@@ -10,6 +10,7 @@
 @import url("news.css");
 @import url("modals.css");
 @import url("settings-modal.css");
+@import url("controls.css");
 @import url("palette.css");
 @import url("zen-mode.css");
 @import url("responsive.css");
@@ -28,7 +29,7 @@ body.gradient-mode-active.gradient-light:not(.has-custom-bg) .popup-container {
   --bg-hover-translucent: rgba(255, 255, 255, 0.25) !important;
   --text-primary: #000000 !important;
   --text-secondary: #000000 !important;
-  --text-placeholder: rgba(0, 0, 0, 0.62) !important;
+  --text-placeholder: rgba(0, 0, 0, 0.7) !important;
   --accent-color: #000000 !important;
   --border-color: rgba(0, 0, 0, 0.05) !important;
   --widget-bg: rgba(255, 255, 255, 0.4) !important;
@@ -51,17 +52,28 @@ body.gradient-mode-active.gradient-light:not(.has-custom-bg) .popup-container * 
   text-shadow: none !important;
 }
 
+/* Popups keep their shadow: on a pale gradient it is what separates them. */
+body.gradient-mode-active.gradient-light:not(.has-custom-bg)
+  :is(#search-dropdown, #sh-quick-dropdown, .popup-container) {
+  box-shadow: var(--popup-shadow-light) !important;
+}
+
 /* Popup glass surface */
+body.gradient-mode-active.gradient-light:not(.has-custom-bg) .sh-modal,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) .popup-container {
-  background-color: rgba(255, 255, 255, 0.4) !important;
+  background-color: rgba(255, 255, 255, var(--panel-min-alpha)) !important;
   -webkit-backdrop-filter: blur(4px) !important;
   backdrop-filter: blur(4px) !important;
+}
+body.gradient-mode-active.gradient-light:not(.has-custom-bg) .sh-modal {
+  background-color: rgba(255, 255, 255, var(--dialog-min-alpha)) !important;
 }
 
 /* Light gradient clock surface */
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #digital-clock-container,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #digital-clock-container *,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #clock-date-row,
+body.gradient-mode-active.gradient-light:not(.has-custom-bg) #world-clocks,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #greeting-text,
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #welcome-text {
   color: #ffffff !important;
@@ -81,6 +93,41 @@ body.gradient-mode-active.gradient-light:not(.has-custom-bg) #analog-clock-svg {
 body.gradient-mode-active.gradient-light:not(.has-custom-bg) #weather-widget #current-temp {
   color: #ffffff !important;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7) !important;
+}
+
+/* A dark halo behind the white clock and greeting, on every gradient. Where a
+   light gradient has its own shadow above, that one stays. */
+body.gradient-mode-active:not(.has-custom-bg) #digital-clock-container *,
+body.gradient-mode-active:not(.has-custom-bg) #clock-date-row,
+body.gradient-mode-active:not(.has-custom-bg) #world-clocks *,
+body.gradient-mode-active:not(.has-custom-bg) #greeting-text,
+body.gradient-mode-active:not(.has-custom-bg) #welcome-text,
+body.gradient-mode-active:not(.has-custom-bg) #current-temp {
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.75),
+    0 0 14px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* The small lines of the clock column need a closer halo than the large ones. */
+body.gradient-mode-active:not(.has-custom-bg) :is(#welcome-text, .world-clock-city),
+body.gradient-mode-active.gradient-light:not(.has-custom-bg)
+  :is(#welcome-text, .world-clock-city) {
+  text-shadow: 0 0 2px rgba(0, 0, 0, 1), 0 0 3px rgba(0, 0, 0, 0.9),
+    0 0 6px rgba(0, 0, 0, 0.75), 0 0 14px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* Azure Sky, light: white text on a pale grey page. The same dark halo as on
+   the gradients; the clock's digits keep the glow when that is on. */
+body[data-theme-id="theme-3"][data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  :is(#clock-date-row, #greeting-text),
+body.no-glow[data-theme-id="theme-3"][data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  #digital-clock-container * {
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.6), 0 0 8px rgba(0, 0, 0, 0.45),
+    0 0 16px rgba(0, 0, 0, 0.3) !important;
+}
+body[data-theme-id="theme-3"][data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  :is(#world-clocks *, #welcome-text) {
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.85), 0 0 3px rgba(0, 0, 0, 0.65),
+    0 0 8px rgba(0, 0, 0, 0.45), 0 0 16px rgba(0, 0, 0, 0.3) !important;
 }
 
 /* Custom-background full settings surface */
@@ -111,23 +158,11 @@ body.has-custom-bg.gradient-mode-active.gradient-light #full-settings-modal {
   --text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7) !important;
   color: #f0f0f0 !important;
   color-scheme: dark;
-  background-color: rgba(16, 16, 16, 0.6) !important;
+  background-color: rgba(16, 16, 16, var(--dialog-min-alpha)) !important;
   background-image: none !important;
   border-color: rgba(255, 255, 255, 0.5) !important;
   -webkit-backdrop-filter: blur(5px) !important;
   backdrop-filter: blur(5px) !important;
-}
-
-/* Custom-background toggle overrides */
-body.has-custom-bg.gradient-mode-active.gradient-light .toggle-switch input:checked + .slider,
-html.ydd-custom-bg-pending body.gradient-mode-active.gradient-light .toggle-switch input:checked + .slider {
-  background-color: #ffffff !important;
-  border-color: #ffffff !important;
-}
-
-body.has-custom-bg.gradient-mode-active.gradient-light .toggle-switch input:checked + .slider::before,
-html.ydd-custom-bg-pending body.gradient-mode-active.gradient-light .toggle-switch input:checked + .slider::before {
-  background-color: #000000 !important;
 }
 
 /* Dashboard asset controls */
@@ -135,70 +170,6 @@ html.ydd-custom-bg-pending body.gradient-mode-active.gradient-light .toggle-swit
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
-}
-
-/* Light preset control surfaces */
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input),
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder],
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input),
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder],
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input),
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder] {
-  background: #c7c7c7 !important;
-}
-
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button {
-  background-color: #c7c7c7 !important;
-}
-
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input),
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder],
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button {
-  background: #b7c7bb !important;
-  background: color-mix(in srgb, #c7c7c7 70%, #90c69e 30%) !important;
-}
-
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) input[placeholder]:not(#search-input):not(#cp-search-input),
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) textarea[placeholder],
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button {
-  background: #ceccd8 !important;
-  background: color-mix(in srgb, #c7c7c7 70%, #ded6ff 30%) !important;
-}
-
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover,
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button:hover,
-body[data-theme-id="default-light"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button:hover,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover {
-  background-color: #b8b8b8 !important;
-}
-
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button:hover,
-body[data-theme-id="theme-4"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button:hover {
-  background: #9ca99f !important;
-  background: color-mix(in srgb, #b7c7bb 85%, #000000 15%) !important;
-}
-
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) .fs-about-row .icon-button:hover,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #add-shortcut-form button:hover,
-body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg) #fs-add-shortcut-form button:hover {
-  background: #afadb8 !important;
-  background: color-mix(in srgb, #ceccd8 85%, #000000 15%) !important;
 }
 
 /* Light preset settings contrast */
@@ -227,4 +198,4 @@ body.gradient-mode-active .fs-news-choice-check {
   color: inherit !important;
 }
 
-/* [css/main.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/main.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */

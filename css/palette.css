@@ -23,7 +23,7 @@ body.transparency-active #cp-help-modal-overlay {
 }
 
 body.transparency-active .cp-modal {
-  background-color: rgba(248, 248, 248, 0.78) !important;
+  background-color: rgba(248, 248, 248, var(--dialog-min-alpha)) !important;
   -webkit-backdrop-filter: blur(18px) !important;
   backdrop-filter: blur(18px) !important;
 }
@@ -31,7 +31,7 @@ body.transparency-active .cp-modal {
 body[data-theme="dark"].transparency-active .cp-modal,
 body.has-custom-bg.transparency-active .cp-modal,
 body.gradient-dark.transparency-active .cp-modal {
-  background-color: rgba(16, 16, 16, 0.76) !important;
+  background-color: rgba(16, 16, 16, var(--dialog-min-alpha)) !important;
 }
 
 /* Command palette help */
@@ -93,6 +93,13 @@ body.gradient-dark.transparency-active .cp-modal {
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
+@supports (color: rgb(from red r g b)) {
+  .cp-modal {
+    background-color: rgb(
+      from var(--bg-secondary) r g b / max(alpha, var(--dialog-min-alpha))
+    );
+  }
+}
 #cp-modal-overlay:not(.hidden) .cp-modal {
   opacity: 1;
   transform: scale(1);
@@ -144,11 +151,19 @@ body.gradient-dark.transparency-active .cp-modal {
   color: var(--text-placeholder);
 }
 
+/* The field has no ring of its own: a thin edge shows where typing goes, as on
+   the search bar. */
+.cp-search-wrapper:has(#cp-search-input:focus) {
+  border-radius: 6px;
+  outline: 1px solid color-mix(in srgb, var(--text-primary) 40%, transparent);
+  outline-offset: 5px;
+}
+
 .cp-esc-badge {
   appearance: none;
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   background-color: var(--bg-interactive);
   padding: 4px 8px;
   border-radius: 6px;
@@ -239,7 +254,7 @@ body.gradient-dark.transparency-active .cp-modal {
   font-size: 0.75rem;
   font-weight: bold;
   background-color: var(--bg-interactive);
-  color: var(--text-secondary);
+  color: var(--text-primary);
   border: 1px solid var(--border-color);
   border-radius: 5px;
   padding: 2px 6px;
@@ -252,19 +267,6 @@ body.gradient-dark.transparency-active .cp-modal {
   border-style: dashed;
 }
 
-.cp-new-badge {
-  margin-left: auto;
-  padding: 0.12rem 0.3rem;
-  border: 1px solid #141414;
-  border-radius: 4px;
-  background: #ffe05b;
-  color: #141414;
-  font-size: 0.56rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.1;
-}
-
 .cp-empty-msg {
   padding: 32px;
   text-align: center;
@@ -275,7 +277,7 @@ body.gradient-dark.transparency-active .cp-modal {
 /* Search command shortcut */
 .search-cp-badge {
   background-color: var(--bg-interactive);
-  color: var(--text-secondary);
+  color: var(--text-primary);
   border: 1px solid var(--border-color);
   font-family: monospace;
   font-size: 0.64rem;
@@ -289,7 +291,7 @@ body.gradient-dark.transparency-active .cp-modal {
   gap: 3px;
   margin-right: 6px;
   margin-left: 2px;
-  opacity: 0.75;
+  opacity: 0.9;
   transition: opacity 0.2s, transform 0.2s, background-color 0.2s;
   box-shadow: 0 1px 0 var(--border-color);
   flex-shrink: 0;
@@ -308,4 +310,4 @@ body.gradient-dark.transparency-active .cp-modal {
   }
 }
 
-/* [css/palette.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/palette.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */

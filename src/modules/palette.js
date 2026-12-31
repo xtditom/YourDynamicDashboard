@@ -1,15 +1,20 @@
+import { openModalLayer } from "../modalLayers.js";
 import { state } from "../state.js";
 import {
   AI_TOOLS,
   COMMAND_PALETTE_SHORTCUT_USE_LIMIT,
   GOOGLE_APPS,
+  IS_WEB_PAGE,
   SEARCH_PROVIDERS,
   SOCIAL_LINKS,
 } from "../config.js";
+import { openLink } from "../utils.js";
 
 // Bang command map
 export const BANG_MAP = {
   // Search commands
+  "d": { id: "browser", type: "engines" },
+  "default": { id: "browser", type: "engines" },
   "g": { id: "google", type: "engines" },
   "google": { id: "google", type: "engines" },
   "b": { id: "bing", type: "engines" },
@@ -22,6 +27,10 @@ export const BANG_MAP = {
   "duckduckgo": { id: "duckduckgo", type: "engines" },
   "yd": { id: "yandex", type: "engines" },
   "yandex": { id: "yandex", type: "engines" },
+  "br": { id: "brave", type: "engines" },
+  "brave": { id: "brave", type: "engines" },
+  "eco": { id: "ecosia", type: "engines" },
+  "ecosia": { id: "ecosia", type: "engines" },
 
   // Platform commands
   "yt": { id: "youtube", type: "platforms" },
@@ -38,10 +47,18 @@ export const BANG_MAP = {
   "quora": { id: "quora", type: "platforms" },
 };
 
+// The web demo has no Browser Default, so no bang may ask for it.
+if (IS_WEB_PAGE) {
+  delete BANG_MAP.d;
+  delete BANG_MAP.default;
+}
+
 const RESERVED_COMMAND_IDS = ["check-updates", "help-palette", "help-info"];
 const BACKGROUND_COMMAND_IDS = new Set([
   "bg-remove",
   "bg-random-freeze",
+  "bg-use-kept",
+  "bg-delete-kept",
 ]);
 
 // Command palette
@@ -101,7 +118,7 @@ export class CommandPalette {
       },
       {
         id: "disable-animations",
-        name: "Toggle Disable Animations",
+        name: "Toggle Reduce Motion",
         icon: "🎞️",
         shortcut: "",
         action: () => {
@@ -114,10 +131,7 @@ export class CommandPalette {
         name: "Toggle Glow Effect",
         icon: "✨",
         shortcut: "",
-        action: () => {
-          if (state.get("disableAnimations") === true) return;
-          this.toggleBooleanState("glowEffect", false);
-        },
+        action: () => this.toggleBooleanState("glowEffect", false),
       },
       {
         id: "generate-theme",
@@ -196,10 +210,24 @@ export class CommandPalette {
       },
       {
         id: "bg-remove",
-        name: "Remove Custom Wallpaper Background",
+        name: "Remove Wallpaper",
         icon: "🖼️",
         shortcut: "",
         action: () => this.clickBtn("remove-bg-button"),
+      },
+      {
+        id: "bg-use-kept",
+        name: "Use My Saved Wallpaper",
+        icon: "🖼️",
+        shortcut: "",
+        action: () => window.__settingsManagerInstance?.useKeptWallpaper(),
+      },
+      {
+        id: "bg-delete-kept",
+        name: "Delete Saved Wallpaper for Good",
+        icon: "🗑️",
+        shortcut: "",
+        action: () => window.__settingsManagerInstance?.deleteKeptWallpaper(),
       },
       {
         id: "history",
@@ -234,6 +262,13 @@ export class CommandPalette {
         },
       },
       {
+        id: "hide-seconds",
+        name: "Toggle Clock Seconds",
+        icon: "⏱️",
+        shortcut: "",
+        action: () => this.toggleBooleanState("hideSeconds", false),
+      },
+      {
         id: "mode-dark",
         name: "Toggle Dark / Light Theme Mode",
         icon: "🌗",
@@ -247,7 +282,6 @@ export class CommandPalette {
         shortcut: "",
         action: () => {
           state.set("transparencyActive", !state.get("transparencyActive"));
-          state.set("glassmorphismUseCount", 1);
         },
       },
       {
@@ -271,14 +305,14 @@ export class CommandPalette {
       },
       {
         id: "bg-random-rnd",
-        name: "Trigger New Random Background Image",
+        name: "New Random Wallpaper",
         icon: "🖼️",
         shortcut: "",
         action: () => this.clickBtn("random-bg-rnd-btn"),
       },
       {
         id: "bg-random-freeze",
-        name: "Toggle Freeze Random Background Image",
+        name: "Freeze or Unfreeze Random Wallpaper",
         icon: "❄️",
         shortcut: "",
         action: () => this.clickBtn("random-bg-freeze-btn"),
@@ -342,9 +376,6 @@ export class CommandPalette {
       icon: "🔎",
       shortcut: "",
       action: () => {
-        if (provider.id === "perplexity") {
-          window.YD_Search?.recordPerplexityUse?.();
-        }
         window.YD_Search?.setProvider(provider.id, provider.providerType);
       },
     }));
@@ -364,7 +395,7 @@ export class CommandPalette {
           shortcut: "",
           action: () => {
             const targets = state.get("linkTargets") || {};
-            window.open(tool.url, targets.ai || "_blank");
+            openLink(tool.url, targets.ai);
           },
         });
       }
@@ -380,7 +411,7 @@ export class CommandPalette {
           shortcut: "",
           action: () => {
             const targets = state.get("linkTargets") || {};
-            window.open(social.url, targets.socials || targets.ai || "_blank");
+            openLink(social.url, targets.socials || targets.ai);
           },
         });
       }
@@ -409,7 +440,7 @@ export class CommandPalette {
         shortcut: "",
         action: () => {
           const targets = state.get("linkTargets") || {};
-          window.open(tool.url, targets.ai || "_blank");
+          openLink(tool.url, targets.ai);
         },
       });
     });
@@ -422,7 +453,7 @@ export class CommandPalette {
         shortcut: "",
         action: () => {
           const targets = state.get("linkTargets") || {};
-          window.open(tool.url, targets.socials || targets.ai || "_blank");
+          openLink(tool.url, targets.socials || targets.ai);
         },
       });
     });
@@ -456,7 +487,7 @@ export class CommandPalette {
       shortcut: "",
       action: () => {
         const targets = state.get("linkTargets") || {};
-        window.open(app.url, targets.apps || "_blank");
+        openLink(app.url, targets.apps);
       },
     }));
   }
@@ -469,9 +500,9 @@ export class CommandPalette {
       if (
         key === "hideVoiceSearch" ||
         key === "backgroundImage" ||
+        key === "has_kept_bg" ||
         key === "randomBgMode" ||
         key === "savedBgUrl" ||
-        key === "disableAnimations" ||
         key === "customApps" ||
         key === "googleAppOverrides" ||
         key === "hiddenApps" ||
@@ -513,11 +544,10 @@ export class CommandPalette {
       return state.get("hideVoiceSearch") !== true;
     }
 
-    if (command?.id === "glow-effect") {
-      return state.get("disableAnimations") !== true;
-    }
-
     if (!BACKGROUND_COMMAND_IDS.has(command?.id)) return true;
+    if (command.id === "bg-use-kept" || command.id === "bg-delete-kept") {
+      return localStorage.getItem("has_kept_bg") === "true";
+    }
     if (command.id === "bg-random-freeze") {
       return ["random", "freeze"].includes(state.get("randomBgMode"));
     }
@@ -587,29 +617,6 @@ export class CommandPalette {
     });
 
     this.els.escapeBtn.addEventListener("click", () => this.close());
-    this.els.overlay.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        this.close();
-        return;
-      }
-      if (e.key === "Tab") {
-        const focusable = this.els.overlay.querySelectorAll(
-          "button, input, [tabindex]:not([tabindex='-1'])",
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    });
 
     this.els.input.addEventListener("input", (e) => {
       this.filter(e.target.value);
@@ -657,6 +664,11 @@ export class CommandPalette {
   }
 
   open() {
+    window.__settingsManagerInstance?.refreshAppearance?.();
+    this._release ??= openModalLayer(this.els.overlay, {
+      dismiss: () => this.close(),
+      shortcuts: ["palette"],
+    });
     this.isOpen = true;
     this.els.overlay.classList.remove("hidden");
     this.els.overlay.inert = false;
@@ -676,6 +688,8 @@ export class CommandPalette {
     this.els.overlay.classList.add("hidden");
     this.els.overlay.inert = true;
     this.els.overlay.setAttribute("aria-hidden", "true");
+    this._release?.();
+    this._release = null;
   }
 
   switchMenu(menuName) {
@@ -702,8 +716,7 @@ export class CommandPalette {
     this.els?.input?.focus?.({ preventScroll: true });
   }
 
-  getCommandUsage() {
-    const usage = state.get("commandUsage");
+  getCommandUsage(usage = state.get("commandUsage")) {
     if (!usage || typeof usage !== "object" || Array.isArray(usage)) return {};
 
     return Object.fromEntries(
@@ -738,10 +751,12 @@ export class CommandPalette {
   recordCommandUsage(command) {
     if (!command?.id || command.id === "cp-back-button") return;
 
-    const usage = this.getCommandUsage();
-    const current = usage[command.id] || 0;
-    usage[command.id] = Math.min(current + 1, Number.MAX_SAFE_INTEGER);
-    state.set("commandUsage", usage);
+    state.update("commandUsage", (stored) => {
+      const usage = this.getCommandUsage(stored);
+      const current = usage[command.id] || 0;
+      usage[command.id] = Math.min(current + 1, Number.MAX_SAFE_INTEGER);
+      return usage;
+    });
   }
 
   // Command filtering
@@ -857,17 +872,6 @@ export class CommandPalette {
         item.appendChild(badge);
       }
 
-      if (
-        c.id === "search-engines-perplexity" &&
-        (Number(state.get("perplexityUseCount")) || 0) < 1
-      ) {
-        const newBadge = document.createElement("span");
-        newBadge.className = "cp-new-badge";
-        newBadge.textContent = "NEW";
-        newBadge.setAttribute("aria-label", "New");
-        item.appendChild(newBadge);
-      }
-
       item.addEventListener("click", () => {
         this.activeIndex = idx;
         this.execute();
@@ -909,6 +913,7 @@ export class CommandPalette {
     ) {
       this.close();
     }
+    window.__settingsManagerInstance?.refreshAppearance?.();
     this.recordCommandUsage(command);
     command.action();
     return true;
@@ -983,7 +988,6 @@ export class CommandPalette {
     modal.style.maxWidth = "525px";
     modal.style.width = "90%";
     modal.style.boxShadow = "0 10px 40px rgba(0,0,0,0.6)";
-    modal.style.background = "var(--bg-secondary)";
     modal.style.border = "1px solid var(--border-color)";
     modal.style.borderRadius = "16px";
     modal.style.padding = "2rem";
@@ -991,15 +995,15 @@ export class CommandPalette {
     modal.addEventListener("click", (e) => e.stopPropagation());
 
     modal.innerHTML = `
-      <button class="modal-close" id="cp-help-modal-close" aria-label="Close command palette help" style="position: absolute; top: 1rem; right: 1rem; background: none; border: none; font-size: 1.6rem; color: var(--text-secondary); cursor: pointer;">&times;</button>
+      <button type="button" class="ydd-button ydd-button--icon modal-close" id="cp-help-modal-close" aria-label="Close command palette help">&times;</button>
       <h2 id="cp-help-modal-title" style="color: var(--accent-color); margin-bottom: 0.5rem; text-align: center; font-size: 1.45rem; font-weight: 700;">🎹 Command Palette Guide</h2>
       <p class="modal-subtitle" style="text-align: center; color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 1.5rem;">Productivity Engine & Bang Shortcuts Guide</p>
       
-      <div class="info-content" style="display: flex; flex-direction: column; gap: 1rem; max-height: 480px; overflow-y: auto;">
+      <div class="info-content" tabindex="0" aria-label="Command palette guide text" role="group" style="display: flex; flex-direction: column; gap: 1rem; max-height: 480px; overflow-y: auto;">
         <div class="info-item" style="background: rgba(0, 0, 0, 0.15); padding: 1.2rem; border-radius: 8px;">
           <strong style="display: block; color: var(--text-primary); margin-bottom: 0.25rem; font-size: 0.95rem;">⌨️ Key Bindings</strong>
           <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
-            • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Ctrl + K</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Cmd + K</code>: Toggle Palette anywhere<br>
+            • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Ctrl + K</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Cmd + K</code>: Toggle Palette (works over Full Settings, not over other dialogs)<br>
             • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Arrow Up / Down</code>: Navigate commands list<br>
             • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Enter</code>: Execute selected command<br>
             • <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">Escape</code>: Close active panel or modal
@@ -1009,10 +1013,13 @@ export class CommandPalette {
         <div class="info-item" style="background: rgba(0, 0, 0, 0.15); padding: 1.2rem; border-radius: 8px;">
           <strong style="display: block; color: var(--text-primary); margin-bottom: 0.25rem; font-size: 0.95rem;">🎯 Search Engine Bang Shortcuts (!yt, !g, /sp, /w, etc.)</strong>
           <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6;">
+            ${IS_WEB_PAGE ? "" : `• Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!d</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/d</code>: Browser Default<br>`}
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!g</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/g</code>: Google<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!yt</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/yt</code>: YouTube<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!sp</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/sp</code>: Spotify<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!ddg</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/ddg</code>: DuckDuckGo<br>
+            • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!br</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/br</code>: Brave<br>
+            • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!eco</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/eco</code>: Ecosia<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!w</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/w</code>: Wikipedia<br>
             • Type <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">!r</code> or <code style="background: var(--bg-interactive); padding: 2px 6px; border-radius: 4px; color: var(--accent-color); font-family: monospace;">/r</code>: Reddit
           </p>
@@ -1029,39 +1036,24 @@ export class CommandPalette {
     `;
 
     overlay.appendChild(modal);
+    const release = openModalLayer(modal, { dismiss: () => closeHandler() });
     document.body.appendChild(overlay);
+    let isClosing = false;
     window.requestAnimationFrame(() => {
       overlay.classList.add("is-open");
       modal.classList.add("is-open");
+      if (!isClosing) {
+        modal.querySelector("#cp-help-modal-close")?.focus({
+          preventScroll: true,
+        });
+      }
     });
 
-    const escHandler = (e) => {
-      if (e.key === "Escape") {
-        closeHandler();
-        return;
-      }
-      if (e.key === "Tab") {
-        const focusable = overlay.querySelectorAll(
-          "button, a[href], input, select, textarea",
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    let isClosing = false;
     let closeTimer = null;
     const closeHandler = (immediate = false) => {
       if (isClosing && !immediate) return;
       isClosing = true;
-      document.removeEventListener("keydown", escHandler);
+      release();
       overlay.classList.remove("is-open");
       overlay.classList.add("closing");
       const finishClose = () => {
@@ -1084,7 +1076,6 @@ export class CommandPalette {
       .querySelector("#cp-help-modal-close")
       .addEventListener("click", closeHandler);
     overlay.addEventListener("click", closeHandler);
-    document.addEventListener("keydown", escHandler);
   }
 
   getShortcutLabel(action) {
@@ -1121,4 +1112,4 @@ export class CommandPalette {
     document.getElementById("cp-help-modal-overlay")?.remove();
   }
 }
-// [src/modules/palette.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/palette.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

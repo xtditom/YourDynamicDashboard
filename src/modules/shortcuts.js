@@ -1,7 +1,102 @@
+import { isAllowed, isFirefox, onConsentChange } from "../consent.js";
 import { state } from "../state.js";
-import { getIconUrl, showCustomModal } from "../utils.js";
+import {
+  createLetterIcon,
+  getBundledIcon,
+  getIconUrl,
+  showCustomModal,
+} from "../utils.js";
 import { CONFIG } from "../config.js";
-import { MIN_SHORTCUTS } from "../validators.js";
+import {
+  FALLBACK_ICON_PATH,
+  isLocalAddress,
+  isNavigableUrl,
+  MIN_SHORTCUTS,
+} from "../validators.js";
+import { ShortcutLayout } from "./shortcutLayout.js";
+
+export const UNSUPPORTED_LINK_NOTE = "Not supported: YDD cannot open this link.";
+
+// Items come in one after another; from the 20th on they come together, so a
+// long list takes no longer than 20.
+const ENTRY_STEP_MS = 50;
+const MAX_ENTRY_STEPS = 19;
+
+const ICON_SIZE = 128;
+const ICON_TARGET_LENGTH = 40 * 1024; // of the stored data URL
+const WEBP_QUALITIES = [0.9, 0.8, 0.65, 0.5, 0.3];
+
+// An uploaded icon as it is stored: 128px, the shorter of PNG and WebP, at a
+// lower WebP quality if that is still large. A browser that cannot encode WebP
+// answers with a PNG.
+export function encodeShortcutIcon(image) {
+  const canvas = document.createElement("canvas");
+  canvas.width = ICON_SIZE;
+  canvas.height = ICON_SIZE;
+  const context = canvas.getContext("2d");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, 0, 0, ICON_SIZE, ICON_SIZE);
+  let shortest = canvas.toDataURL("image/png");
+  for (const quality of WEBP_QUALITIES) {
+    const webp = canvas.toDataURL("image/webp", quality);
+    if (!webp.startsWith("data:image/webp")) break;
+    if (webp.length < shortest.length) shortest = webp;
+    if (shortest.length <= ICON_TARGET_LENGTH) break;
+  }
+  return shortest;
+}
+
+// Google answers a host it has no icon for with a 16px globe, which loads like
+// any other image. A real 16px icon is passed over too.
+const PLACEHOLDER_SIZE = 16;
+
+// Where a shortcut's icon may come from, best first; none means a letter. The
+// stored `icon` address is never requested: it can name a local host.
+// `browserIcon`, set for a visited site in Firefox, is the browser's own image
+// of it: then nothing is requested, even when it is empty.
+export function getShortcutIconSources({ url, customIcon, browserIcon }) {
+  const own = customIcon ? [customIcon] : [];
+  // Nothing is requested for an address YDD will not open.
+  if (!isNavigableUrl(url)) return customIcon ? own : [FALLBACK_ICON_PATH];
+  const bundled = getBundledIcon(url);
+  if (bundled) return [...own, bundled];
+  if (browserIcon !== undefined) {
+    return browserIcon ? [...own, browserIcon] : own;
+  }
+  if (isLocalAddress(url) || !isAllowed("icons")) return own;
+  return [...own, getIconUrl(url), new URL("/favicon.ico", url).href];
+}
+
+export function getShortcutIcon(shortcut) {
+  return getShortcutIconSources(shortcut)[0] ?? FALLBACK_ICON_PATH;
+}
+
+// Puts the first source that works into `img`, or calls `showLetter`. A remote
+// image stays out of sight until it has been accepted.
+export function loadShortcutIcon(img, shortcut, showLetter) {
+  const sources = getShortcutIconSources(shortcut);
+  const google = getIconUrl(shortcut.url);
+  let source;
+  const next = () => {
+    source = sources.shift();
+    if (!source) {
+      showLetter();
+      return;
+    }
+    img.style.visibility = /^https?:/.test(source) ? "hidden" : "";
+    img.src = source;
+  };
+  img.onload = () => {
+    const placeholder = source === google &&
+      img.naturalWidth <= PLACEHOLDER_SIZE &&
+      img.naturalHeight <= PLACEHOLDER_SIZE;
+    if (placeholder) next();
+    else img.style.visibility = "";
+  };
+  img.onerror = next;
+  img.referrerPolicy = "no-referrer";
+  next();
+}
 
 // Browser capability detection
 function isMicrosoftEdgeBrowser() {
@@ -13,6 +108,7 @@ function isMicrosoftEdgeBrowser() {
 export class Shortcuts {
   constructor() {
     this.container = document.getElementById("shortcuts-container");
+    this.layout = this.container && new ShortcutLayout(this.container);
     this._renderId = 0;
     this._topSitesCache = null;
     this._topSitesCacheAt = 0;
@@ -44,9 +140,10 @@ export class Shortcuts {
 
     this.render();
 
-    state.subscribe((key) => {
+    state.subscribe((key, value, meta) => {
       if (key === "userShortcuts") {
-        this.ensureMinimumShortcuts();
+        // The tab that changed the list has already seen to its minimum.
+        if (!meta?.remote) this.ensureMinimumShortcuts();
         this.render();
       }
       if (key === "shortcutsDisplayMode") {
@@ -55,7 +152,12 @@ export class Shortcuts {
       if (key === "shortcutsPosition" || key === "showShortcuts") {
         this.updateVisibility();
       }
-      if (key === "linkTargets") this.render();
+      if (key === "linkTargets") this.updateLinkTargets();
+    });
+
+    // Website icons allowed or withdrawn, here or in another tab.
+    onConsentChange((changed) => {
+      if (changed.has("icons")) this.render();
     });
 
     this.updateVisibility();
@@ -64,7 +166,22 @@ export class Shortcuts {
   ensureMinimumShortcuts(current = state.get("userShortcuts")) {
     const next = Array.isArray(current) ? [...current] : [];
     if (next.length >= MIN_SHORTCUTS) return true;
+    const unusable = state.holdsUnusableValue("userShortcuts");
 
+    // A stored list that cannot be read is not replaced until the user edits.
+    if (unusable) {
+      state.showWithoutSaving(
+        "userShortcuts",
+        state.normalizeValue("userShortcuts", this.addDefaults(next)),
+      );
+      return true;
+    }
+    return state.update("userShortcuts", (list = []) =>
+      list.length >= MIN_SHORTCUTS ? undefined : this.addDefaults(list));
+  }
+
+  addDefaults(list) {
+    const next = [...list];
     const existingUrls = new Set(next.map((shortcut) => shortcut.url));
     for (const shortcut of this.defaults) {
       if (next.length >= MIN_SHORTCUTS) break;
@@ -75,8 +192,7 @@ export class Shortcuts {
       });
       existingUrls.add(shortcut.url);
     }
-
-    return next.length >= MIN_SHORTCUTS && state.set("userShortcuts", next);
+    return next;
   }
 
   _getExtensionApi() {
@@ -150,7 +266,11 @@ export class Shortcuts {
 
     let normalized = [];
     try {
-      const sites = await api.topSites.get();
+      // Firefox hands over the icons it already has, so none is asked for.
+      const firefox = isFirefox();
+      const sites = await (firefox
+        ? api.topSites.get({ includeFavicon: true })
+        : api.topSites.get());
       const seenHosts = new Set();
       normalized = (Array.isArray(sites) ? sites : [])
         .map((site) => {
@@ -169,6 +289,13 @@ export class Shortcuts {
             icon: getIconUrl(site.url),
             source: "most-visited",
             hostKey,
+            ...(firefox
+              ? {
+                browserIcon: String(site.favicon || "").startsWith("data:image/")
+                  ? site.favicon
+                  : "",
+              }
+              : {}),
           };
         })
         .filter(Boolean);
@@ -199,34 +326,50 @@ export class Shortcuts {
     return [...manualItems, ...availableTopSites.slice(0, topLimit)];
   }
 
+  _linkTarget() {
+    const targets = state.get("linkTargets") || CONFIG.defaults.linkTargets;
+    return targets.shortcuts || "_blank";
+  }
+
+  // Only where the links open changes, so the bar is left as it is.
+  updateLinkTargets() {
+    const target = this._linkTarget();
+    this.container?.querySelectorAll("a.shortcut-item").forEach((link) => {
+      link.target = target;
+    });
+  }
+
   _renderItems(items, renderId) {
     if (!this.container) return;
     this.container.innerHTML = "";
 
     items.forEach((shortcut, index) => {
       const link = document.createElement("a");
-      link.href = shortcut.url;
       link.className = "shortcut-item";
+      if (isNavigableUrl(shortcut.url)) {
+        link.href = shortcut.url;
+      } else {
+        link.classList.add("is-unsupported");
+        link.title = UNSUPPORTED_LINK_NOTE;
+        link.setAttribute("aria-disabled", "true");
+      }
       link.dataset.source = shortcut.source || "shortcut";
-      const targets = state.get("linkTargets") || CONFIG.defaults.linkTargets;
-      link.target = targets.shortcuts || "_blank";
-      link.style.transitionDelay = `${index * 50}ms`;
+      link.target = this._linkTarget();
+      link.style.transitionDelay =
+        `${Math.min(index, MAX_ENTRY_STEPS) * ENTRY_STEP_MS}ms`;
 
       const iconDiv = document.createElement("div");
       iconDiv.className = "shortcut-icon";
 
       const img = document.createElement("img");
       img.className = "ydd-asset-image";
-      img.src = shortcut.customIcon || shortcut.icon ||
-        getIconUrl(shortcut.url);
       img.alt = shortcut.name;
-      img.onerror = () => {
+      loadShortcutIcon(img, shortcut, () => {
         img.style.display = "none";
-        const span = document.createElement("span");
-        span.className = "shortcut-fallback-text";
-        span.textContent = shortcut.name.charAt(0).toUpperCase();
-        iconDiv.appendChild(span);
-      };
+        iconDiv.appendChild(
+          createLetterIcon(shortcut.name, "shortcut-fallback-text"),
+        );
+      });
 
       const label = document.createElement("span");
       label.className = "shortcut-label";
@@ -237,6 +380,7 @@ export class Shortcuts {
       link.appendChild(label);
       this.container.appendChild(link);
     });
+    this.layout?.update();
   }
 
   // Shortcut rendering
@@ -300,6 +444,7 @@ export class Shortcuts {
         document.body.classList.add("shortcuts-at-bottom");
       }
     }
+    this.layout?.update();
   }
 }
-// [src/modules/shortcuts.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/shortcuts.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

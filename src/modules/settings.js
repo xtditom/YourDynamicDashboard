@@ -1,28 +1,85 @@
 import { state } from "../state.js";
+import { isAppearanceKey } from "../appearance.js";
+import { isAllowed, onConsentChange, revokeBrowserConsent } from "../consent.js";
+import { ensureConsent } from "./consentPrompt.js";
+import {
+  indexOfItem,
+  itemByRef,
+  moveItem,
+  newItemId,
+  withoutSavedTheme,
+} from "../items.js";
+import { redrawWhenUnused, trackUserInput } from "../fields.js";
+import { bindSegmented, setBusy } from "../controls.js";
+import { openModalLayer } from "../modalLayers.js";
+import { prefersReducedMotion, steppedEasing } from "../motion.js";
+import {
+  applyDim,
+  dimChoice,
+  forgetDim,
+  measureDim,
+  rememberDim,
+  rememberedDim,
+  resolveDim,
+} from "../wallpaperDim.js";
 import { applyFontFamily, syncFontSelect } from "./fontLoader.js";
 import {
+  bindTabKeys,
   chooseGeocodingResult,
   completeDefaultTask,
   createHoverPauseTimer,
+  fetchJson,
+  GEOCODING_TIMEOUT_MS,
   getGeocodingResults,
   getIconUrl,
   makeKeyboardInteractive,
+  openLink,
   playNotificationSound,
+  roundCoordinate,
   showCustomModal,
 } from "../utils.js";
 import { secondStorage } from "../secondStorage.js";
 import {
+  createRecoveryCopy,
+  describeKeys,
+  downloadJson,
+  isRecoverable,
+  parseRecoveryCopies,
+  RECOVERY_PREFIX,
+  uniqueRecoveryCopies,
+} from "../recovery.js";
+import {
+  isThemeRecoveryPending,
+  isUserPickerInput,
+  pendingThemeColor,
+  startThemeRecovery,
+  toPickerColor,
+  useDefaultTheme,
+} from "../themeRecovery.js";
+import {
+  buildBackupEntries,
   clearYddLocalStorage,
-  getYddStorageEntries,
+  CONSENT_KEY,
+  getYddOwnedEntries,
+  isYddStorageKey,
+  replaceYddStorage,
+  STATE_VERSION_PREFIX,
+  validateRecoveryData,
   validateYddStorageEntries,
+  WALLPAPER_ACTION_KEY,
 } from "../storageKeys.js";
 import {
+  getShortcutIcon,
+  UNSUPPORTED_LINK_NOTE,
+} from "./shortcuts.js";
+import {
   clearSuggestionCache,
-  dismissSearchSuggestionBadge,
   requestSearchSuggestionConsent,
   syncSuggestionModeSelect,
 } from "./suggestions.js";
+import { setCardSettings, widgetVisibility } from "../widgetVisibility.js";
 import {
+  isNavigableUrl,
   isValidImageDataUrl,
   isValidThemeColor,
   MAX_SHORTCUT_NAME_LENGTH,
@@ -36,6 +93,15 @@ import {
 const RANDOM_BG_QUEUE_TARGET = 2;
 const RANDOM_BG_PREVIEW_WIDTH = 480;
 const RANDOM_BG_FETCH_TIMEOUT_MS = 12000;
+// The wait before trying again after a scheduled change failed.
+const RANDOM_BG_RETRY_MS = 60000;
+// How long a background frozen for 72 hours stays.
+const FREEZE_LIFETIME_MS = 259200000;
+// Says that an uploaded wallpaper is kept while something else is shown, as
+// IndexedDB tells other tabs nothing.
+const KEPT_UPLOAD_MARK = "has_kept_bg";
+const newChangeId = () =>
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const RANDOM_BG_MIN_WIDTH = 800;
 const RANDOM_BG_MIN_HEIGHT = 600;
 const RANDOM_BG_MAX_WIDTH = 1920;
@@ -49,9 +115,9 @@ const RANDOM_BG_SCHEDULES = Object.freeze({
   day: { label: "Every day", interval: null },
 });
 const RANDOM_BG_REFRESH_WARNING =
-  "Every refresh background mode is enabled.\n\n" +
-  "You need more than 20 Mbps to experience a new background on every refresh. " +
-  "On slower connections, background fetching may struggle or take longer.\n\n" +
+  "Every refresh wallpaper mode is enabled.\n\n" +
+  "You need more than 20 Mbps to experience a new wallpaper on every refresh. " +
+  "On slower connections, wallpaper downloads may struggle or take longer.\n\n" +
   "We recommend choosing a timed option if your connection is not fast or stable.";
 
 // Theme definitions
@@ -111,6 +177,36 @@ const makeDarkGradientUI = (switchActiveBg) => ({
   ...ALIEN_DARK,
   "--switch-active-bg": switchActiveBg,
 });
+
+// Longer than it takes the storage events of one change to arrive.
+const APPEARANCE_SETTLE_MS = 50;
+
+const BLUR_PIXELS = Object.freeze({ 10: 2, 20: 4, 30: 6, 40: 8, 50: 10 });
+
+// Interface colours that a theme may set on top of its own.
+const DERIVED_THEME_PROPERTIES = Object.freeze([
+  "--bg-interactive",
+  "--bg-interactive-hover",
+  "--bg-hover-translucent",
+  "--border-color",
+  "--switch-bg",
+  "--switch-border",
+  "--switch-thumb",
+  "--switch-active-bg",
+  "--form-control-bg",
+  "--form-control-text",
+  "--form-control-placeholder",
+  "--form-control-border",
+  "--widget-bg",
+  "--widget-border",
+  "--text-color",
+  "--text-shadow",
+]);
+
+const clearDerivedThemeStyles = () =>
+  DERIVED_THEME_PROPERTIES.forEach((property) =>
+    document.body.style.removeProperty(property)
+  );
 
 const GENERATED_THEME_COLOR_KEYS = Object.freeze([
   "--bg-primary",
@@ -792,7 +888,7 @@ export const THEMES = {
       name: "Radioactive",
       colors: {
         "--bg-primary": "#000000",
-        "--bg-secondary": "#648112",
+        "--bg-secondary": "#566f10",
         "--bg-tertiary": "#292929",
         "--accent-color": "#c8ff00",
         "--text-primary": "#ffffff",
@@ -807,8 +903,8 @@ export const THEMES = {
       name: "Azure Sky",
       colors: {
         "--bg-primary": "#bebebe",
-        "--bg-secondary": "#006eff",
-        "--bg-tertiary": "#287ff0",
+        "--bg-secondary": "#0060db",
+        "--bg-tertiary": "#1766cf",
         "--accent-color": "#ffffff",
         "--text-primary": "#f0f0f0",
         "--text-secondary": "#ffffff",
@@ -824,9 +920,9 @@ export const THEMES = {
         "--bg-primary": "#90c69e",
         "--bg-secondary": "#FFFFFF",
         "--bg-tertiary": "#ccffd9",
-        "--accent-color": "#328558",
-        "--text-primary": "#2e8b57",
-        "--text-secondary": "#555555",
+        "--accent-color": "#22653f",
+        "--text-primary": "#165534",
+        "--text-secondary": "#3d3d3d",
         "--text-placeholder": "#008a10",
         "--glow-color": "#3cb371",
       },
@@ -839,10 +935,10 @@ export const THEMES = {
         "--bg-primary": "#ffa9d2ff",
         "--bg-secondary": "#ffc7e3",
         "--bg-tertiary": "#FFFFFF",
-        "--accent-color": "#ff4da6",
-        "--text-primary": "#C71585",
-        "--text-secondary": "#8B5765",
-        "--text-placeholder": "#ff70a0",
+        "--accent-color": "#b00d61",
+        "--text-primary": "#950c63",
+        "--text-secondary": "#6b3a48",
+        "--text-placeholder": "#a3285c",
         "--glow-color": "#5f0030ff",
       },
     },
@@ -870,9 +966,9 @@ export const THEMES = {
         "--bg-secondary": "#2a2931",
         "--bg-tertiary": "#2d2d35",
         "--accent-color": "#fcfdfb",
-        "--text-primary": "#8ea659",
+        "--text-primary": "#9db566",
         "--text-secondary": "#59b560",
-        "--text-placeholder": "#717a8a",
+        "--text-placeholder": "#8b93a3",
         "--glow-color": "#828282",
       },
     },
@@ -884,9 +980,9 @@ export const THEMES = {
         "--bg-primary": "#ded6ff",
         "--bg-secondary": "#ffffff",
         "--bg-tertiary": "#cdc1fb",
-        "--accent-color": "#6953b8",
+        "--accent-color": "#5a43ab",
         "--text-primary": "#33265f",
-        "--text-secondary": "#5a4b7a",
+        "--text-secondary": "#453768",
         "--text-placeholder": "#887aa8",
         "--glow-color": "#9b87d3",
       },
@@ -1037,9 +1133,9 @@ const DARK_THEME_LIGHT_VARIANTS = {
     "--bg-primary": "#c9d378",
     "--bg-secondary": "#fffaf0",
     "--bg-tertiary": "#a2af41",
-    "--accent-color": "#627500",
-    "--text-primary": "#5a2d00",
-    "--text-secondary": "#7a4100",
+    "--accent-color": "#344000",
+    "--text-primary": "#4a2500",
+    "--text-secondary": "#4f2a00",
     "--text-placeholder": "#a15d00",
     "--glow-color": "#ff8a00",
   },
@@ -1047,9 +1143,9 @@ const DARK_THEME_LIGHT_VARIANTS = {
     "--bg-primary": "#b8eaea",
     "--bg-secondary": "#89e4e6",
     "--bg-tertiary": "#33d8db",
-    "--accent-color": "#007b8a",
+    "--accent-color": "#00545f",
     "--text-primary": "#004b63",
-    "--text-secondary": "#a00068",
+    "--text-secondary": "#85005a",
     "--text-placeholder": "#7030a0",
     "--glow-color": "#00aabd",
   },
@@ -1058,8 +1154,8 @@ const DARK_THEME_LIGHT_VARIANTS = {
     "--bg-secondary": "#dedede",
     "--bg-tertiary": "#adc47e",
     "--accent-color": "#294b27",
-    "--text-primary": "#396b2f",
-    "--text-secondary": "#2f7d3a",
+    "--text-primary": "#21441a",
+    "--text-secondary": "#1b5023",
     "--text-placeholder": "#5b7448",
     "--glow-color": "#648f3e",
   },
@@ -1076,14 +1172,20 @@ export class SettingsManager {
     }
     SettingsManager.instance = this;
     SettingsManager.THEMES = THEMES;
-    this._backgroundOperationId = 0;
+    // Wallpaper changes started here: the user's, and the ones nobody asked for
+    // just now.
+    this._userChanges = 0;
+    this._uploads = 0;
+    this._autoChanges = 0;
+    this._reconciled = Promise.resolve();
     this._backgroundReady = Promise.resolve();
     this._randomBgScheduleTimer = null;
+    this._scheduleTurn = 0;
     this._activeBackgroundObjectUrl = null;
     this._locationRequestId = 0;
     this._locationController = null;
     this._gpsRequestId = 0;
-    this._infoKeyHandler = null;
+    this._releaseInfo = null;
     window.addEventListener(
       "pagehide",
       () => {
@@ -1104,8 +1206,8 @@ export class SettingsManager {
       popup: document.getElementById("settings-popup"),
       tabs: document.querySelectorAll(".settings-tab-button"),
       panes: document.querySelectorAll(".settings-pane"),
-      clockType: document.getElementById("clock-type-toggle"),
-      clockFormat: document.getElementById("clock-format-toggle"),
+      clockType: document.getElementById("mini-clock-type"),
+      clockFormat: document.getElementById("mini-clock-format"),
       clockFormatRow: document.getElementById("clock-format-row"),
       hideGreetings: document.getElementById("hide-greetings-toggle"),
       dateToggle: document.getElementById("date-visibility-toggle"),
@@ -1115,7 +1217,6 @@ export class SettingsManager {
       ai: document.getElementById("ai-tools-visibility-toggle"),
       shortcutsPosition: document.getElementById("shortcuts-position-select"),
       newsEnabled: document.getElementById("news-enabled-toggle"),
-      newsBadge: document.getElementById("news-feeds-new-sticker"),
       configureNews: document.getElementById("configure-news-btn"),
       searchSuggestionMode: document.getElementById(
         "search-suggestion-mode-select",
@@ -1124,9 +1225,7 @@ export class SettingsManager {
       autoThemeToggle: document.getElementById("auto-theme-toggle"),
       glowToggle: document.getElementById("glow-effect-toggle"),
       transparencyToggle: document.getElementById("transparency-toggle"),
-      glassmorphismBadge: document.getElementById("glassmorphism-new-sticker"),
       fontFamily: document.getElementById("font-family-select"),
-      fontFamilyBadge: document.getElementById("font-family-new-sticker"),
       editableTextToggle: document.getElementById("editable-text-toggle"),
       widgetControl: document.getElementById("widget-control-select"),
       colorControls: document.getElementById("advanced-color-controls"),
@@ -1138,18 +1237,17 @@ export class SettingsManager {
       locInput: document.getElementById("custom-location-input"),
       locSave: document.getElementById("save-location-btn"),
       locDetect: document.getElementById("settings-gps-btn"),
-      tempDisplayToggle: document.getElementById("temp-display-toggle"),
+      tempDisplay: document.getElementById("mini-temp-display"),
       shortcutList: document.getElementById("shortcuts-editor-list"),
       shortcutForm: document.getElementById("add-shortcut-form"),
       uploadBg: document.getElementById("upload-bg-button"),
       bgInput: document.getElementById("bg-file-input"),
       removeBg: document.getElementById("remove-bg-button"),
+      keptRow: document.getElementById("mini-kept-bg-row"),
+      useKept: document.getElementById("use-kept-bg-button"),
       randomBgFreeze: document.getElementById("random-bg-freeze-btn"),
       randomBgRnd: document.getElementById("random-bg-rnd-btn"),
       randomBgSchedule: document.getElementById("random-bg-schedule-select"),
-      randomBgUpdatedSticker: document.getElementById(
-        "random-bg-updated-sticker",
-      ),
       backup: document.getElementById("backup-button"),
       restore: document.getElementById("restore-button"),
       restoreInput: document.getElementById("restore-file-input"),
@@ -1173,14 +1271,27 @@ export class SettingsManager {
       this.els.glowToggle = document.getElementById("glow-effect-toggle");
     }
 
+    this.followPopupState();
     this.loadInitialState();
     this.setupEventListeners();
     this.renderThemes();
     this.renderSavedThemes();
     this.renderMiniThemes();
     this.renderShortcutEditor();
+    // Website icons allowed or withdrawn: the editor shows what it may.
+    onConsentChange((changed) => {
+      if (!changed.has("icons")) return;
+      redrawWhenUnused(
+        this.els.shortcutList,
+        () => this.renderShortcutEditor(),
+      );
+    });
 
-    state.subscribe((key, value) => {
+    state.subscribe((key, value, meta) => {
+      // A control here may be changed from the full settings, the command
+      // palette, a key or another tab. It shows the stored value either way.
+      if (meta?.remote) this.showRemoteValue(key, value);
+      else this.showControlValue(key, value);
       if (
         key === "widgetControl" ||
         key === "yd_city" ||
@@ -1197,12 +1308,15 @@ export class SettingsManager {
         if (this.els.autoThemeToggle) {
           this.els.autoThemeToggle.checked = value;
         }
-        if (value) {
+        // The tab where it was switched on picks the theme and saves it.
+        if (value && !meta?.remote) {
           this.applyRandomTheme();
         }
       }
       if (key === "yd_city") {
-        if (this.els.locInput) this.els.locInput.value = value || "";
+        const typing = meta?.remote &&
+          document.activeElement === this.els.locInput;
+        if (this.els.locInput && !typing) this.els.locInput.value = value || "";
       }
       if (key === "showDate") {
         if (this.els.dateToggle) {
@@ -1213,25 +1327,13 @@ export class SettingsManager {
         this.els.searchSuggestionMode.value = value || "history-only";
         syncSuggestionModeSelect(this.els.searchSuggestionMode);
       }
-      if (key === "searchSuggestionBadgeDismissed") {
-        const badge = document.getElementById("search-suggestion-new-sticker");
-        if (badge) badge.hidden = value === true;
-      }
-      if (key === "newsBadgeDismissed" && this.els.newsBadge) {
-        this.els.newsBadge.hidden = value === true;
-      }
-      if (key === "glassmorphismUseCount" || key === "fontFamilyUseCount") {
-        this.updateFeatureBadge(key);
-      }
       if (key === "hideGreetings") {
         if (this.els.hideGreetings) {
           this.els.hideGreetings.checked = value === true;
         }
       }
       if (key === "clockType") {
-        if (this.els.clockType) {
-          this.els.clockType.checked = value === "analog";
-        }
+        this.showChoice(key, value);
         this.updateClockFormatState();
       }
       if (key === "showEditableText" && this.els.editableTextToggle) {
@@ -1245,8 +1347,6 @@ export class SettingsManager {
         key === "gradientModeActive" ||
         key === "backgroundImage" ||
         key === "randomBgMode" ||
-        key === "disableAnimations" ||
-        key === "randomBgScheduleBadgeDismissed" ||
         key === "normalThemeId" ||
         key === "gradientThemeId"
       ) {
@@ -1254,7 +1354,7 @@ export class SettingsManager {
         this.updateWarningText();
         this.updateDarkModeControlState();
       }
-      if (key === "glowEffect") {
+      if (key === "glowEffect" && !meta?.remote) {
         const isGlowOn = value === true;
         if (this.els.glowToggle) this.els.glowToggle.checked = isGlowOn;
         document.body.classList.toggle("no-glow", !isGlowOn);
@@ -1271,10 +1371,6 @@ export class SettingsManager {
           }
         }
       }
-      if (key === "randomBgScheduleBadgeDismissed") {
-        this.updateRandomBgButtons();
-        window.__fullSettingsModalInstance?.updateRandomBackgroundBadge?.();
-      }
       if (key === "newsEnabled" && this.els.newsEnabled) {
         this.els.newsEnabled.checked = value === true;
       }
@@ -1285,10 +1381,227 @@ export class SettingsManager {
       if (key === "transparencyActive" && this.els.transparencyToggle) {
         this.els.transparencyToggle.checked = value === true;
       }
-      if (key === "grayscaleActive") {
+      if (key === "grayscaleActive" && !meta?.remote) {
         this.syncThemeIdentity(document.body.getAttribute("data-theme-id"));
       }
     });
+  }
+
+  // Changes saved by other tabs
+  showRemoteValue(key, value) {
+    if (isAppearanceKey(key)) this.markAppearanceStale();
+    this.showControlValue(key, value);
+
+    if (key === "userShortcuts") {
+      redrawWhenUnused(
+        this.els.shortcutList,
+        () => this.renderShortcutEditor(),
+      );
+    }
+  }
+
+  // Sets the control, if any, that shows this setting.
+  showControlValue(key, value) {
+    const toggle = this._toggles?.get(key);
+    if (toggle) toggle.el.checked = toggle.checked(value);
+    this.showChoice(key, value);
+
+    if (key === "shortcutsPosition" && this.els.shortcutsPosition) {
+      this.els.shortcutsPosition.value = value || "bottom";
+    }
+    if (key === "bgBlurIntensity" && this.els.bgBlurSelect) {
+      this.els.bgBlurSelect.value = value || "0";
+    }
+    if (key === "darkMode" && this.els.dark) {
+      this.els.dark.checked = value === true;
+    }
+  }
+
+  // Another tab saved a newer theme or background. A tab shows it when it next
+  // loads; one with a panel open, or about to run a theme command, shows it now.
+  markAppearanceStale() {
+    this._appearanceStale = true;
+    if (this._appearanceTimer) return;
+    this._appearanceTimer = window.setTimeout(() => {
+      this._appearanceTimer = null;
+      if (this.isPanelOpen()) this.refreshAppearance();
+    }, APPEARANCE_SETTLE_MS);
+  }
+
+  // A closed popup leaves the tab order at once, not when its fade ends.
+  // Several modules open and close it, so this follows its class.
+  followPopupState() {
+    const popup = this.els.popup;
+    if (!popup || typeof MutationObserver !== "function") return;
+    const sync = () => {
+      popup.inert = !popup.classList.contains("visible");
+    };
+    new MutationObserver(sync).observe(popup, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    sync();
+  }
+
+  isPanelOpen() {
+    return Boolean(
+      this.els.popup?.classList.contains("visible") ||
+        window.__fullSettingsModalInstance?.isOpen ||
+        window.YD_CommandPalette?.isOpen,
+    );
+  }
+
+  // Shows the stored theme and background if another tab changed them. Saves
+  // nothing back and never picks a random theme.
+  refreshAppearance() {
+    if (!this._appearanceStale) return;
+    this._appearanceStale = false;
+    // A background change still loading here belongs to the old view.
+    const isCurrent = this._automaticChange();
+    state.withoutSaving(() => {
+      this.applyBlur(state.get("bgBlurIntensity") || "0");
+      void this.showStoredBackground(isCurrent);
+      if (!isThemeRecoveryPending()) {
+        if (!this.showStoredTheme()) this.showCustomTheme();
+        document.body.classList.toggle(
+          "transparency-active",
+          state.get("transparencyActive") === true,
+        );
+      }
+      const glow = state.get("glowEffect") === true;
+      document.body.classList.toggle("no-glow", !glow);
+      if (this.els.glowToggle) this.els.glowToggle.checked = glow;
+      this._syncBackgroundControls();
+      this.updateWarningText();
+    });
+    this._scheduleRandomBackgroundRefresh();
+    window.__fullSettingsModalInstance?.refreshColorControls?.();
+  }
+
+  async showStoredBackground(isCurrent) {
+    const mode = state.get("randomBgMode");
+    const uploaded = localStorage.getItem("has_idb_bg") === "true";
+    const url = state.get("savedBgUrl") || state.get("backgroundImage");
+    if (!url && !mode && !uploaded) {
+      this._releaseActiveBackgroundObjectUrl();
+      this._removePreloadedBackgroundStyles();
+      document.documentElement.classList.remove("ydd-custom-bg-pending");
+      document.body.classList.remove("has-custom-bg");
+      ["background-image", "background-size", "background-position"]
+        .forEach((property) => document.body.style.removeProperty(property));
+      return;
+    }
+    document.body.classList.add("has-custom-bg");
+
+    let blob = null;
+    let shownUrl = url;
+    try {
+      if (mode === "random") {
+        const current = (await this._getStoredRandomBackgroundCurrent()) ||
+          this._getRandomBackgroundFallbackCurrent();
+        blob = current?.blob;
+        shownUrl = current?.url || url;
+      } else if (uploaded) {
+        blob = await secondStorage.getImage();
+      }
+    } catch (error) {
+      console.warn("The stored background could not be read:", error);
+    }
+    if (!isCurrent()) return;
+    if (!blob && !shownUrl) return;
+
+    this._releaseActiveBackgroundObjectUrl();
+    this._removePreloadedBackgroundStyles();
+    if (blob) this._activeBackgroundObjectUrl = URL.createObjectURL(blob);
+    state.withoutSaving(() => {
+      this._applyBackgroundUrl(this._activeBackgroundObjectUrl || shownUrl);
+      this._syncBackgroundControls();
+    });
+    void this.updateWallpaperDim(mode ? null : blob);
+  }
+
+  // Applies the stored preset or gradient theme, if the stored id names one.
+  showStoredTheme() {
+    if (state.get("gradientModeActive")) {
+      const themeId = state.get("gradientThemeId");
+      const theme = THEMES.gradient.find((t) => t.id === themeId) ||
+        THEMES.gradient[0];
+      this.applyGradientTheme(theme, false);
+      this.resetGrayscaleForCurrentContext();
+      return true;
+    }
+
+    const savedId = state.get("normalThemeId");
+    const theme = THEMES.normal.find((t) => t.id === savedId) ||
+      (state.get("userSavedThemes") || []).find((t) => t.id === savedId);
+    if (!theme) return false;
+
+    const themeToApply = this.isDarkModeAvailableForTheme(theme)
+      ? this.getDarkModeTheme(theme, state.get("darkMode") === true)
+      : theme;
+    this.applyNormalTheme(themeToApply, true, true, { showUnsaved: true });
+    return true;
+  }
+
+  // The user's own colours, in place of whatever theme is shown now.
+  showCustomTheme() {
+    clearDerivedThemeStyles();
+    document.body.classList.remove(
+      "gradient-mode-active",
+      "gradient-dark",
+      "gradient-light",
+      "force-white-text",
+    );
+    document.body.setAttribute(
+      "data-theme",
+      state.get("darkMode") === true ? "dark" : "light",
+    );
+    this.applyCustomColors();
+    this.updateAutoThemeGlowState();
+    this.updateDarkModeControlState();
+  }
+
+  // The image the page shows: the uploaded one, or its address.
+  _wallpaperId() {
+    if (
+      !state.get("randomBgMode") &&
+      localStorage.getItem("has_idb_bg") === "true"
+    ) return "upload";
+    return state.get("savedBgUrl") || state.get("backgroundImage") || null;
+  }
+
+  // Darkens the wallpaper as the Dim setting says. "Automatic" reads each image
+  // once and remembers its level for the next new tab. `upload` is the stored
+  // upload, when the caller has it.
+  async updateWallpaperDim(upload = null) {
+    const id = this._wallpaperId();
+    const choice = dimChoice(state.get("bgDim"));
+    applyDim(resolveDim(choice, id));
+    if (!id || choice !== "auto") return;
+    const uploaded = id === "upload";
+    const size = uploaded ? upload?.size : undefined;
+    if (rememberedDim(id, size) !== null) return;
+    try {
+      const source = uploaded
+        ? upload || await secondStorage.getImage()
+        : id;
+      const level = await measureDim(source);
+      if (level === null) return;
+      rememberDim(id, level, uploaded ? source.size : undefined);
+    } catch (error) {
+      console.warn("The wallpaper could not be read for dimming:", error);
+      return;
+    }
+    // Another image or setting may have taken over while this one was read.
+    if (this._wallpaperId() === id) {
+      applyDim(resolveDim(dimChoice(state.get("bgDim")), id));
+    }
+  }
+
+  applyBlur(value) {
+    const pixels = BLUR_PIXELS[value] || 0;
+    document.documentElement.style.setProperty("--bg-blur", pixels + "px");
+    document.documentElement.classList.toggle("high-bg-blur", pixels > 0);
   }
 
   whenBackgroundReady() {
@@ -1297,12 +1610,25 @@ export class SettingsManager {
 
   // State loading
   loadInitialState() {
-    this.bindSimpleToggle(this.els.clockType, "clockType", "analog");
-    this.bindSimpleToggle(this.els.clockFormat, "clockFormat", "24");
+    this.bindChoice(
+      this.els.clockType,
+      "clockType",
+      (value) => value === "analog" ? "analog" : "digital",
+    );
+    this.bindChoice(
+      this.els.clockFormat,
+      "clockFormat",
+      (value) => value === "24" ? "24" : "12",
+    );
     this.bindSimpleToggle(this.els.hideGreetings, "hideGreetings", false);
     this.bindSimpleToggle(this.els.dateToggle, "showDate", false);
     this.bindSimpleToggle(this.els.tempUnit, "tempUnit", "imperial");
-    this.bindSimpleToggle(this.els.tempDisplayToggle, "tempDisplayMode", true);
+    this.bindChoice(
+      this.els.tempDisplay,
+      "tempDisplayMode",
+      (value) => String(value === true),
+      (chosen) => chosen === "true",
+    );
     this.bindSimpleToggle(this.els.todo, "showTodo", true);
     this.bindSimpleToggle(this.els.apps, "showApps", true);
     this.bindSimpleToggle(this.els.ai, "showAiTools", true);
@@ -1336,25 +1662,11 @@ export class SettingsManager {
         () => syncSuggestionModeSelect(this.els.searchSuggestionMode),
       );
     }
-    const searchSuggestionBadge = document.getElementById(
-      "search-suggestion-new-sticker",
-    );
-    if (searchSuggestionBadge) {
-      searchSuggestionBadge.hidden =
-        state.get("searchSuggestionBadgeDismissed") === true;
-    }
-    if (this.els.newsBadge) {
-      this.els.newsBadge.hidden = state.get("newsBadgeDismissed") === true;
-    }
-    this.updateFeatureBadge("glassmorphismUseCount");
-    this.updateFeatureBadge("fontFamilyUseCount");
-
     this.bindSimpleToggle(this.els.glowToggle, "glowEffect", false);
     this.bindSimpleToggle(
       this.els.transparencyToggle,
       "transparencyActive",
-      false,
-      () => this.recordFeatureBadgeUse("glassmorphismUseCount"),
+      false
     );
     if (this.els.fontFamily) {
       const savedFont = state.get("fontFamily") || "outfit";
@@ -1364,18 +1676,13 @@ export class SettingsManager {
         const previousFont = state.get("fontFamily") || "outfit";
         if (!state.set("fontFamily", this.els.fontFamily.value)) {
           syncFontSelect(this.els.fontFamily, previousFont);
-          return;
         }
-        this.recordFeatureBadgeUse("fontFamilyUseCount");
       });
     }
 
     if (this.els.dark) {
       this.els.dark.checked = state.get("darkMode") === true;
     }
-    this.updateDarkModeUpdatedBadge();
-    this.updateWeatherLocationBadge();
-
     if (this.els.widgetControl) {
       this.els.widgetControl.value = state.get("widgetControl") || "all";
     }
@@ -1384,35 +1691,15 @@ export class SettingsManager {
     if (this.els.bgBlurSelect) {
       const savedBlur = state.get("bgBlurIntensity") || "0";
       this.els.bgBlurSelect.value = savedBlur;
-
-      const blurMap = {
-        0: 0,
-        10: 2,
-        20: 4,
-        30: 6,
-        40: 8,
-        50: 10,
-      };
-      const blurPx = blurMap[savedBlur] || 0;
-      document.documentElement.style.setProperty("--bg-blur", blurPx + "px");
-
-      if (
-        savedBlur === "10" ||
-        savedBlur === "20" ||
-        savedBlur === "30" ||
-        savedBlur === "40" ||
-        savedBlur === "50"
-      ) {
-        document.documentElement.classList.add("high-bg-blur");
-      } else {
-        document.documentElement.classList.remove("high-bg-blur");
-      }
+      this.applyBlur(savedBlur);
     }
 
     const bg = state.get("backgroundImage");
     const randomBgMode = state.get("randomBgMode");
     const randomBgTime = state.get("randomBgTime");
     let backgroundReady = Promise.resolve();
+    this._reconciled = this._reconcileUploads();
+    this.els.keptRow?.classList.toggle("hidden", !this.hasKeptWallpaper());
 
     if (randomBgMode === "random") {
       document.body.classList.add("has-custom-bg");
@@ -1428,7 +1715,9 @@ export class SettingsManager {
           document.body.style.backgroundImage = `url(${bg})`;
         }
         if (this.els.removeBg) this.els.removeBg.classList.remove("hidden");
-      } else if (randomBgTime && Date.now() - randomBgTime > 259200000) {
+      } else if (
+        randomBgTime && Date.now() - randomBgTime > FREEZE_LIFETIME_MS
+      ) {
         backgroundReady = this.fetchRandomBackground("startup");
       } else if (state.get("savedBgUrl")) {
         document.body.style.backgroundImage = `url(${state.get("savedBgUrl")})`;
@@ -1449,14 +1738,20 @@ export class SettingsManager {
       this.resetGrayscaleForCurrentContext();
     }
 
-    const storedBackgroundReady = secondStorage
-      .getImage()
-      .then((blob) => {
-        if (blob) {
-          document.body.classList.add("has-custom-bg");
-          this.resetGrayscaleForCurrentContext();
-          if (this.els.removeBg) this.els.removeBg.classList.remove("hidden");
-          this.updateAutoThemeGlowState();
+    const storedBackgroundReady = this._reconciled
+      .then(async (recovered) => {
+        this.els.keptRow?.classList.toggle("hidden", !this.hasKeptWallpaper());
+        const blob = await secondStorage.getImage();
+        if (!blob) return;
+        document.body.classList.add("has-custom-bg");
+        this.resetGrayscaleForCurrentContext();
+        if (this.els.removeBg) this.els.removeBg.classList.remove("hidden");
+        this.updateAutoThemeGlowState();
+        // An upload just put back was not there to be painted at first.
+        if (recovered) {
+          await this.showStoredBackground(this._automaticChange());
+        } else if (this._wallpaperId() === "upload") {
+          void this.updateWallpaperDim(blob);
         }
       })
       .catch((err) => console.error("IndexedDB load error:", err));
@@ -1467,6 +1762,10 @@ export class SettingsManager {
 
     this.updateRandomBgButtons();
     this.updateAutoThemeGlowState();
+    // A random image applies its own level when it is shown.
+    if (randomBgMode !== "random" && this._wallpaperId() !== "upload") {
+      void this.updateWallpaperDim();
+    }
 
     const currentGlow = state.get("glowEffect");
     const isGlowOn = currentGlow === true;
@@ -1476,42 +1775,61 @@ export class SettingsManager {
     if (state.get("autoTheme")) {
       if (document.body.classList.contains("has-custom-bg")) {
         this.disableAutoTheme();
-      } else {
-        this.applyRandomTheme();
+      } else if (!this.applyRandomTheme() && !this.showStoredTheme()) {
+        this.applyCustomColors();
       }
-    } else {
-      const isGradient = state.get("gradientModeActive");
-      if (isGradient) {
-        const themeId = state.get("gradientThemeId");
-        const theme = THEMES.gradient.find((t) => t.id === themeId) ||
-          THEMES.gradient[0];
-        this.applyGradientTheme(theme, false);
-        this.resetGrayscaleForCurrentContext();
-      } else {
-        const savedId = state.get("normalThemeId");
-
-        let theme = THEMES.normal.find((t) => t.id === savedId);
-
-        if (!theme) {
-          const savedPresets = state.get("userSavedThemes") || [];
-          theme = savedPresets.find((t) => t.id === savedId);
-        }
-
-        if (theme) {
-          const themeToApply = this.isDarkModeAvailableForTheme(theme)
-            ? this.getDarkModeTheme(theme, state.get("darkMode") === true)
-            : theme;
-          this.applyNormalTheme(themeToApply, true, true);
-        } else {
-          this.applyCustomColors();
-        }
-      }
+    } else if (!this.showStoredTheme() && !this.offerThemeRecovery()) {
+      this.applyCustomColors();
     }
 
     this.updateClockFormatState();
     this.updateTempTogglesState();
     this.updateWarningText();
     this.updateDarkModeControlState();
+  }
+
+  // An all-black saved theme (#27): shows the default dark theme for this load
+  // and lets the user choose. Returns false if the stored colours should be
+  // applied as usual.
+  offerThemeRecovery() {
+    const theme = THEMES.normal.find((item) => item.id === "default-dark");
+    const refreshPanel = () => {
+      window.__fullSettingsModalInstance?._syncColorPickers?.();
+      window.__fullSettingsModalInstance?._updateColorControlsState?.();
+    };
+    return startThemeRecovery({
+      theme,
+      showDefault: () => {
+        this.showThemeWithoutSaving(theme);
+        refreshPanel();
+      },
+      useTheme: () => {
+        this.applyNormalTheme(theme, true, true);
+        refreshPanel();
+      },
+      showStored: () => {
+        document.body.setAttribute(
+          "data-theme",
+          state.get("darkMode") ? "dark" : "light",
+        );
+        this.applyCustomColors();
+        refreshPanel();
+      },
+    });
+  }
+
+  // Changes what the page looks like and saves nothing.
+  showThemeWithoutSaving(theme) {
+    Object.entries(theme.colors).forEach(([key, value]) => {
+      document.body.style.setProperty(key, value);
+    });
+    this.updateIconInversion(theme.colors["--bg-tertiary"]);
+    // theme-init.js may have painted the stored black on the root element.
+    document.documentElement.style.removeProperty("--bg-primary");
+    document.documentElement.style.removeProperty("background-color");
+    document.documentElement.setAttribute("data-theme", "dark");
+    document.body.setAttribute("data-theme", "dark");
+    this.syncThemeIdentity(theme.id);
   }
 
   updateClockFormatState() {
@@ -1527,8 +1845,26 @@ export class SettingsManager {
     }
   }
 
+  // Mini Settings' settings of a card that is off are unavailable until it is
+  // on again. Their stored values are left alone.
+  updateWidgetSettings() {
+    const shown = widgetVisibility(state.get("widgetControl"));
+    setCardSettings(
+      this.els.tempDisplay?.closest(".setting-row"),
+      shown.weather,
+    );
+    setCardSettings(
+      this.els.locInput?.closest(".api-key-section"),
+      shown.weather,
+    );
+    setCardSettings(
+      this.els.searchSuggestionMode?.closest(".setting-row"),
+      shown.search,
+    );
+  }
+
   updateTempTogglesState() {
-    const widgetControl = state.get("widgetControl") || "all";
+    this.updateWidgetSettings();
     const lat = state.get("yd_lat");
     const lon = state.get("yd_lon");
 
@@ -1545,15 +1881,10 @@ export class SettingsManager {
       Number(lon) >= -180 &&
       Number(lon) <= 180;
 
-    const weatherHidden = [
-      "search-only",
-      "quote-only",
-      "search-quote",
-      "nothing",
-    ].includes(widgetControl);
-    const shouldDisable = weatherHidden || !hasLocation;
+    const shouldDisable = !hasLocation ||
+      !widgetVisibility(state.get("widgetControl")).weather;
 
-    [this.els.tempUnit, this.els.tempDisplayToggle].forEach((toggleEl) => {
+    [this.els.tempUnit, this.els.tempDisplay].forEach((toggleEl) => {
       if (toggleEl) {
         toggleEl.disabled = shouldDisable;
         const row = toggleEl.closest(".setting-row");
@@ -1570,6 +1901,7 @@ export class SettingsManager {
 
   // Automatic theme selection
   generateCuratedTheme() {
+    this.refreshAppearance();
     const hasBackground = this.hasCustomBackground();
     if (state.get("gradientModeActive") === true || hasBackground) return false;
 
@@ -1579,13 +1911,16 @@ export class SettingsManager {
       GENERATED_THEME_RECIPES[generationIndex % GENERATED_THEME_RECIPES.length];
     generatedThemeIndex += 1;
 
-    this.disableAutoTheme();
-    this.applyNormalTheme({
-      name: "Generated Theme",
-      type: mode,
-      colors: createGeneratedTheme(mode, recipe, generationIndex),
-    });
-    return true;
+    return this.applyNormalTheme(
+      {
+        name: "Generated Theme",
+        type: mode,
+        colors: createGeneratedTheme(mode, recipe, generationIndex),
+      },
+      false,
+      false,
+      { stopAutoTheme: true },
+    );
   }
 
   isValidSavedTheme(theme) {
@@ -1656,6 +1991,7 @@ export class SettingsManager {
   }
 
   applyRandomTheme() {
+    this.refreshAppearance();
     const pool = this.buildAutoThemePool();
     if (pool.length === 0) return false;
 
@@ -1664,18 +2000,20 @@ export class SettingsManager {
     const available = candidates.length > 0 ? candidates : pool;
     const random = available[Math.floor(Math.random() * available.length)];
 
-    if (random.mode === "gradient") this.applyGradientTheme(random);
-    else this.applyNormalTheme(random);
-    return true;
+    return random.mode === "gradient"
+      ? this.applyGradientTheme(random)
+      : this.applyNormalTheme(random);
   }
 
   disableAutoTheme() {
     if (state.get("autoTheme")) {
       state.set("autoTheme", false);
-      if (this.els.autoThemeToggle) {
-        this.els.autoThemeToggle.checked = false;
-      }
+      this.clearAutoThemeToggle();
     }
+  }
+
+  clearAutoThemeToggle() {
+    if (this.els.autoThemeToggle) this.els.autoThemeToggle.checked = false;
   }
 
   setupEventListeners() {
@@ -1724,29 +2062,7 @@ export class SettingsManager {
       this.els.bgBlurSelect.addEventListener("change", (e) => {
         const val = e.target.value;
         state.set("bgBlurIntensity", val);
-
-        const blurMap = {
-          0: 0,
-          10: 2,
-          20: 4,
-          30: 6,
-          40: 8,
-          50: 10,
-        };
-        const blurPx = blurMap[val] || 0;
-        document.documentElement.style.setProperty("--bg-blur", blurPx + "px");
-
-        if (
-          val === "10" ||
-          val === "20" ||
-          val === "30" ||
-          val === "40" ||
-          val === "50"
-        ) {
-          document.documentElement.classList.add("high-bg-blur");
-        } else {
-          document.documentElement.classList.remove("high-bg-blur");
-        }
+        this.applyBlur(val);
       });
     }
 
@@ -1772,12 +2088,9 @@ export class SettingsManager {
     const glowToggle = document.getElementById("glow-effect-toggle");
     if (glowToggle) {
       glowToggle.addEventListener("change", (e) => {
-        console.log("GLOW TOGGLE CHANGED:", e.target.checked);
         state.set("glowEffect", e.target.checked);
         document.body.classList.toggle("no-glow", !e.target.checked);
       });
-    } else {
-      console.error("GLOW TOGGLE NOT FOUND IN DOM");
     }
 
     this.els.tabs.forEach((tab, index) => {
@@ -1792,11 +2105,16 @@ export class SettingsManager {
         }
       });
     });
+    bindTabKeys(this.els.tabs);
 
     if (this.els.widgetControl) {
       this.els.widgetControl.addEventListener(
         "change",
-        (e) => state.set("widgetControl", e.target.value),
+        (e) => {
+          if (state.set("widgetControl", e.target.value)) {
+            completeDefaultTask("wt-cards");
+          }
+        },
       );
     }
 
@@ -1821,7 +2139,6 @@ export class SettingsManager {
       });
     }
     this.els.configureNews?.addEventListener("click", () => {
-      state.set("newsBadgeDismissed", true);
       window.__fullSettingsModalInstance?.openTab?.("fs-tab-news");
     });
 
@@ -1840,7 +2157,6 @@ export class SettingsManager {
             return;
           }
           state.set("searchSuggestionMode", requestedMode);
-          dismissSearchSuggestionBadge();
           select.value = requestedMode;
           syncSuggestionModeSelect(select);
         },
@@ -1853,12 +2169,12 @@ export class SettingsManager {
           this.updateDarkModeControlState();
           return;
         }
-        this.disableAutoTheme();
-        this.applyDarkModePreference(this.els.dark.checked);
-        this.recordDarkModeToggleUse();
+        if (this.applyDarkModePreference(this.els.dark.checked) === false) {
+          return;
+        }
 
         import("../utils.js").then((utils) => {
-          utils.completeDefaultTask("dt-5");
+          utils.completeDefaultTask("dt-5", "wt-theme");
         });
       });
     }
@@ -1872,7 +2188,7 @@ export class SettingsManager {
         }
 
         import("../utils.js").then((utils) => {
-          utils.completeDefaultTask("dt-5");
+          utils.completeDefaultTask("dt-5", "wt-theme");
         });
       });
     }
@@ -1880,6 +2196,12 @@ export class SettingsManager {
     if (this.els.colorControls) {
       this.els.colorControls.addEventListener("input", (e) => {
         if (e.target.classList.contains("color-picker")) {
+          // Not the user's choice: show the real colours again (#27).
+          const panelOpen = this.els.popup.classList.contains("visible");
+          if (!isUserPickerInput(panelOpen)) {
+            this.syncColorPickers(this.shownThemeColors());
+            return;
+          }
           const isGradient =
             document.body.classList.contains("gradient-mode-active") ||
             state.get("gradientModeActive") === true;
@@ -1894,10 +2216,17 @@ export class SettingsManager {
             }
             return;
           }
+          // Read first: leaving a recovery view re-fills the pickers.
+          const value = e.target.value;
+          if (!useDefaultTheme()) {
+            this.syncColorPickers(this.shownThemeColors());
+            return;
+          }
+          e.target.value = value;
           this.disableAutoTheme();
 
           import("../utils.js").then((utils) => {
-            utils.completeDefaultTask("dt-5");
+            utils.completeDefaultTask("dt-5", "wt-theme");
           });
 
           if (state.get("darkMode")) {
@@ -1917,10 +2246,10 @@ export class SettingsManager {
           };
           const cssVar = mapping[e.target.id];
           if (cssVar) {
-            document.body.style.setProperty(cssVar, e.target.value);
-            state.set(`custom-${cssVar}`, e.target.value);
+            document.body.style.setProperty(cssVar, value);
+            state.set(`custom-${cssVar}`, value);
             if (cssVar === "--bg-tertiary") {
-              this.updateIconInversion(e.target.value);
+              this.updateIconInversion(value);
             }
           }
           state.set("normalThemeId", "custom");
@@ -1932,18 +2261,14 @@ export class SettingsManager {
 
     if (this.els.updateBtn) {
       this.els.updateBtn.addEventListener("click", () => {
-        window.open(
+        openLink(
           "https://github.com/xtditom/YourDynamicDashboard/releases/latest",
-          "_blank",
         );
       });
     }
     if (this.els.githubBtn) {
       this.els.githubBtn.addEventListener("click", () => {
-        window.open(
-          "https://github.com/xtditom/YourDynamicDashboard",
-          "_blank",
-        );
+        openLink("https://github.com/xtditom/YourDynamicDashboard");
       });
     }
 
@@ -1977,7 +2302,6 @@ export class SettingsManager {
 
     if (this.els.randomBgFreeze) {
       this.els.randomBgFreeze.addEventListener("click", () => {
-        this.dismissRandomBackgroundScheduleBadge();
         this.freezeRandomBackground();
       });
     }
@@ -1998,6 +2322,7 @@ export class SettingsManager {
   }
 
   handleMiniSettingsOpened() {
+    this.refreshAppearance();
     if (state.get("fullSettingsEverOpened") === true) return;
 
     const previousCount = Number(state.get("miniSettingsOpenCount")) || 0;
@@ -2015,42 +2340,25 @@ export class SettingsManager {
   showThemeGenerationHint() {
     if (state.get("themeGenerationHintShown") === true) return;
     if (!state.set("themeGenerationHintShown", true)) return;
-
-    const hint = document.createElement("div");
-    hint.className = "mini-settings-hint";
-    hint.setAttribute("role", "status");
-    hint.setAttribute("aria-live", "polite");
-    hint.textContent = "Use “Save Current Theme” to save this generated theme.";
-    const timer = document.createElement("div");
-    timer.className = "zen-notice-timer";
-    timer.setAttribute("aria-hidden", "true");
-    hint.style.setProperty("--zen-notice-duration", "7000ms");
-    hint.appendChild(timer);
-    document.body.appendChild(hint);
-
-    playNotificationSound();
-    window.requestAnimationFrame(() => hint.classList.add("visible"));
-    createHoverPauseTimer(
-      hint,
-      7000,
-      () => {
-        hint.classList.remove("visible");
-        window.setTimeout(() => hint.remove(), 300);
-      },
-      ".zen-notice-timer",
-    );
+    this._showNotice("Use “Save Current Theme” to save this generated theme.");
   }
 
   showMiniSettingsHint() {
     if (state.get("fullSettingsEverOpened") === true) return;
     state.set("miniSettingsHintShown", true);
+    this._showNotice(
+      "Need more control? Click the top-right button to open Full Settings.",
+    );
+  }
 
+  // A short message in the corner, which leaves by itself and waits while the
+  // pointer is on it.
+  _showNotice(text) {
     const hint = document.createElement("div");
     hint.className = "mini-settings-hint";
     hint.setAttribute("role", "status");
     hint.setAttribute("aria-live", "polite");
-    hint.textContent =
-      "Need more control? Click the top-right button to open Full Settings.";
+    hint.textContent = text;
     const timer = document.createElement("div");
     timer.className = "zen-notice-timer";
     timer.setAttribute("aria-hidden", "true");
@@ -2077,27 +2385,10 @@ export class SettingsManager {
     this.els.infoOverlay.classList.remove("hidden");
     this.els.infoOverlay.inert = false;
     this.els.infoOverlay.setAttribute("aria-hidden", "false");
-    this._infoKeyHandler = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        this.closeInfoModal();
-      } else if (event.key === "Tab") {
-        const focusable = this.els.infoOverlay.querySelectorAll(
-          "button, a[href], input, select, textarea",
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", this._infoKeyHandler);
+    this._releaseInfo = openModalLayer(this.els.infoOverlay, {
+      dismiss: () => this.closeInfoModal(),
+    });
+    this.els.infoClose?.focus({ preventScroll: true });
   }
 
   closeInfoModal() {
@@ -2105,13 +2396,11 @@ export class SettingsManager {
     this.els.infoOverlay.classList.add("hidden");
     this.els.infoOverlay.inert = true;
     this.els.infoOverlay.setAttribute("aria-hidden", "true");
-    if (this._infoKeyHandler) {
-      document.removeEventListener("keydown", this._infoKeyHandler);
-      this._infoKeyHandler = null;
-    }
+    this._releaseInfo?.();
   }
 
   saveCurrentTheme() {
+    this.refreshAppearance();
     if (state.get("gradientModeActive")) {
       showCustomModal("You cannot save Gradient themes as presets.");
       return;
@@ -2130,7 +2419,7 @@ export class SettingsManager {
     ];
 
     vars.forEach((v) => {
-      currentColors[v] = state.get(`custom-${v}`) ||
+      currentColors[v] = pendingThemeColor(v) || state.get(`custom-${v}`) ||
         getComputedStyle(document.body).getPropertyValue(v).trim();
     });
 
@@ -2142,28 +2431,22 @@ export class SettingsManager {
       return;
     }
 
-    let savedThemes = state.get("userSavedThemes") || [];
     const type = document.body.getAttribute("data-theme") === "dark"
       ? "dark"
       : "light";
+    const id = `preset-${newItemId()}`;
 
-    if (savedThemes.length >= 5) {
-      savedThemes[4] = {
-        id: `preset-${Date.now()}`,
-        name: `Preset 5`,
+    // With five saved already, the last one is replaced.
+    state.update("userSavedThemes", (themes = []) => {
+      const slot = Math.min(themes.length, 4);
+      themes[slot] = {
+        id,
+        name: `Preset ${slot + 1}`,
         colors: currentColors,
         type,
       };
-    } else {
-      savedThemes.push({
-        id: `preset-${Date.now()}`,
-        name: `Preset ${savedThemes.length + 1}`,
-        colors: currentColors,
-        type,
-      });
-    }
-
-    state.set("userSavedThemes", savedThemes);
+      return themes;
+    });
     this.renderSavedThemes();
   }
 
@@ -2207,9 +2490,10 @@ export class SettingsManager {
           del.setAttribute("aria-label", `Delete ${theme.name}`);
           del.addEventListener("click", (e) => {
             e.stopPropagation();
-            const newSaved = savedThemes.filter((_, idx) => idx !== i);
-            newSaved.forEach((t, idx) => (t.name = `Preset ${idx + 1}`));
-            state.set("userSavedThemes", newSaved);
+            state.update(
+              "userSavedThemes",
+              (themes = []) => withoutSavedTheme(themes, theme.id),
+            );
             this.renderSavedThemes();
           });
           btn.appendChild(del);
@@ -2292,6 +2576,239 @@ export class SettingsManager {
   }
 
   // Background state
+
+  // The uploaded image is on screen, not a random or frozen one.
+  _uploadOnScreen() {
+    return !state.load("randomBgMode").value &&
+      localStorage.getItem("has_idb_bg") === "true";
+  }
+
+  // Who may still change the wallpaper. A user's change gives way only to a
+  // newer one, in any tab. A change nobody asked for just now also gives way to
+  // any change a user saves and to a newer one here. All tabs share one thread,
+  // so a check followed by writes with no await cannot be interrupted.
+  _readChangeMark() {
+    try {
+      return localStorage.getItem(WALLPAPER_ACTION_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  // "started:saved", for the latest user change.
+  _writeChangeMark(started, saved = "") {
+    try {
+      localStorage.setItem(WALLPAPER_ACTION_KEY, `${started}:${saved}`);
+    } catch (error) {
+      console.warn("Other tabs could not be told of this change:", error);
+    }
+  }
+
+  // A check that stays true until a newer user change starts.
+  _userChange() {
+    const turn = ++this._userChanges;
+    this._writeChangeMark(newChangeId());
+    const started = this._readChangeMark().split(":")[0];
+    return () =>
+      turn === this._userChanges && !state.expired() &&
+      started === this._readChangeMark().split(":")[0];
+  }
+
+  _userChangeSaved() {
+    this._writeChangeMark(this._readChangeMark().split(":")[0], newChangeId());
+  }
+
+  // A check that stays true while nothing newer has happened and `stillWanted`
+  // agrees.
+  _watchWallpaper(stillWanted = () => true) {
+    const automatic = this._autoChanges;
+    const user = this._userChanges;
+    const mark = this._readChangeMark();
+    return () =>
+      automatic === this._autoChanges && user === this._userChanges &&
+      mark === this._readChangeMark() && !state.expired() && stillWanted();
+  }
+
+  _automaticChange(stillWanted) {
+    this._autoChanges += 1;
+    return this._watchWallpaper(stillWanted);
+  }
+
+  _randomModeStored() {
+    return state.load("randomBgMode").value === "random";
+  }
+
+  // Whether a timed random wallpaper is due, by what is stored now.
+  _randomChangeDue() {
+    [
+      "randomBgMode",
+      "randomBgSchedule",
+      "randomBgLastChangedAt",
+      "randomBgLastChangedDate",
+    ].forEach((key) => state.clearCache(key));
+    return state.get("randomBgMode") === "random" &&
+      this._isRandomBackgroundDue();
+  }
+
+  _frozenImageExpired() {
+    const frozenAt = state.load("randomBgTime").value;
+    return state.load("randomBgMode").value === "freeze" &&
+      frozenAt !== -1 && Boolean(frozenAt) &&
+      Date.now() - frozenAt > FREEZE_LIFETIME_MS;
+  }
+
+  _whenShown() {
+    return new Promise((resolve) => {
+      if (!document.hidden) return resolve();
+      const shown = () => {
+        if (document.hidden) return;
+        document.removeEventListener("visibilitychange", shown);
+        resolve();
+      };
+      document.addEventListener("visibilitychange", shown);
+    });
+  }
+
+  // The uploaded wallpaper, kept while something else is shown
+  hasKeptWallpaper() {
+    return localStorage.getItem(KEPT_UPLOAD_MARK) === "true";
+  }
+
+  _markKeptWallpaper(kept) {
+    if (kept) localStorage.setItem(KEPT_UPLOAD_MARK, "true");
+    else localStorage.removeItem(KEPT_UPLOAD_MARK);
+  }
+
+  // Moves the upload off the screen, keeping it. has_idb_bg stays until the
+  // caller has saved what replaces it: a tab closed in between gets the upload
+  // back at its next start. Call under the lock.
+  async _keepUpload() {
+    if (!(await secondStorage.getImage())) return;
+    const marked = this.hasKeptWallpaper();
+    // Marked first. It also fails here, before anything moves, if storage is
+    // full.
+    this._markKeptWallpaper(true);
+    try {
+      await secondStorage.keepImage();
+    } catch (error) {
+      this._markKeptWallpaper(marked);
+      throw error;
+    }
+  }
+
+  // Puts the wallpaper's two places right at startup. A tab closed during a
+  // change, or v3.0.0, which knows only one of them, can leave them otherwise.
+  // True if an upload was put back on screen.
+  async _reconcileUploads() {
+    try {
+      return await secondStorage.withLock(async () => {
+        let { current, kept } = await secondStorage.getUploads();
+        // Only v3.0.0 can fill both, so its image on screen is the newer one.
+        if (current && kept) {
+          ({ current, kept } = await secondStorage.deleteKeptImage());
+        }
+        const flagged = localStorage.getItem("has_idb_bg") === "true";
+        const mode = state.load("randomBgMode").value;
+        let recovered = false;
+        if (current && (mode || !flagged)) {
+          // Stored, but something else is shown: offer it again.
+          ({ current, kept } = await secondStorage.keepImage());
+        } else if (!current && kept && flagged && !mode) {
+          // Closed between moving it and saving what replaced it.
+          ({ current, kept } = await secondStorage.useKeptImage());
+          recovered = Boolean(current);
+        }
+        if (!current) localStorage.removeItem("has_idb_bg");
+        this._markKeptWallpaper(Boolean(kept));
+        return recovered;
+      });
+    } catch (error) {
+      console.warn("The stored wallpaper could not be checked:", error);
+      return false;
+    }
+  }
+
+  // Shows an image already stored as the upload on screen, and saves that.
+  async _showUpload(image) {
+    await this._clearRandomBackgroundQueue();
+    await this._clearRandomBackgroundCurrent();
+
+    const objectUrl = URL.createObjectURL(image);
+    this._releaseActiveBackgroundObjectUrl();
+    this._activeBackgroundObjectUrl = objectUrl;
+    this._removePreloadedBackgroundStyles();
+    this._applyBackgroundUrl(objectUrl);
+
+    localStorage.setItem("has_idb_bg", "true");
+    localStorage.removeItem("lowResBg");
+    state.set("randomBgMode", null);
+    state.set("randomBgTime", null);
+    state.set("savedBgUrl", null);
+    state.set("backgroundImage", null);
+    this._scheduleRandomBackgroundRefresh();
+    void this.updateWallpaperDim(image);
+    this.disableAutoTheme();
+    this._syncBackgroundControls();
+  }
+
+  async useKeptWallpaper() {
+    const isCurrent = this._userChange();
+    try {
+      const image = await secondStorage.getKeptImage();
+      if (image && rememberedDim("upload", image.size) === null) {
+        rememberDim("upload", await measureDim(image), image.size);
+      }
+      return await secondStorage.withLock(async () => {
+        if (!isCurrent()) return false;
+        const flag = localStorage.getItem("has_idb_bg");
+        // Marked first: an upload found on screen is shown at the next start.
+        localStorage.setItem("has_idb_bg", "true");
+        let uploads;
+        try {
+          uploads = await secondStorage.useKeptImage();
+        } catch (error) {
+          if (flag === null) localStorage.removeItem("has_idb_bg");
+          throw error;
+        }
+        this._markKeptWallpaper(false);
+        if (!uploads.current) {
+          if (flag === null) localStorage.removeItem("has_idb_bg");
+          this._syncBackgroundControls();
+          return false;
+        }
+        await this._showUpload(uploads.current);
+        this._userChangeSaved();
+        return true;
+      });
+    } catch (error) {
+      if (isCurrent()) {
+        console.error("The saved wallpaper could not be shown:", error);
+        await showCustomModal(
+          "Your saved wallpaper could not be shown. Nothing was changed.",
+        );
+      }
+      return false;
+    }
+  }
+
+  async deleteKeptWallpaper() {
+    try {
+      await secondStorage.withLock(async () => {
+        const { current } = await secondStorage.deleteKeptImage();
+        this._markKeptWallpaper(false);
+        if (!current) forgetDim("upload");
+      });
+      this._syncBackgroundControls();
+      return true;
+    } catch (error) {
+      console.error("The saved wallpaper could not be deleted:", error);
+      await showCustomModal(
+        "Your saved wallpaper could not be deleted. It is still saved.",
+      );
+      return false;
+    }
+  }
+
   hasCustomBackground() {
     return (
       document.body.classList.contains("has-custom-bg") ||
@@ -2303,59 +2820,102 @@ export class SettingsManager {
 
   // Theme application
   async applySelectedTheme(theme, isGradient = false) {
+    this.refreshAppearance();
     if (this.hasCustomBackground()) {
-      const decision = await showCustomModal(
-        "Applying this theme will permanently delete your custom background. Continue?",
-        true,
-        true,
-        [
-          { text: "OK", value: "ok", width: "110px" },
-          {
-            text: "No",
-            value: "no",
-            width: "110px",
-            style:
-              "background: var(--bg-interactive); color: var(--text-primary);",
-          },
-        ],
-      );
-      if (decision !== "ok") return false;
-      if (!(await this.removeCustomBg())) return false;
+      // An uploaded wallpaper is kept, so only another background asks first.
+      if (!this._uploadOnScreen()) {
+        const mode = state.get("randomBgMode");
+        const which = mode === "random"
+          ? "random"
+          : mode === "freeze"
+          ? "frozen"
+          : "current";
+        const decision = await showCustomModal(
+          `Applying this theme will permanently remove your ${which} wallpaper. Continue?`,
+          true,
+          true,
+          [
+            {
+              text: "OK",
+              value: "ok",
+              width: "110px",
+              variant: "danger-hover",
+            },
+            {
+              text: "No",
+              value: "no",
+              focus: true,
+              width: "110px",
+            },
+          ],
+        );
+        if (decision !== "ok") return false;
+      }
+      // First make sure that the theme can be saved, so that the background is
+      // not taken away for nothing.
+      const values = isGradient
+        ? this.gradientThemeValues(
+          theme,
+          theme.colors.slice(0, 2).map(normalizeHexColor),
+          theme.type !== "light",
+        )
+        : this.normalThemeValues(theme);
+      if (!state.fits(values)) return false;
+      if (!(await this.removeCustomBg({ keepUpload: true }))) return false;
     }
 
-    this.disableAutoTheme();
-    if (isGradient) this.applyGradientTheme(theme);
-    else this.applyNormalTheme(theme);
-    this.recordThemePresetUse(theme.id);
-    completeDefaultTask("dt-5");
+    const options = { stopAutoTheme: true };
+    const saved = isGradient
+      ? this.applyGradientTheme(theme, true, false, options)
+      : this.applyNormalTheme(theme, false, false, options);
+    if (!saved) return false;
+    completeDefaultTask("dt-5", "wt-theme");
     return true;
   }
 
-  applyNormalTheme(
+  // Everything that applying a theme saves.
+  normalThemeValues(
     theme,
     preserveTransparency = false,
     preserveDarkSignalBackground = false,
   ) {
-    [
-      "--bg-interactive",
-      "--bg-interactive-hover",
-      "--bg-hover-translucent",
-      "--border-color",
-      "--switch-bg",
-      "--switch-border",
-      "--switch-thumb",
-      "--switch-active-bg",
-      "--form-control-bg",
-      "--form-control-text",
-      "--form-control-placeholder",
-      "--form-control-border",
-      "--widget-bg",
-      "--widget-border",
-      "--text-color",
-      "--text-shadow",
-    ].forEach((property) => document.body.style.removeProperty(property));
+    const id = theme.id || "custom";
+    const values = {
+      gradientModeActive: false,
+      normalThemeId: id,
+      darkMode: this.getThemeType(theme) === "dark",
+      grayscaleActive: id === "default-dark" && !this.hasCustomBackground(),
+    };
+    if (!preserveTransparency) values.transparencyActive = false;
+    if (!preserveDarkSignalBackground) {
+      values.darkSignalBackgroundActive = false;
+    }
+    Object.entries(theme.colors).forEach(([key, value]) => {
+      values[`custom-${key}`] = value;
+    });
+    return values;
+  }
 
-    state.set("gradientModeActive", false);
+  // Saves a theme and shows it. It is saved as a whole: if storage is full,
+  // nothing changes and false is returned. `showUnsaved` is for showing the
+  // theme already stored, which must be shown whether or not anything can be
+  // written.
+  applyNormalTheme(
+    theme,
+    preserveTransparency = false,
+    preserveDarkSignalBackground = false,
+    { stopAutoTheme = false, showUnsaved = false } = {},
+  ) {
+    const values = this.normalThemeValues(
+      theme,
+      preserveTransparency,
+      preserveDarkSignalBackground,
+    );
+    if (stopAutoTheme && state.get("autoTheme")) values.autoTheme = false;
+    if (!state.setAll(values) && !showUnsaved) return false;
+    if (values.autoTheme === false) this.clearAutoThemeToggle();
+
+    clearDerivedThemeStyles();
     document.body.classList.remove("gradient-mode-active");
     document.body.classList.remove("gradient-dark");
     document.body.classList.remove("gradient-light");
@@ -2365,22 +2925,11 @@ export class SettingsManager {
         state.get("transparencyActive") === true,
       );
     } else {
-      state.set("transparencyActive", false);
       document.body.classList.remove("transparency-active");
-    }
-    if (!preserveDarkSignalBackground) {
-      state.set("darkSignalBackgroundActive", false);
-    }
-
-    if (theme.id) {
-      state.set("normalThemeId", theme.id);
-    } else {
-      state.set("normalThemeId", "custom");
     }
 
     Object.entries(theme.colors).forEach(([key, val]) => {
       document.body.style.setProperty(key, val);
-      state.set(`custom-${key}`, val);
       if (key === "--bg-tertiary") this.updateIconInversion(val);
     });
 
@@ -2398,7 +2947,6 @@ export class SettingsManager {
 
     this.syncColorPickers(theme.colors);
 
-    state.set("darkMode", isDarkType);
     if (this.els.dark) this.els.dark.checked = isDarkType;
     document.body.setAttribute("data-theme", isDarkType ? "dark" : "light");
     this.syncThemeIdentity(theme.id || "custom");
@@ -2411,6 +2959,7 @@ export class SettingsManager {
     this.updateAutoThemeGlowState();
     this.updateDarkModeControlState();
     document.body.classList.remove("force-white-text");
+    return true;
   }
 
   applyCustomThemeUI(colors = {}) {
@@ -2477,6 +3026,7 @@ export class SettingsManager {
   }
 
   applyDarkModePreference(enabled) {
+    this.refreshAppearance();
     if (!this.isDarkModeAvailable()) {
       this.updateDarkModeControlState();
       return;
@@ -2486,11 +3036,38 @@ export class SettingsManager {
     const baseTheme = THEMES.normal.find((theme) => theme.id === themeId);
     if (!baseTheme) return;
 
-    this.applyNormalTheme(this.getDarkModeTheme(baseTheme, enabled));
+    const applied = this.applyNormalTheme(
+      this.getDarkModeTheme(baseTheme, enabled),
+      false,
+      false,
+      { stopAutoTheme: true },
+    );
+    // The switch goes back to what is stored.
+    if (!applied) this.updateDarkModeControlState();
+    return applied;
   }
 
-  applyGradientTheme(theme, save = true, preserveMotion = false) {
-    if (!theme?.colors?.length || theme.colors.length < 2) return;
+  gradientThemeValues(theme, colors, isDarkType) {
+    return {
+      gradientModeActive: true,
+      gradientThemeId: theme.id,
+      transparencyActive: false,
+      gradientColorThemeId: theme.id,
+      gradientColor1: colors[0],
+      gradientColor2: colors[1],
+      darkMode: isDarkType,
+      grayscaleActive: false,
+    };
+  }
+
+  // With `save`, all or nothing is saved, as for a normal theme.
+  applyGradientTheme(
+    theme,
+    save = true,
+    preserveMotion = false,
+    { stopAutoTheme = false } = {},
+  ) {
+    if (!theme?.colors?.length || theme.colors.length < 2) return false;
     const storedThemeId = state.get("gradientColorThemeId");
     const storedColors = [
       normalizeHexColor(state.get("gradientColor1")),
@@ -2503,19 +3080,6 @@ export class SettingsManager {
       ? storedColors
       : theme.colors.slice(0, 2).map(normalizeHexColor);
 
-    if (save) {
-      state.set("gradientModeActive", true);
-      state.set("gradientThemeId", theme.id);
-      state.set("transparencyActive", false);
-      state.set("gradientColorThemeId", theme.id);
-      state.set("gradientColor1", gradientColors[0]);
-      state.set("gradientColor2", gradientColors[1]);
-    } else if (!storedThemeId) {
-      state.set("gradientColorThemeId", theme.id);
-      state.set("gradientColor1", gradientColors[0]);
-      state.set("gradientColor2", gradientColors[1]);
-    }
-
     const builtInTheme = THEMES.gradient.find((item) => item.id === theme.id);
     const colorsWereCustomized = Boolean(builtInTheme) &&
       gradientColors.some(
@@ -2526,7 +3090,23 @@ export class SettingsManager {
       ? classifyGradientType(gradientColors)
       : theme.type || classifyGradientType(gradientColors);
     const isDarkType = gradientType === "dark";
-    state.set("darkMode", isDarkType);
+    if (save) {
+      const values = this.gradientThemeValues(
+        theme,
+        gradientColors,
+        isDarkType,
+      );
+      if (stopAutoTheme && state.get("autoTheme")) values.autoTheme = false;
+      if (!state.setAll(values)) return false;
+      if (values.autoTheme === false) this.clearAutoThemeToggle();
+    } else {
+      if (!storedThemeId) {
+        state.set("gradientColorThemeId", theme.id);
+        state.set("gradientColor1", gradientColors[0]);
+        state.set("gradientColor2", gradientColors[1]);
+      }
+      state.set("darkMode", isDarkType);
+    }
     if (this.els.dark) this.els.dark.checked = isDarkType;
 
     document.body.style.setProperty("--gradient-color-1", gradientColors[0]);
@@ -2539,7 +3119,11 @@ export class SettingsManager {
       const randomTiming = timings[Math.floor(Math.random() * timings.length)];
 
       document.body.style.setProperty("--gradient-angle", `${randomAngle}deg`);
-      document.body.style.setProperty("--gradient-timing", randomTiming);
+      // Thirty times a second in each half of the 9.25 s cycle (themes.css).
+      document.body.style.setProperty(
+        "--gradient-timing",
+        steppedEasing(randomTiming, 139),
+      );
     }
 
     document.body.classList.add("gradient-mode-active");
@@ -2576,9 +3160,11 @@ export class SettingsManager {
     this.updateWarningText();
     this.updateAutoThemeGlowState();
     this.updateDarkModeControlState();
+    return true;
   }
 
   updateGradientColor(index, value) {
+    this.refreshAppearance();
     const color = String(value || "").trim();
     if (![0, 1].includes(index) || !isHexColor(color)) return false;
     const themeId = state.get("gradientThemeId") ||
@@ -2622,71 +3208,6 @@ export class SettingsManager {
     row?.classList.toggle("disabled", !available);
 
     window.__fullSettingsModalInstance?._updateControlAvailability?.();
-  }
-
-  updateDarkModeUpdatedBadge() {
-    const hidden = (Number(state.get("darkModeToggleUseCount")) || 0) >= 1;
-    const miniSticker = document.getElementById("dark-mode-updated-sticker");
-    if (miniSticker) miniSticker.hidden = hidden;
-    window.__fullSettingsModalInstance?.updateDarkModeUpdatedBadge?.(hidden);
-  }
-
-  updateWeatherLocationBadge() {
-    const hidden = (Number(state.get("weatherLocationSaveCount")) || 0) >= 1;
-    const miniSticker = document.getElementById(
-      "weather-location-updated-sticker",
-    );
-    if (miniSticker) miniSticker.hidden = hidden;
-    window.__fullSettingsModalInstance?.updateWeatherLocationBadge?.(hidden);
-  }
-
-  recordWeatherLocationSaveUse() {
-    if ((Number(state.get("weatherLocationSaveCount")) || 0) >= 1) return;
-    if (!state.set("weatherLocationSaveCount", 1)) return;
-    this.updateWeatherLocationBadge();
-  }
-
-  updateFeatureBadge(key, hidden = null) {
-    const elements = {
-      glassmorphismUseCount: this.els.glassmorphismBadge,
-      fontFamilyUseCount: this.els.fontFamilyBadge,
-    };
-    const badge = elements[key];
-    const shouldHide = hidden === null
-      ? (Number(state.get(key)) || 0) >= 1
-      : hidden;
-    if (badge) badge.hidden = shouldHide;
-    window.__fullSettingsModalInstance?.updateFeatureBadge?.(key, shouldHide);
-  }
-
-  recordFeatureBadgeUse(key) {
-    if ((Number(state.get(key)) || 0) >= 1) return true;
-    if (!state.set(key, 1)) return false;
-    this.updateFeatureBadge(key, true);
-    return true;
-  }
-
-  recordThemePresetUse(themeId) {
-    const key = themeId === "theme-8"
-      ? "lavenderMistThemeUseCount"
-      : themeId === "dawn-bloom"
-      ? "dawnBloomThemeUseCount"
-      : null;
-    if (!key || (Number(state.get(key)) || 0) >= 1) return;
-    if (!state.set(key, 1)) return;
-    window.__fullSettingsModalInstance?.updateThemeBadges?.();
-  }
-
-  recordThemeGeneratorUse() {
-    if ((Number(state.get("themeGeneratorUseCount")) || 0) >= 1) return;
-    if (!state.set("themeGeneratorUseCount", 1)) return;
-    window.__fullSettingsModalInstance?.updateThemeGeneratorBadge?.(true);
-  }
-
-  recordDarkModeToggleUse() {
-    if ((Number(state.get("darkModeToggleUseCount")) || 0) >= 1) return;
-    if (!state.set("darkModeToggleUseCount", 1)) return;
-    this.updateDarkModeUpdatedBadge();
   }
 
   applyCustomColors() {
@@ -2750,25 +3271,28 @@ export class SettingsManager {
 
   // Location services
   async searchLocation() {
+    // One search at a time.
+    if (this.els.locInput.readOnly) return;
     const city = this.els.locInput.value.trim();
     if (!city) return;
-    this.recordWeatherLocationSaveUse();
+    if (!isAllowed("location") && !(await ensureConsent("location"))) return;
 
     const requestId = ++this._locationRequestId;
     this._locationController?.abort();
     const controller = new AbortController();
     this._locationController = controller;
-    this.els.locInput.disabled = true;
+    setBusy(this.els.locInput, true);
+    setBusy(this.els.locSave, true);
     if (this.els.locSave) this.els.locSave.textContent = "...";
     try {
-      const res = await fetch(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${
-          encodeURIComponent(city)
-        }&count=5&language=en&format=json`,
-        { signal: controller.signal },
+      const results = getGeocodingResults(
+        await fetchJson(
+          `https://geocoding-api.open-meteo.com/v1/search?name=${
+            encodeURIComponent(city)
+          }&count=5&language=en&format=json`,
+          { signal: controller.signal, timeoutMs: GEOCODING_TIMEOUT_MS },
+        ),
       );
-      if (!res.ok) throw new Error(`Geocoding request failed (${res.status})`);
-      const results = getGeocodingResults(await res.json());
       if (requestId !== this._locationRequestId) return;
       if (results.length === 0) {
         showCustomModal(
@@ -2802,7 +3326,8 @@ export class SettingsManager {
       }
     } finally {
       if (requestId === this._locationRequestId) {
-        this.els.locInput.disabled = false;
+        setBusy(this.els.locInput, false);
+        setBusy(this.els.locSave, false);
         if (this.els.locSave && this.els.locSave.textContent === "...") {
           this.els.locSave.textContent = "Save";
         }
@@ -2812,11 +3337,12 @@ export class SettingsManager {
 
   async reverseGeocode(lat, lon) {
     try {
-      const res = await fetch(
-        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
+      const data = await fetchJson(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${
+          roundCoordinate(lat)
+        }&longitude=${roundCoordinate(lon)}&localityLanguage=en`,
+        { timeoutMs: GEOCODING_TIMEOUT_MS },
       );
-      if (!res.ok) throw new Error(`Reverse geocoding failed (${res.status})`);
-      const data = await res.json();
       if (!data || typeof data !== "object") {
         throw new TypeError("Invalid reverse geocoding response");
       }
@@ -2840,7 +3366,7 @@ export class SettingsManager {
       }
     } else {
       const result = await showCustomModal(
-        "Freeze current background? You can save it for 72 hours or forever.",
+        "Freeze the current wallpaper? You can keep it for 72 hours or forever.",
         false,
         false,
         [
@@ -2850,8 +3376,6 @@ export class SettingsManager {
             text: "Cancel",
             value: "cancel",
             width: "100px",
-            style:
-              "background: var(--bg-interactive); color: var(--text-primary);",
           },
         ],
       );
@@ -2865,14 +3389,21 @@ export class SettingsManager {
         if (!(await this.fetchRandomBackground())) return;
       }
 
-      state.set("randomBgMode", "freeze");
-      await this._clearRandomBackgroundQueue();
-      state.set("randomBgTime", result === "forever" ? -1 : Date.now());
+      const isCurrent = this._userChange();
+      const frozen = await secondStorage.withLock(async () => {
+        if (!isCurrent()) return false;
+        state.set("randomBgMode", "freeze");
+        await this._clearRandomBackgroundQueue();
+        state.set("randomBgTime", result === "forever" ? -1 : Date.now());
+        this._userChangeSaved();
+        return true;
+      });
+      if (!frozen) return;
       this.updateRandomBgButtons();
 
       const message = result === "forever"
-        ? "Background is saved forever! It won't change until you manually update it."
-        : "Background is freezed for the next 72 hours.";
+        ? "Wallpaper saved forever! It won't change until you change it yourself."
+        : "Wallpaper frozen for the next 72 hours.";
 
       setTimeout(() => showCustomModal(message), 10);
     }
@@ -2882,62 +3413,14 @@ export class SettingsManager {
   }
 
   async detectLocation() {
-    this.recordWeatherLocationSaveUse();
     if (!navigator.geolocation) {
       showCustomModal("Geolocation is not supported by your browser.");
       return;
     }
 
-    if (localStorage.getItem("hideGpsConsent") === "true") {
-      this._requestBrowserLocation();
-      return;
-    }
-
-    const result = await showCustomModal(
-      "Your coordinates are used strictly to fetch local weather data. " +
-        "When you proceed, your browser will securely ping Open-Meteo " +
-        "(for weather) and BigDataCloud (for the city name).\n\n" +
-        "This data is saved locally on your device. We do not track you " +
-        "in the background, and we have no server to store your location data.\n\n" +
-        "Select Remember choice to skip this notice next time. YDD only reads your coordinates after you click a location button.",
-      false,
-      false,
-      [
-        {
-          text: "I Agree",
-          value: ({ checkboxChecked }) => {
-            this._requestBrowserLocation();
-            return {
-              action: "agree",
-              remember: checkboxChecked,
-            };
-          },
-          width: "130px",
-        },
-        {
-          text: "Cancel",
-          value: "cancel",
-          width: "130px",
-          style:
-            "background: var(--bg-interactive); color: var(--text-primary);",
-        },
-      ],
-      false,
-      {
-        title: "Please Read",
-        checkbox: {
-          label: "Remember choice",
-        },
-        italicText:
-          "Select Remember choice to skip this notice next time. YDD only reads your coordinates after you click a location button.",
-      },
-    );
-
-    if (!result || result === "cancel" || result.action !== "agree") return;
-
-    if (result.remember) {
-      localStorage.setItem("hideGpsConsent", "true");
-    }
+    // Straight from the click or command: Firefox shows its prompt only then.
+    if (!isAllowed("location") && !(await ensureConsent("location"))) return;
+    this._requestBrowserLocation();
   }
 
   _requestBrowserLocation() {
@@ -2958,6 +3441,8 @@ export class SettingsManager {
           return;
         }
 
+        // Withdrawn while the browser was finding the location.
+        if (!isAllowed("location")) return;
         const gpsCity = await this.reverseGeocode(gpsLat, gpsLon);
         if (requestId !== this._gpsRequestId) return;
         state.set("yd_city", gpsCity);
@@ -2990,14 +3475,13 @@ export class SettingsManager {
 
   updateWarningText() {
     const isGradient = state.get("gradientModeActive");
-    const animationsDisabled = state.get("disableAnimations") === true;
     if (this.els.themeColorNote) {
       this.els.themeColorNote.style.display = "none";
     }
 
     const glowPicker = document.getElementById("glow-color-picker");
     if (this.els.glowToggle) {
-      const glowDisabled = isGradient || animationsDisabled;
+      const glowDisabled = isGradient;
       this.els.glowToggle.disabled = glowDisabled;
       const glowRow = this.els.glowToggle.closest(".setting-row");
 
@@ -3044,9 +3528,20 @@ export class SettingsManager {
       const id = mapping[key];
       if (id) {
         const el = document.getElementById(id);
-        if (el) el.value = val;
+        const color = toPickerColor(val);
+        if (el && color) el.value = color;
       }
     });
+  }
+
+  // The custom theme colours as this page shows them.
+  shownThemeColors() {
+    return Object.fromEntries(
+      Object.keys(THEMES.normal[1].colors).map((key) => [
+        key,
+        pendingThemeColor(key) || state.get(`custom-${key}`),
+      ]),
+    );
   }
 
   renderThemes() {
@@ -3090,8 +3585,31 @@ export class SettingsManager {
     createBtn(this.els.gradientContainer, THEMES.gradient, true);
   }
 
-  bindSimpleToggle(el, key, trueValue, onUse = null) {
+  // A segmented control for a setting. `shown` gives the segment for a stored
+  // value, and `stored` the value a chosen segment saves.
+  bindChoice(group, key, shown, stored = (chosen) => chosen) {
+    if (!group) return;
+    bindSegmented(group);
+    (this._choices ||= new Map()).set(key, { group, shown });
+    group.value = shown(state.get(key));
+    group.addEventListener("change", () => {
+      state.set(key, stored(group.value));
+    });
+  }
+
+  showChoice(key, value) {
+    const choice = this._choices?.get(key);
+    if (choice) choice.group.value = choice.shown(value);
+  }
+
+  bindSimpleToggle(el, key, trueValue) {
     if (!el) return;
+    // A boolean `trueValue` only marks the setting as boolean: on means true.
+    const on = typeof trueValue === "boolean" ? true : trueValue;
+    (this._toggles ||= new Map()).set(key, {
+      el,
+      checked: (value) => value === on,
+    });
     const current = state.get(key);
     if (key === "showDate" || key === "hideGreetings") {
       if (current === undefined || current === null) {
@@ -3116,23 +3634,21 @@ export class SettingsManager {
     }
 
     el.addEventListener("change", () => {
-      const val = typeof trueValue === "boolean"
-        ? el.checked
-        : el.checked
-        ? trueValue
-        : key === "clockFormat"
-        ? "12"
-        : "digital";
-      const saved = key === "tempUnit"
-        ? state.set(key, el.checked ? "imperial" : "metric")
-        : state.set(key, val);
-      if (saved) onUse?.();
+      if (key === "tempUnit") {
+        state.set(key, el.checked ? "imperial" : "metric");
+      } else {
+        state.set(key, el.checked);
+      }
     });
   }
 
   bindHideToggle(el, key) {
     if (!el) return;
     el.checked = state.get(key) === false;
+    (this._toggles ||= new Map()).set(key, {
+      el,
+      checked: (value) => value === false,
+    });
     el.addEventListener("change", () => {
       state.set(key, !el.checked);
     });
@@ -3146,7 +3662,6 @@ export class SettingsManager {
     }
     if (this.els.locSave) {
       this.els.locSave.addEventListener("click", () => {
-        this.recordWeatherLocationSaveUse();
         this.searchLocation();
       });
     }
@@ -3171,6 +3686,10 @@ export class SettingsManager {
         await this.removeCustomBg();
       });
     }
+    this.els.useKept?.addEventListener(
+      "click",
+      () => this.useKeptWallpaper(),
+    );
     if (this.els.shortcutForm) {
       this.els.shortcutForm.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -3231,6 +3750,7 @@ export class SettingsManager {
     if (this.els.removeBg) {
       this.els.removeBg.classList.toggle("hidden", !hasBackground);
     }
+    this.els.keptRow?.classList.toggle("hidden", !this.hasKeptWallpaper());
     this.updateRandomBgButtons();
     this.updateAutoThemeGlowState();
     window.__fullSettingsModalInstance?._updateBgState();
@@ -3414,6 +3934,7 @@ export class SettingsManager {
         [
           {
             text: "OK",
+            variant: "primary",
             value: ({ checkboxChecked }) => ({
               action: "ok",
               remember: checkboxChecked,
@@ -3423,9 +3944,8 @@ export class SettingsManager {
           {
             text: "Cancel",
             value: () => "cancel",
+            focus: true,
             width: "120px",
-            style:
-              "background: var(--bg-interactive); color: var(--text-primary);",
           },
         ],
         false,
@@ -3443,7 +3963,6 @@ export class SettingsManager {
       }
     }
 
-    this.dismissRandomBackgroundScheduleBadge();
     state.set("randomBgSchedule", schedule);
     if (schedule !== "refresh") this._markRandomBackgroundChanged();
     this.updateRandomBgButtons();
@@ -3451,16 +3970,8 @@ export class SettingsManager {
     return true;
   }
 
-  dismissRandomBackgroundScheduleBadge() {
-    if (state.get("randomBgScheduleBadgeDismissed") === true) return;
-    state.set("randomBgScheduleBadgeDismissed", true);
-    if (this.els.randomBgUpdatedSticker) {
-      this.els.randomBgUpdatedSticker.hidden = true;
-    }
-    window.__fullSettingsModalInstance?.updateRandomBackgroundBadge?.(true);
-  }
-
-  _scheduleRandomBackgroundRefresh() {
+  _scheduleRandomBackgroundRefresh(minimumDelay = 1000) {
+    this._scheduleTurn += 1;
     if (this._randomBgScheduleTimer) {
       window.clearTimeout(this._randomBgScheduleTimer);
       this._randomBgScheduleTimer = null;
@@ -3475,25 +3986,34 @@ export class SettingsManager {
       const now = new Date();
       const nextDay = new Date(now);
       nextDay.setHours(24, 0, 0, 0);
-      delay = Math.max(1000, nextDay.getTime() - now.getTime() + 100);
+      delay = Math.max(minimumDelay, nextDay.getTime() - now.getTime() + 100);
     } else {
       const interval = RANDOM_BG_SCHEDULES[schedule].interval;
       const lastChangedAt = Number(state.get("randomBgLastChangedAt")) || 0;
-      delay = lastChangedAt
-        ? Math.max(1000, interval - (Date.now() - lastChangedAt))
-        : 1000;
+      delay = Math.max(
+        minimumDelay,
+        lastChangedAt ? interval - (Date.now() - lastChangedAt) : 0,
+      );
     }
 
-    this._randomBgScheduleTimer = window.setTimeout(async () => {
+    this._randomBgScheduleTimer = window.setTimeout(() => {
       this._randomBgScheduleTimer = null;
-      if (
-        state.get("randomBgMode") === "random" &&
-        this._isRandomBackgroundDue()
-      ) {
-        await this._advanceRandomBackground("schedule");
-      }
-      this._scheduleRandomBackgroundRefresh();
+      void this._changeDueRandomBackground();
     }, delay);
+  }
+
+  // Changes a timed random wallpaper that is due, then waits for the next time.
+  // A hidden tab does it once it is shown.
+  async _changeDueRandomBackground() {
+    const turn = ++this._scheduleTurn;
+    if (document.hidden) await this._whenShown();
+    if (turn !== this._scheduleTurn) return;
+    const failed = this._randomChangeDue() &&
+      !(await this._advanceRandomBackground("schedule"));
+    if (turn !== this._scheduleTurn) return;
+    this._scheduleRandomBackgroundRefresh(
+      failed ? RANDOM_BG_RETRY_MS : undefined,
+    );
   }
 
   _getRandomBackgroundNextUrl() {
@@ -3641,10 +4161,18 @@ export class SettingsManager {
     }
   }
 
+  // Shows a random image, unless `isCurrent` says something newer happened while
+  // it was read. `keepUpload` moves an uploaded wallpaper aside, only now that
+  // the new image is ready.
   async _useRandomBackgroundEntry(
     entry,
-    operationId,
-    { markChanged = true, persistCurrent = true } = {},
+    isCurrent,
+    {
+      markChanged = true,
+      persistCurrent = true,
+      keepUpload = false,
+      userChange = false,
+    } = {},
   ) {
     let displayUrl = entry.url;
     let objectUrl = null;
@@ -3660,16 +4188,29 @@ export class SettingsManager {
       }
     }
 
-    if (operationId !== this._backgroundOperationId) {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      return false;
+    // Read before it shows, so that it is not shown with another image's level.
+    if (entry.blob && rememberedDim(entry.url) === null) {
+      rememberDim(entry.url, await measureDim(entry.preview || entry.blob));
     }
 
-    this._applyRandomBackgroundAsCurrent(entry.url, displayUrl);
-    this._activeBackgroundObjectUrl = objectUrl;
-    if (persistCurrent) await this._persistRandomBackgroundCurrent(entry);
-    if (markChanged) this._markRandomBackgroundChanged();
-    return true;
+    let shown = false;
+    try {
+      return await secondStorage.withLock(async () => {
+        if (!isCurrent()) return false;
+        if (keepUpload) await this._keepUpload();
+        this._applyRandomBackgroundAsCurrent(entry.url, displayUrl);
+        if (keepUpload) localStorage.removeItem("has_idb_bg");
+        this._activeBackgroundObjectUrl = objectUrl;
+        shown = true;
+        if (userChange) this._userChangeSaved();
+        void this.updateWallpaperDim();
+        if (persistCurrent) await this._persistRandomBackgroundCurrent(entry);
+        if (markChanged) this._markRandomBackgroundChanged();
+        return true;
+      });
+    } finally {
+      if (!shown && objectUrl) URL.revokeObjectURL(objectUrl);
+    }
   }
 
   // Random background queue
@@ -3777,11 +4318,13 @@ export class SettingsManager {
           maxHeight: 4096,
           maxPixels: 20_000_000,
         });
-        return {
-          url: finalUrl,
-          blob: wallpaperBlob,
-          preview: await this._createRandomBackgroundPreview(wallpaperBlob),
-        };
+        const preview = await this._createRandomBackgroundPreview(
+          wallpaperBlob,
+        );
+        // For a queued image: theme-init.js shows its preview before it is
+        // used here.
+        rememberDim(finalUrl, await measureDim(preview || wallpaperBlob));
+        return { url: finalUrl, blob: wallpaperBlob, preview };
       } catch (error) {
         lastError = error?.name === "AbortError"
           ? new Error("Wallpaper request timed out.")
@@ -3795,98 +4338,105 @@ export class SettingsManager {
       new Error("Wallpaper service repeatedly returned the current image.");
   }
 
-  async _advanceRandomBackground(origin = "schedule", operationId = null) {
-    const activeOperationId = operationId || ++this._backgroundOperationId;
+  async _advanceRandomBackground(origin = "schedule", isCurrent = null) {
+    isCurrent ??= this._automaticChange(() => this._randomChangeDue());
     try {
       const consumedQueue = await this._takeNextDistinctRandomBackground(
         this._getRandomBackgroundCurrentUrls(),
       );
-      if (activeOperationId !== this._backgroundOperationId) return false;
+      if (!isCurrent()) return false;
 
-      if (consumedQueue.entry) {
-        if (
-          !(await this._useRandomBackgroundEntry(
-            consumedQueue.entry,
-            activeOperationId,
-          ))
-        ) {
-          return false;
-        }
-        this._syncBackgroundControls();
-        void this._fillRandomBackgroundQueue(
-          activeOperationId,
-          consumedQueue.queue,
-        );
-        return true;
+      let queue = consumedQueue.queue;
+      let entry = consumedQueue.entry;
+      if (!entry) {
+        entry = await this._fetchRandomWallpaper([
+          ...this._getRandomBackgroundCurrentUrls(),
+        ]);
+        queue = [];
       }
-
-      const entry = await this._fetchRandomWallpaper([
-        ...this._getRandomBackgroundCurrentUrls(),
-      ]);
-      if (activeOperationId !== this._backgroundOperationId) return false;
-      if (!(await this._useRandomBackgroundEntry(entry, activeOperationId))) {
+      if (!(await this._useRandomBackgroundEntry(entry, isCurrent))) {
         return false;
       }
-      await this._persistRandomBackgroundQueue([]);
+      if (!consumedQueue.entry) await this._persistRandomBackgroundQueue([]);
       this._syncBackgroundControls();
-      void this._fillRandomBackgroundQueue(activeOperationId, []);
+      void this._fillRandomBackgroundQueue(
+        this._watchWallpaper(() => this._randomModeStored()),
+        queue,
+      );
       return true;
     } catch (error) {
-      if (activeOperationId === this._backgroundOperationId) {
+      if (isCurrent()) {
         console.warn(`Random background ${origin} update failed:`, error);
       }
       return false;
     }
   }
 
+  // Downloads nothing while the tab is hidden; it starts over once shown.
+  async _initializeWhenShown() {
+    await this._whenShown();
+    return this.initializeRandomBackground();
+  }
+
   async initializeRandomBackground() {
-    const operationId = ++this._backgroundOperationId;
     const schedule = this.getRandomBackgroundSchedule();
+    const isCurrent = this._automaticChange(() => this._randomModeStored());
+    const fillFrom = (queue) =>
+      void this._fillRandomBackgroundQueue(
+        this._watchWallpaper(() => this._randomModeStored()),
+        queue,
+      );
+    await this._reconciled;
 
     if (schedule !== "refresh") {
       const currentEntry = (await this._getStoredRandomBackgroundCurrent()) ||
         this._getRandomBackgroundFallbackCurrent();
-      if (operationId !== this._backgroundOperationId) return;
+      if (!isCurrent()) return;
 
       if (currentEntry && !this._isRandomBackgroundDue(schedule)) {
         if (
-          !(await this._useRandomBackgroundEntry(currentEntry, operationId, {
+          !(await this._useRandomBackgroundEntry(currentEntry, isCurrent, {
             markChanged: false,
           }))
         ) {
           return;
         }
         const queue = await this._getStoredRandomBackgroundQueue();
-        if (operationId !== this._backgroundOperationId) return;
+        if (!isCurrent()) return;
         this._syncBackgroundControls();
-        void this._fillRandomBackgroundQueue(operationId, queue);
+        fillFrom(queue);
         this._scheduleRandomBackgroundRefresh();
         return;
       }
 
-      await this._advanceRandomBackground("schedule", operationId);
-      this._scheduleRandomBackgroundRefresh();
+      if (document.hidden) return this._initializeWhenShown();
+      const wanted = () =>
+        isCurrent() && (!currentEntry || this._randomChangeDue());
+      const changed = await this._advanceRandomBackground("schedule", wanted);
+      this._scheduleRandomBackgroundRefresh(
+        changed ? undefined : RANDOM_BG_RETRY_MS,
+      );
       return;
     }
 
     const consumedQueue = await this._takeNextDistinctRandomBackground(
       this._getRandomBackgroundCurrentUrls(),
     );
-    if (operationId !== this._backgroundOperationId) return;
+    if (!isCurrent()) return;
 
     if (consumedQueue.entry) {
       if (
-        !(await this._useRandomBackgroundEntry(
-          consumedQueue.entry,
-          operationId,
-        ))
+        !(await this._useRandomBackgroundEntry(consumedQueue.entry, isCurrent))
       ) {
         return;
       }
       this._syncBackgroundControls();
-      void this._fillRandomBackgroundQueue(operationId, consumedQueue.queue);
+      fillFrom(consumedQueue.queue);
       return;
     }
+
+    // What is left needs a download.
+    if (document.hidden) return this._initializeWhenShown();
 
     const queuedUrl = this._getRandomBackgroundNextUrl();
     const queuedUrlIsCurrent = this._getRandomBackgroundCurrentUrls()
@@ -3897,12 +4447,12 @@ export class SettingsManager {
         url: queuedUrl,
         preview: this._getRandomBackgroundNextPreview(),
       };
-      if (!(await this._useRandomBackgroundEntry(legacyEntry, operationId))) {
+      if (!(await this._useRandomBackgroundEntry(legacyEntry, isCurrent))) {
         return;
       }
       await this._persistRandomBackgroundQueue([]);
       this._syncBackgroundControls();
-      void this._fillRandomBackgroundQueue(operationId, []);
+      fillFrom([]);
       return;
     }
     if (queuedUrl) this._setRandomBackgroundNextMetadata(null);
@@ -3912,37 +4462,36 @@ export class SettingsManager {
       const currentEntry = await this._fetchRandomWallpaper(currentUrls, {
         priority: "high",
       });
-      if (operationId !== this._backgroundOperationId) return;
-      if (!(await this._useRandomBackgroundEntry(currentEntry, operationId))) {
+      if (!isCurrent()) return;
+      if (!(await this._useRandomBackgroundEntry(currentEntry, isCurrent))) {
         return;
       }
       await this._persistRandomBackgroundQueue([]);
       this._syncBackgroundControls();
-
-      void this._fillRandomBackgroundQueue(operationId, []);
+      fillFrom([]);
     } catch (error) {
-      if (operationId === this._backgroundOperationId) {
+      if (isCurrent()) {
         console.error("Initial random background failed:", error);
       }
     }
   }
 
-  async _fillRandomBackgroundQueue(operationId, queue = []) {
+  async _fillRandomBackgroundQueue(isCurrent, queue = []) {
     let storedQueue = Array.isArray(queue)
       ? queue.slice(0, RANDOM_BG_QUEUE_TARGET)
       : [];
 
     while (storedQueue.length < RANDOM_BG_QUEUE_TARGET) {
       try {
-        if (
-          operationId !== this._backgroundOperationId ||
-          state.get("randomBgMode") !== "random"
-        ) {
-          return storedQueue.length > 0;
-        }
+        if (!isCurrent()) return storedQueue.length > 0;
 
         storedQueue = await this._getStoredRandomBackgroundQueue();
         if (storedQueue.length >= RANDOM_BG_QUEUE_TARGET) break;
+        // No downloads while hidden; filling goes on once shown.
+        if (document.hidden) {
+          await this._whenShown();
+          continue;
+        }
 
         const entry = await this._fetchRandomWallpaper(
           [
@@ -3951,12 +4500,7 @@ export class SettingsManager {
           ],
           { priority: "low" },
         );
-        if (
-          operationId !== this._backgroundOperationId ||
-          state.get("randomBgMode") !== "random"
-        ) {
-          return storedQueue.length > 0;
-        }
+        if (!isCurrent()) return storedQueue.length > 0;
 
         storedQueue = await secondStorage.appendRandomBackgroundQueue(
           [entry],
@@ -3967,7 +4511,7 @@ export class SettingsManager {
           .filter(Boolean);
         this._setRandomBackgroundNextMetadata(storedQueue[0] || null);
       } catch (error) {
-        if (operationId === this._backgroundOperationId) {
+        if (isCurrent()) {
           console.warn("Random background prefetch failed:", error);
         }
         break;
@@ -3980,71 +4524,92 @@ export class SettingsManager {
   // Custom background actions
   async handleBgUpload(file) {
     if (!file) return false;
-    const operationId = ++this._backgroundOperationId;
-    try {
-      await validateImageBlob(file);
-      if (operationId !== this._backgroundOperationId) return false;
-      await secondStorage.saveImage(file);
-      if (operationId !== this._backgroundOperationId) return false;
-      await this._clearRandomBackgroundQueue();
-      await this._clearRandomBackgroundCurrent();
-
-      const objectUrl = URL.createObjectURL(file);
-      this._releaseActiveBackgroundObjectUrl();
-      this._activeBackgroundObjectUrl = objectUrl;
-      this._removePreloadedBackgroundStyles();
-      this._applyBackgroundUrl(objectUrl);
-
-      localStorage.setItem("has_idb_bg", "true");
-      localStorage.removeItem("lowResBg");
-      state.set("randomBgMode", null);
-      state.set("randomBgTime", null);
-      state.set("savedBgUrl", null);
-      state.set("backgroundImage", null);
-      this.disableAutoTheme();
-      this._syncBackgroundControls();
-      return true;
-    } catch (error) {
-      if (operationId === this._backgroundOperationId) {
-        console.error("Background upload failed:", error);
-        await showCustomModal(
-          error instanceof TypeError
-            ? error.message
-            : "The background could not be saved. Your current background was kept.",
+    const isCurrent = this._userChange();
+    const upload = ++this._uploads;
+    // The newer action wins, and this image is dropped. That is said, unless
+    // the newer action is another upload, which reports for itself.
+    const dropped = () => {
+      if (upload === this._uploads) {
+        this._showNotice(
+          "Your image wasn't applied, because the wallpaper or theme was changed while it was loading.",
         );
       }
+      return false;
+    };
+    try {
+      await validateImageBlob(file);
+      // Read before the new image shows, so it never shows with the old level.
+      const level = await measureDim(file);
+      return await secondStorage.withLock(async () => {
+        if (!isCurrent()) return dropped();
+        // Marked first: a tab closed just after storing it shows it at its next
+        // start. It also fails here, before anything changes, if storage is
+        // full.
+        const flag = localStorage.getItem("has_idb_bg");
+        localStorage.setItem("has_idb_bg", "true");
+        try {
+          await secondStorage.saveImage(file);
+        } catch (error) {
+          if (flag === null) localStorage.removeItem("has_idb_bg");
+          throw error;
+        }
+        this._markKeptWallpaper(false);
+        forgetDim("upload");
+        rememberDim("upload", level, file.size);
+        await this._showUpload(file);
+        this._userChangeSaved();
+        completeDefaultTask("wt-theme");
+        return true;
+      });
+    } catch (error) {
+      if (!isCurrent()) return dropped();
+      console.error("Background upload failed:", error);
+      await showCustomModal(
+        error instanceof TypeError
+          ? error.message
+          : "The wallpaper could not be saved. Nothing was changed.",
+      );
       return false;
     }
   }
 
-  async removeCustomBg() {
-    const operationId = ++this._backgroundOperationId;
+  // Shows the theme in place of any background. The upload on screen is deleted,
+  // unless `keepUpload`. A kept one is never touched.
+  async removeCustomBg({ keepUpload = false } = {}) {
+    const isCurrent = this._userChange();
     try {
-      await secondStorage.deleteImage();
-      if (operationId !== this._backgroundOperationId) return false;
-      await this._clearRandomBackgroundQueue();
-      await this._clearRandomBackgroundCurrent();
-      this._releaseActiveBackgroundObjectUrl();
-      this._removePreloadedBackgroundStyles();
-      state.set("backgroundImage", null);
-      state.set("savedBgUrl", null);
-      state.set("randomBgMode", null);
-      state.set("randomBgTime", null);
-      localStorage.removeItem("has_idb_bg");
-      localStorage.removeItem("lowResBg");
-      document.documentElement.classList.remove("ydd-custom-bg-pending");
-      document.body.classList.remove("has-custom-bg");
-      document.body.style.removeProperty("background-image");
-      document.body.style.removeProperty("background-size");
-      document.body.style.removeProperty("background-position");
-      this.resetGrayscaleForCurrentContext();
-      this._syncBackgroundControls();
-      return true;
+      return await secondStorage.withLock(async () => {
+        if (!isCurrent()) return false;
+        if (!keepUpload && this._uploadOnScreen()) {
+          await secondStorage.deleteImage();
+          forgetDim("upload");
+        } else await this._keepUpload();
+        await this._clearRandomBackgroundQueue();
+        await this._clearRandomBackgroundCurrent();
+        this._releaseActiveBackgroundObjectUrl();
+        this._removePreloadedBackgroundStyles();
+        state.set("backgroundImage", null);
+        state.set("savedBgUrl", null);
+        state.set("randomBgMode", null);
+        state.set("randomBgTime", null);
+        localStorage.removeItem("has_idb_bg");
+        localStorage.removeItem("lowResBg");
+        this._userChangeSaved();
+        this._scheduleRandomBackgroundRefresh();
+        document.documentElement.classList.remove("ydd-custom-bg-pending");
+        document.body.classList.remove("has-custom-bg");
+        document.body.style.removeProperty("background-image");
+        document.body.style.removeProperty("background-size");
+        document.body.style.removeProperty("background-position");
+        this.resetGrayscaleForCurrentContext();
+        this._syncBackgroundControls();
+        return true;
+      });
     } catch (error) {
-      if (operationId === this._backgroundOperationId) {
+      if (isCurrent()) {
         console.error("Background removal failed:", error);
         await showCustomModal(
-          "The saved background could not be removed. Nothing was changed.",
+          "The wallpaper could not be removed. Nothing was changed.",
         );
       }
       return false;
@@ -4060,17 +4625,41 @@ export class SettingsManager {
         true,
       )
     ) {
+      let imageDeleted = true;
       try {
-        await secondStorage.deleteImage();
-        await secondStorage.deleteRandomBackgroundQueue();
-        await secondStorage.deleteRandomBackgroundCurrent();
-      } catch (e) {
-        console.error("Failed to wipe IndexedDB:", e);
+        await secondStorage.withLock(() => secondStorage.deleteUploads());
+      } catch (error) {
+        imageDeleted = false;
+        console.error("Failed to delete the background image:", error);
+      }
+      await this._clearBackgroundExtras();
+      if (!imageDeleted) {
+        await showCustomModal(
+          "The stored wallpaper could not be deleted, so it may still " +
+            "be there after the reload. Everything else will be reset.",
+        );
       }
       clearSuggestionCache();
-      await window.__newsFeedInstance?.revokeAllPublisherAccess?.();
+      await revokeBrowserConsent();
       clearYddLocalStorage();
+      state.startNewEpoch();
       location.reload();
+    }
+  }
+
+  // The random background queue and news access. A failure is only logged.
+  async _clearBackgroundExtras() {
+    const tasks = [
+      () => secondStorage.deleteRandomBackgroundQueue(),
+      () => secondStorage.deleteRandomBackgroundCurrent(),
+      () => window.__newsFeedInstance?.revokeAllPublisherAccess?.(),
+    ];
+    for (const task of tasks) {
+      try {
+        await task();
+      } catch (error) {
+        console.error("Background cleanup failed:", error);
+      }
     }
   }
 
@@ -4080,6 +4669,7 @@ export class SettingsManager {
     this.els.shortcutList.innerHTML = "";
     const shortcuts = state.get("userShortcuts") || [];
     shortcuts.forEach((s, index) => {
+      const { id } = s;
       const div = document.createElement("div");
       div.className = "shortcut-editor-item";
       div.draggable = true;
@@ -4097,7 +4687,7 @@ export class SettingsManager {
       iconContainer.title = "Click to upload custom icon";
 
       const img = document.createElement("img");
-      img.src = s.customIcon || s.icon || getIconUrl(s.url);
+      img.src = getShortcutIcon(s);
       img.className = "icon ydd-asset-image";
       img.alt = `${s.name} icon`;
 
@@ -4137,8 +4727,26 @@ export class SettingsManager {
       urlInput.setAttribute("aria-label", `${s.name} shortcut URL`);
       urlInput.maxLength = 2048;
 
+      const unsupportedNote = document.createElement("small");
+      unsupportedNote.className = "shortcut-unsupported-note";
+      unsupportedNote.textContent = UNSUPPORTED_LINK_NOTE;
+      unsupportedNote.hidden = isNavigableUrl(s.url);
+
+      const nameTyped = trackUserInput(nameInput);
+      const urlTyped = trackUserInput(urlInput);
+      // A field the user did not type in is left as stored.
+      const typed = () => [
+        nameTyped.edited ? nameInput.value : undefined,
+        urlTyped.edited ? urlInput.value : undefined,
+      ];
       const triggerSave = () => {
-        this.updateShortcut(index, nameInput.value, urlInput.value);
+        if (this.updateShortcut(id, ...typed())) {
+          nameTyped.reset();
+          urlTyped.reset();
+        }
+        unsupportedNote.hidden = isNavigableUrl(
+          itemByRef(state.get("userShortcuts") || [], id)?.url,
+        );
       };
 
       nameInput.addEventListener("blur", triggerSave);
@@ -4148,6 +4756,7 @@ export class SettingsManager {
 
       inputsDiv.appendChild(nameInput);
       inputsDiv.appendChild(urlInput);
+      inputsDiv.appendChild(unsupportedNote);
 
       const actionsDiv = document.createElement("div");
       actionsDiv.className = "actions";
@@ -4168,9 +4777,8 @@ export class SettingsManager {
       }
 
       resetBtn.addEventListener("click", () => {
-        this.updateShortcut(index, nameInput.value, urlInput.value, null, true);
-        const autoIcon = getIconUrl(urlInput.value);
-        img.src = autoIcon;
+        this.updateShortcut(id, ...typed(), null, true);
+        img.src = getShortcutIcon({ url: urlInput.value });
         resetBtn.style.display = "none";
       });
 
@@ -4201,12 +4809,7 @@ export class SettingsManager {
             const dataUrl = canvas.toDataURL("image/png");
 
             img.src = dataUrl;
-            this.updateShortcut(
-              index,
-              nameInput.value,
-              urlInput.value,
-              dataUrl,
-            );
+            this.updateShortcut(id, ...typed(), dataUrl);
             resetBtn.style.display = "";
           };
           tempImg.onerror = () =>
@@ -4236,9 +4839,9 @@ export class SettingsManager {
       div.appendChild(inputsDiv);
       div.appendChild(actionsDiv);
 
-      delBtn.addEventListener("click", () => this.deleteShortcut(index));
+      delBtn.addEventListener("click", () => this.deleteShortcut(id));
       div.addEventListener("dragstart", (e) => {
-        e.dataTransfer.setData("text/plain", index);
+        e.dataTransfer.setData("text/plain", id);
         div.classList.add("dragging");
         this.els.shortcutList.classList.add("is-reordering");
       });
@@ -4251,18 +4854,19 @@ export class SettingsManager {
       });
       div.addEventListener("drop", (e) => {
         e.preventDefault();
-        const fromIndex = parseInt(e.dataTransfer.getData("text/plain"));
-        const toIndex = index;
-        this.reorderShortcuts(fromIndex, toIndex);
+        this.reorderShortcuts(e.dataTransfer.getData("text/plain"), id);
       });
       this.els.shortcutList.appendChild(div);
     });
   }
 
+  // In the methods below a shortcut is named by its id, or by its place in this
+  // tab's list. The change is made to that shortcut in the list as stored now.
   async addShortcut(name, url) {
-    const current = [...(state.get("userShortcuts") || [])];
-    if (current.length >= MAX_SHORTCUTS) {
-      await showCustomModal(`You can add up to ${MAX_SHORTCUTS} shortcuts.`);
+    const atLimit = () =>
+      showCustomModal(`You can add up to ${MAX_SHORTCUTS} shortcuts.`);
+    if ((state.get("userShortcuts") || []).length >= MAX_SHORTCUTS) {
+      await atLimit();
       return false;
     }
     const cleanName = String(name || "").trim().slice(
@@ -4279,101 +4883,124 @@ export class SettingsManager {
       await showCustomModal(error.message);
       return false;
     }
-    current.push({ name: cleanName, url, icon: getIconUrl(url) });
-    if (!state.set("userShortcuts", current)) return false;
+    let full = false;
+    const saved = state.update("userShortcuts", (list = []) => {
+      full = list.length >= MAX_SHORTCUTS;
+      if (full) return undefined;
+      return [
+        ...list,
+        { id: newItemId(), name: cleanName, url, icon: getIconUrl(url) },
+      ];
+    });
+    if (full) await atLimit();
+    if (!saved || full) return false;
     this.renderShortcutEditor();
+    completeDefaultTask("wt-shortcut");
     return true;
   }
 
+  // An undefined name or address is left as stored.
   updateShortcut(
-    index,
+    ref,
     name,
     url,
     customIconData = undefined,
     removeCustomIcon = false,
   ) {
-    const current = [...(state.get("userShortcuts") || [])];
-    if (!Number.isInteger(index) || index < 0 || index >= current.length) {
-      return false;
+    const shown = itemByRef(state.get("userShortcuts") || [], ref);
+    if (!shown) return false;
+    const cleanName = name === undefined
+      ? shown.name
+      : String(name || "").trim().slice(0, MAX_SHORTCUT_NAME_LENGTH);
+    // Only a changed address is validated, so that a stored link YDD cannot
+    // open can still be renamed, and leaving its fields saves nothing.
+    const requestedUrl = String((url === undefined ? shown.url : url) || "")
+      .trim();
+    const nameChanged = cleanName !== shown.name;
+    const urlChanged = requestedUrl !== String(shown.url).trim();
+    const newIcon = customIconData !== undefined && customIconData !== null;
+    if (!nameChanged && !urlChanged && !newIcon && !removeCustomIcon) {
+      return true;
     }
-    const cleanName = String(name || "").trim().slice(
-      0,
-      MAX_SHORTCUT_NAME_LENGTH,
-    );
-    if (!cleanName) {
+    if (nameChanged && !cleanName) {
       void showCustomModal("Enter a shortcut name.");
       return false;
     }
-    try {
-      url = normalizeHttpUrl(url);
-    } catch (error) {
-      void showCustomModal(error.message);
+    let nextUrl = shown.url;
+    if (urlChanged) {
+      try {
+        nextUrl = normalizeHttpUrl(requestedUrl);
+      } catch (error) {
+        void showCustomModal(error.message);
+        return false;
+      }
+    }
+    if (
+      newIcon &&
+      (typeof customIconData !== "string" ||
+        !customIconData.startsWith("data:image/") ||
+        customIconData.length > 3_000_000)
+    ) {
+      void showCustomModal("The processed shortcut icon is too large.");
       return false;
     }
-    if (current[index]) {
-      current[index].name = cleanName;
-      const oldUrl = current[index].url;
-      current[index].url = url;
 
-      if (!current[index].customIcon && !customIconData) {
-        if (oldUrl !== url) {
-          current[index].icon = getIconUrl(url);
-        }
+    let found = false;
+    const saved = state.update("userShortcuts", (list = []) => {
+      const item = list[indexOfItem(list, shown.id)];
+      if (!item) return undefined;
+      found = true;
+      if (nameChanged) item.name = cleanName;
+      if (urlChanged && item.url !== nextUrl) {
+        item.url = nextUrl;
+        if (!item.customIcon && !newIcon) item.icon = getIconUrl(nextUrl);
       }
-
-      if (customIconData !== undefined && customIconData !== null) {
-        if (
-          typeof customIconData !== "string" ||
-          !customIconData.startsWith("data:image/") ||
-          customIconData.length > 3_000_000
-        ) {
-          void showCustomModal("The processed shortcut icon is too large.");
-          return false;
-        }
-        current[index].customIcon = customIconData;
-      }
+      if (newIcon) item.customIcon = customIconData;
       if (removeCustomIcon) {
-        delete current[index].customIcon;
-        current[index].icon = getIconUrl(url);
+        delete item.customIcon;
+        if (isNavigableUrl(item.url)) item.icon = getIconUrl(item.url);
       }
-      return state.set("userShortcuts", current);
-    }
-    return false;
+      return list;
+    });
+    // Deleted in another tab: it is not brought back.
+    if (!found) this.renderShortcutEditor();
+    return saved && found;
   }
 
-  deleteShortcut(index) {
-    const current = [...(state.get("userShortcuts") || [])];
-    if (!Number.isInteger(index) || index < 0 || index >= current.length) {
-      return false;
-    }
-    if (current.length <= MIN_SHORTCUTS) {
+  deleteShortcut(ref) {
+    const shown = state.get("userShortcuts") || [];
+    const target = itemByRef(shown, ref);
+    if (!target) return false;
+    let tooFew = false;
+    const saved = state.update("userShortcuts", (list = []) => {
+      const index = indexOfItem(list, target.id);
+      if (index < 0) return undefined;
+      tooFew = list.length <= MIN_SHORTCUTS;
+      if (tooFew) return undefined;
+      list.splice(index, 1);
+      return list;
+    });
+    if (tooFew) {
       void showCustomModal(
         `There must be at least ${MIN_SHORTCUTS} shortcuts.`,
       );
-      return false;
     }
-    current.splice(index, 1);
-    if (!state.set("userShortcuts", current)) return false;
+    if (!saved || tooFew) return false;
     this.renderShortcutEditor();
     return true;
   }
 
-  reorderShortcuts(fromIndex, toIndex) {
-    const current = [...(state.get("userShortcuts") || [])];
-    if (
-      !Number.isInteger(fromIndex) ||
-      !Number.isInteger(toIndex) ||
-      fromIndex < 0 ||
-      toIndex < 0 ||
-      fromIndex >= current.length ||
-      toIndex >= current.length
-    ) {
-      return false;
-    }
-    if (fromIndex === toIndex) return true;
-    const item = current.splice(fromIndex, 1)[0];
-    current.splice(toIndex, 0, item);
-    if (!state.set("userShortcuts", current)) return false;
+  reorderShortcuts(fromRef, toRef) {
+    const shown = state.get("userShortcuts") || [];
+    const from = itemByRef(shown, fromRef);
+    const to = itemByRef(shown, toRef);
+    if (!from || !to) return false;
+    if (from.id === to.id) return true;
+    const saved = state.update(
+      "userShortcuts",
+      (list = []) => moveItem(list, from.id, to.id),
+    );
+    if (!saved) return false;
     this.renderShortcutEditor();
     return true;
   }
@@ -4381,37 +5008,47 @@ export class SettingsManager {
   // Backup and restore
   async backup() {
     try {
-      let backgroundBlob = null;
-      try {
-        backgroundBlob = await secondStorage.getImage();
-      } catch (error) {
-        if (localStorage.getItem("has_idb_bg") === "true") throw error;
-        console.warn("IndexedDB was unavailable during backup:", error);
-      }
-      const data = {
-        format: "YourDynamicDashboard",
-        version: 2,
-        createdAt: new Date().toISOString(),
-        localStorage: getYddStorageEntries(),
-        backgroundImage: backgroundBlob
-          ? await this.blobToDataUrl(backgroundBlob)
-          : null,
-      };
-      const blob = new Blob([JSON.stringify(data)], {
-        type: "application/json",
+      const { uploads, entries } = await secondStorage.withLock(async () => {
+        let found = {};
+        try {
+          found = await secondStorage.getUploads();
+        } catch (error) {
+          if (
+            localStorage.getItem("has_idb_bg") === "true" ||
+            this.hasKeptWallpaper()
+          ) throw error;
+          console.warn("IndexedDB was unavailable during backup:", error);
+        }
+        return { uploads: found, entries: getYddOwnedEntries() };
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "ydd-backup.json";
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      downloadJson(
+        "ydd-backup.json",
+        await this._createBackupData(entries, uploads),
+      );
     } catch (error) {
       console.error("Backup failed:", error);
       showCustomModal(
         "The backup could not be created. Your data was not changed.",
       );
     }
+  }
+
+  // Builds a backup file from the given storage entries and uploads. It holds at
+  // most one upload: the one on screen as before, or else the kept one, which
+  // v3.0.0 ignores.
+  async _createBackupData(entries, { current, kept } = {}) {
+    const { localStorage: settings, recovery } = buildBackupEntries(entries);
+    return {
+      format: "YourDynamicDashboard",
+      version: 2,
+      createdAt: new Date().toISOString(),
+      localStorage: settings,
+      backgroundImage: current ? await this.blobToDataUrl(current) : null,
+      ...(!current && kept
+        ? { keptBackgroundImage: await this.blobToDataUrl(kept) }
+        : {}),
+      ...(Object.keys(recovery).length ? { recovery } : {}),
+    };
   }
 
   getThemeType(theme) {
@@ -4445,93 +5082,283 @@ export class SettingsManager {
       : "light";
   }
 
+  // Settings and the uploaded image are in two stores that cannot be saved as
+  // one unit. Order: read the whole file, save the image, then replace the
+  // settings with no await, so a rollback never erases a later save elsewhere.
   async restore(e) {
     const file = e.target.files[0];
     if (!file) return;
-
-    let previousEntries = {};
-    let previousBackground = null;
-    let mutationStarted = false;
     try {
-      previousEntries = getYddStorageEntries();
-      try {
-        previousBackground = await secondStorage.getImage();
-      } catch (error) {
-        if (localStorage.getItem("has_idb_bg") === "true") {
-          throw new Error(
-            "The existing background could not be read safely before restore.",
-            { cause: error },
-          );
-        }
-        console.warn("IndexedDB was unavailable before restore:", error);
-      }
-      const data = JSON.parse(await file.text());
-      const isCurrentFormat = data?.format === "YourDynamicDashboard" &&
-        data?.version === 2;
-      const entries = validateYddStorageEntries(
-        isCurrentFormat ? data.localStorage : data,
-      );
-
-      let restoredBackground = null;
-      if (isCurrentFormat && data.backgroundImage !== null) {
-        if (!isValidImageDataUrl(data.backgroundImage, 20 * 1024 * 1024)) {
-          throw new TypeError("Invalid background image in backup.");
-        }
-        restoredBackground = await this.dataUrlToBlob(data.backgroundImage);
-        await validateImageBlob(restoredBackground);
-      }
-
-      mutationStarted = true;
-      clearYddLocalStorage();
-      Object.entries(entries).forEach(([key, value]) =>
-        localStorage.setItem(key, value)
-      );
-
-      if (isCurrentFormat) {
-        if (restoredBackground) {
-          await secondStorage.saveImage(restoredBackground);
-          localStorage.setItem("has_idb_bg", "true");
-        } else {
-          await secondStorage.deleteImage();
-          localStorage.removeItem("has_idb_bg");
-        }
-      } else if (entries.has_idb_bg === "true" && !previousBackground) {
-        localStorage.removeItem("has_idb_bg");
-      }
-
-      await secondStorage.deleteRandomBackgroundQueue();
-      await secondStorage.deleteRandomBackgroundCurrent();
-
-      await window.__newsFeedInstance?.revokeAllPublisherAccess?.();
-      location.reload();
-    } catch (error) {
-      console.error("Restore failed:", error);
-      let rollbackSucceeded = true;
-      if (mutationStarted) {
-        try {
-          clearYddLocalStorage();
-          Object.entries(previousEntries).forEach(([key, value]) =>
-            localStorage.setItem(key, value)
-          );
-          if (previousBackground) {
-            await secondStorage.saveImage(previousBackground);
-          } else {
-            await secondStorage.deleteImage();
-          }
-        } catch (rollbackError) {
-          rollbackSucceeded = false;
-          console.error("Restore rollback failed:", rollbackError);
-        }
-      }
-      showCustomModal(
-        rollbackSucceeded
-          ? "Invalid or incomplete backup. Your current data was preserved."
-          : "Restore failed and some previous data could not be recovered. " +
-            "Reload the tab before making more changes.",
-      );
+      await this._restoreFile(file);
     } finally {
       e.target.value = "";
     }
+  }
+
+  async _restoreFile(file) {
+    let backup;
+    try {
+      backup = await this._readBackup(file);
+    } catch (error) {
+      console.error("Restore failed:", error);
+      void showCustomModal(
+        "Invalid or incomplete backup. Your current data was preserved.",
+      );
+      return;
+    }
+
+    // No tab changes the wallpaper while the two stores are replaced.
+    const failure = await secondStorage.withLock(() =>
+      this._replaceData(backup)
+    );
+    if (failure) {
+      if (failure.message) void showCustomModal(failure.message);
+      else await this._reportRestoreFailure(failure);
+      return;
+    }
+
+    state.clearAllCache();
+    await this._clearBackgroundExtras();
+    // Rejected now, or set aside when the file was made and so not in it as
+    // settings.
+    const setAside = [
+      ...backup.rejected.map(([key]) => key),
+      ...Object.keys(backup.recovery).filter((key) => !(key in backup.entries)),
+    ];
+    if (setAside.length) {
+      await showCustomModal(
+        "Backup restored. Some items could not be used as they were and are " +
+          `kept as recovered data: ${describeKeys(setAside)}.\n\nYou can ` +
+          "download them under Backup & Restore in the full settings.",
+      );
+    }
+    location.reload();
+  }
+
+  // Writes a read backup over both stores. Returns nothing when it worked, and
+  // otherwise what to report; anything that could be put back has been.
+  async _replaceData(backup) {
+    let previousUploads = {};
+    try {
+      previousUploads = await secondStorage.getUploads();
+    } catch (error) {
+      if (
+        localStorage.getItem("has_idb_bg") === "true" ||
+        this.hasKeptWallpaper()
+      ) {
+        console.error("Restore failed:", error);
+        return {
+          message: "The existing wallpaper could not be read safely, so " +
+            "nothing was restored. Your current data was preserved.",
+        };
+      }
+      console.warn("IndexedDB was unavailable before restore:", error);
+    }
+
+    const uploads = { current: backup.image, kept: backup.keptImage };
+    const changesImage = backup.isCurrentFormat && Boolean(
+      backup.image || backup.keptImage || previousUploads.current ||
+        previousUploads.kept,
+    );
+    if (changesImage) {
+      try {
+        await this._storeImage(uploads);
+      } catch (error) {
+        console.error("Restore failed:", error);
+        const action = backup.image || backup.keptImage ? "saved" : "removed";
+        return {
+          message: `The wallpaper could not be ${action}, so nothing ` +
+            "was restored. Your current data was preserved.",
+        };
+      }
+    }
+
+    // No await from the snapshot until the settings are replaced or put back.
+    let previousEntries = {};
+    let replacing = false;
+    let settingsRestored = true;
+    try {
+      previousEntries = getYddOwnedEntries();
+      const entries = this._buildRestoredEntries(
+        previousEntries,
+        backup,
+        previousUploads,
+      );
+      replacing = true;
+      replaceYddStorage(entries);
+      state.startNewEpoch();
+      return null;
+    } catch (error) {
+      console.error("Restore failed:", error);
+      if (replacing) {
+        try {
+          replaceYddStorage(previousEntries);
+        } catch (rollbackError) {
+          settingsRestored = false;
+          console.error("Settings rollback failed:", rollbackError);
+        }
+      }
+      let imageRestored = true;
+      if (changesImage) {
+        try {
+          await this._storeImage(previousUploads);
+        } catch (rollbackError) {
+          imageRestored = false;
+          console.error("Background rollback failed:", rollbackError);
+        }
+      }
+      return {
+        settingsRestored,
+        imageRestored,
+        previousEntries,
+        previousUploads,
+      };
+    }
+  }
+
+  // Reads, validates and decodes a backup file. Changes nothing.
+  async _readBackup(file) {
+    const data = JSON.parse(await file.text());
+    const isCurrentFormat = data?.format === "YourDynamicDashboard" &&
+      data?.version === 2;
+    const rejected = [];
+    const entries = validateYddStorageEntries(
+      isCurrentFormat ? data.localStorage : data,
+      rejected,
+    );
+    const recovery = isCurrentFormat
+      ? validateRecoveryData(data.recovery)
+      : {};
+
+    const readImage = async (dataUrl) => {
+      if (!isValidImageDataUrl(dataUrl, 20 * 1024 * 1024)) {
+        throw new TypeError("Invalid wallpaper image in backup.");
+      }
+      const blob = await this.dataUrlToBlob(dataUrl);
+      await validateImageBlob(blob);
+      return blob;
+    };
+    let image = null;
+    let keptImage = null;
+    if (isCurrentFormat && data.backgroundImage !== null) {
+      image = await readImage(data.backgroundImage);
+    } else if (isCurrentFormat && data.keptBackgroundImage != null) {
+      // Counts only when no upload is on screen.
+      keptImage = await readImage(data.keptBackgroundImage);
+    }
+    return { isCurrentFormat, entries, rejected, recovery, image, keptImage };
+  }
+
+  _storeImage(uploads) {
+    return secondStorage.setUploads(uploads);
+  }
+
+  // Everything YDD will own after the restore. Existing recovery copies stay;
+  // copies from the file, rejected values and any current value that only
+  // exists in place are added to them. A restore drops no copy, even past the
+  // limit that applies to edits.
+  _buildRestoredEntries(previous, backup, previousUploads) {
+    const entries = { ...backup.entries };
+    // What may be sent was decided in this browser. A backup neither gives nor
+    // takes it, and does not skip a notice that was not answered here.
+    for (const key of [CONSENT_KEY, "newsConsentRemembered"]) {
+      if (key in previous) entries[key] = previous[key];
+      else delete entries[key];
+    }
+    let kept;
+    if (backup.isCurrentFormat) {
+      kept = backup.keptImage;
+      if (backup.image) entries.has_idb_bg = "true";
+      else delete entries.has_idb_bg;
+    } else {
+      // An old backup holds no image, so the uploads stay as they are.
+      kept = previousUploads.kept;
+      if (entries.has_idb_bg === "true" && !previousUploads.current) {
+        delete entries.has_idb_bg;
+      }
+    }
+    if (kept) entries[KEPT_UPLOAD_MARK] = "true";
+    else delete entries[KEPT_UPLOAD_MARK];
+
+    const copies = new Map();
+    const keep = (key, ...added) =>
+      copies.set(key, [...(copies.get(key) || []), ...added]);
+    Object.entries(previous).forEach(([key, raw]) => {
+      if (key.startsWith(RECOVERY_PREFIX)) {
+        keep(key.slice(RECOVERY_PREFIX.length), ...parseRecoveryCopies(raw));
+      }
+    });
+    Object.entries(backup.recovery).forEach(([key, added]) =>
+      keep(key, ...added)
+    );
+    backup.rejected.forEach(([key, raw]) =>
+      keep(key, createRecoveryCopy(raw))
+    );
+    Object.entries(previous).forEach(([key, raw]) => {
+      if (
+        isYddStorageKey(key) && isRecoverable(key) && raw !== entries[key] &&
+        !state.isPreserved(key, raw)
+      ) {
+        keep(
+          key,
+          createRecoveryCopy(raw, previous[STATE_VERSION_PREFIX + key]),
+        );
+      }
+    });
+
+    copies.forEach((list, key) => {
+      if (list.length) {
+        entries[RECOVERY_PREFIX + key] = JSON.stringify(
+          uniqueRecoveryCopies(list),
+        );
+      }
+    });
+    return entries;
+  }
+
+  async _reportRestoreFailure({
+    settingsRestored,
+    imageRestored,
+    previousEntries,
+    previousUploads,
+  }) {
+    if (settingsRestored && imageRestored) {
+      void showCustomModal(
+        "The backup could not be saved, probably because browser storage is " +
+          "full. Your previous settings and wallpaper were kept.",
+      );
+      return;
+    }
+
+    const failed = [
+      !settingsRestored && "settings",
+      !imageRestored && "wallpaper",
+    ].filter(Boolean).join(" and ");
+    // Built from memory, so it does not depend on the storage that just failed.
+    let data;
+    try {
+      data = await this._createBackupData(previousEntries, previousUploads);
+    } catch (error) {
+      console.error("Could not encode the previous background:", error);
+      data = await this._createBackupData(previousEntries);
+    }
+    void showCustomModal(
+      `The restore failed, and your previous ${failed} could not be put back.` +
+        "\n\nDownload your previous data now. It is a normal backup file " +
+        "that you can restore after freeing space. Then reload this tab " +
+        "before making more changes.",
+      false,
+      false,
+      [
+        {
+          text: "Download previous data",
+          variant: "primary",
+          focus: true,
+          value: () => downloadJson("ydd-previous-data.json", data),
+        },
+        { text: "Close", value: null, width: "120px" },
+      ],
+    );
   }
 
   blobToDataUrl(blob) {
@@ -4557,7 +5384,16 @@ export class SettingsManager {
     triggerButton = null,
     options = {},
   ) {
-    const operationId = ++this._backgroundOperationId;
+    const userChange = origin !== "startup";
+    let isCurrent;
+    if (userChange) isCurrent = this._userChange();
+    else {
+      // A frozen image past its 72 hours. A hidden tab waits until shown.
+      await this._reconciled;
+      await this._whenShown();
+      isCurrent = this._automaticChange(() => this._frozenImageExpired());
+      if (!isCurrent()) return false;
+    }
     const fullSettingsButton = triggerButton ||
       window.__fullSettingsModalInstance?.els?.fsRndBtn;
     const loadingButtons = origin === "startup"
@@ -4571,13 +5407,12 @@ export class SettingsManager {
       });
       button.replaceChildren();
       const loadingIndicator = document.createElement("span");
-      const animationsDisabled = state.get("disableAnimations") === true ||
-        document.documentElement.classList.contains("disable-animations");
-      loadingIndicator.className = animationsDisabled
+      const reduced = prefersReducedMotion();
+      loadingIndicator.className = reduced
         ? "background-loading-indicator"
         : "background-loading-spinner";
       loadingIndicator.setAttribute("aria-hidden", "true");
-      if (animationsDisabled) loadingIndicator.textContent = "⌛";
+      if (reduced) loadingIndicator.textContent = "⌛";
       button.appendChild(loadingIndicator);
       button.disabled = true;
       button.classList.add("is-loading");
@@ -4589,28 +5424,29 @@ export class SettingsManager {
       const entry = await this._fetchRandomWallpaper(
         this._getRandomBackgroundCurrentUrls(),
       );
-      if (operationId !== this._backgroundOperationId) return false;
+      if (!isCurrent()) return false;
 
-      await secondStorage.deleteImage();
-      if (operationId !== this._backgroundOperationId) return false;
-
-      if (!(await this._useRandomBackgroundEntry(entry, operationId))) {
-        return false;
-      }
+      const shown = await this._useRandomBackgroundEntry(entry, isCurrent, {
+        keepUpload: true,
+        userChange,
+      });
+      if (!shown) return false;
       await this._persistRandomBackgroundQueue([]);
-      localStorage.removeItem("has_idb_bg");
       localStorage.removeItem("lowResBg");
       this.disableAutoTheme();
       this._syncBackgroundControls();
-      void this._fillRandomBackgroundQueue(operationId, []);
+      void this._fillRandomBackgroundQueue(
+        this._watchWallpaper(() => this._randomModeStored()),
+        [],
+      );
       this._scheduleRandomBackgroundRefresh();
-      if (origin === "user") this.dismissRandomBackgroundScheduleBadge();
+      if (userChange) completeDefaultTask("wt-theme");
       return true;
     } catch (err) {
-      if (operationId === this._backgroundOperationId) {
+      if (isCurrent()) {
         console.error("Random background failed:", err);
         await showCustomModal(
-          "A new background could not be loaded. Your current background was kept.",
+          "A new wallpaper could not be loaded. Your current wallpaper was kept.",
         );
       }
       return false;
@@ -4632,50 +5468,37 @@ export class SettingsManager {
     const schedule = this.getRandomBackgroundSchedule();
 
     if (this.els.randomBgFreeze) {
-      if (mode === "freeze") {
-        this.els.randomBgFreeze.textContent = "Unfreeze";
-        this.els.randomBgFreeze.style.color = "var(--accent-color)";
-        this.els.randomBgFreeze.style.borderColor = "var(--accent-color)";
-        this.els.randomBgFreeze.classList.remove("hidden");
-      } else if (mode === "random") {
-        this.els.randomBgFreeze.textContent = "Freeze";
-        this.els.randomBgFreeze.style.color = "";
-        this.els.randomBgFreeze.style.borderColor = "";
-        this.els.randomBgFreeze.classList.remove("hidden");
-      } else {
-        this.els.randomBgFreeze.textContent = "Freeze";
-        this.els.randomBgFreeze.style.color = "";
-        this.els.randomBgFreeze.style.borderColor = "";
-        this.els.randomBgFreeze.classList.add("hidden");
-      }
+      const frozen = mode === "freeze";
+      this.els.randomBgFreeze.textContent = frozen ? "Unfreeze" : "Freeze";
+      this.els.randomBgFreeze.classList.toggle("is-selected", frozen);
+      this.els.randomBgFreeze.classList.toggle(
+        "hidden",
+        !frozen && mode !== "random",
+      );
     }
 
-    if (this.els.randomBgRnd) {
-      this.els.randomBgRnd.classList.toggle("hidden", mode === "random");
-      this.els.randomBgRnd.style.color = mode === "random"
-        ? "var(--accent-color)"
-        : "";
-      this.els.randomBgRnd.style.borderColor = mode === "random"
-        ? "var(--accent-color)"
-        : "";
-    }
+    this.els.randomBgRnd?.classList.toggle("hidden", mode === "random");
     if (this.els.randomBgSchedule) {
       this.els.randomBgSchedule.value = schedule;
       this.els.randomBgSchedule.classList.toggle("hidden", mode !== "random");
     }
-    if (this.els.randomBgUpdatedSticker) {
-      this.els.randomBgUpdatedSticker.hidden =
-        state.get("randomBgScheduleBadgeDismissed") === true;
-    }
+  }
+
+  // Dims a row as a whole, and says so, so that its control is not dimmed a
+  // second time.
+  dimRow(control, dimmed) {
+    const row = control.closest(".setting-row");
+    if (!row) return;
+    row.style.opacity = dimmed ? "0.5" : "1";
+    row.classList.toggle("is-dimmed", dimmed);
   }
 
   updateAutoThemeGlowState() {
     const hasBg = document.body.classList.contains("has-custom-bg");
     const isGradient = document.body.classList.contains("gradient-mode-active");
-    const animationsDisabled = state.get("disableAnimations") === true;
     const autoThemeDisabled = hasBg;
     const colorControlsDisabled = hasBg;
-    const glowDisabled = colorControlsDisabled || animationsDisabled;
+    const glowDisabled = colorControlsDisabled;
     const glassDisabled = hasBg || isGradient;
 
     if (this.els.blurRow) {
@@ -4688,20 +5511,17 @@ export class SettingsManager {
 
     if (this.els.autoThemeToggle) {
       this.els.autoThemeToggle.disabled = autoThemeDisabled;
-      const parentRow = this.els.autoThemeToggle.closest(".setting-row");
-      if (parentRow) parentRow.style.opacity = autoThemeDisabled ? "0.5" : "1";
+      this.dimRow(this.els.autoThemeToggle, autoThemeDisabled);
     }
 
     if (this.els.glowToggle) {
       this.els.glowToggle.disabled = glowDisabled;
-      const parentRow = this.els.glowToggle.closest(".setting-row");
-      if (parentRow) parentRow.style.opacity = glowDisabled ? "0.5" : "1";
+      this.dimRow(this.els.glowToggle, glowDisabled);
     }
 
     if (this.els.transparencyToggle) {
       this.els.transparencyToggle.disabled = glassDisabled;
-      const parentRow = this.els.transparencyToggle.closest(".setting-row");
-      if (parentRow) parentRow.style.opacity = glassDisabled ? "0.5" : "1";
+      this.dimRow(this.els.transparencyToggle, glassDisabled);
     }
 
     const advancedColorsContainer = document.getElementById(
@@ -4780,4 +5600,4 @@ export class SettingsManager {
     }
   }
 }
-// [src/modules/settings.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/modules/settings.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

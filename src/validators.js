@@ -1,5 +1,5 @@
 // Validation limits
-export const MAX_SHORTCUTS = 20;
+export const MAX_SHORTCUTS = 60;
 export const MIN_SHORTCUTS = 5;
 export const MAX_SHORTCUT_NAME_LENGTH = 35;
 export const MAX_SHORTCUT_URL_LENGTH = 2048;
@@ -15,6 +15,14 @@ export const MAX_CUSTOM_SEARCH_QUERY_PARAM_LENGTH = 64;
 export const MAX_CUSTOM_APPS = 20;
 export const MAX_CUSTOM_APP_NAME_LENGTH = 35;
 export const MAX_CUSTOM_APP_URL_LENGTH = 2048;
+// What getIconUrl() returns when an address has no favicon.
+export const FALLBACK_ICON_PATH = "assets/icons/icon32.png";
+export const MAX_CUSTOM_QUOTES = 100;
+export const MAX_QUOTE_LENGTH = 150;
+export const MAX_QUOTE_AUTHOR_LENGTH = 60;
+export const QUOTE_SOURCES = Object.freeze(["builtin", "mine", "both"]);
+export const MAX_WORLD_CLOCKS = 4;
+export const MAX_CLOCK_LABEL_LENGTH = 40;
 
 // Theme value validation
 export const THEME_COLOR_KEYS = Object.freeze([
@@ -86,6 +94,81 @@ export function normalizeHttpUrl(value, maxLength = MAX_SHORTCUT_URL_LENGTH) {
     throw new TypeError("The URL is too long.");
   }
   return parsed.href;
+}
+
+// The one check for whether a stored link may be put in an href or opened.
+export function isNavigableUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return ["http:", "https:"].includes(parsed.protocol) &&
+      Boolean(parsed.hostname) && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
+// Names that only mean something on the user's own machine or network. An IP
+// address or a name without a dot counts as local too.
+const LOCAL_DOMAINS = [
+  "local",
+  "localhost",
+  "lan",
+  "home",
+  "home.arpa",
+  "internal",
+  "intranet",
+  "corp",
+];
+
+// Judged by the name alone, so nothing is looked up to decide: a server inside a
+// network with a public-looking name counts as public.
+export function isLocalAddress(value) {
+  let host;
+  try {
+    host = new URL(value).hostname.replace(/\.+$/, "");
+  } catch {
+    return true;
+  }
+  // The URL parser writes every form of an IPv4 address as four numbers, and an
+  // IPv6 address in brackets.
+  if (!host.includes(".") || /^\[|^(\d+\.){3}\d+$/.test(host)) return true;
+  return LOCAL_DOMAINS.some((domain) =>
+    host === domain || host.endsWith(`.${domain}`)
+  );
+}
+
+// Whether an icon may be asked for over the network for this address.
+export function canRequestIcon(value) {
+  return isNavigableUrl(value) && !isLocalAddress(value);
+}
+
+function canonicalHttpUrl(value) {
+  try {
+    return normalizeHttpUrl(value);
+  } catch {
+    return null;
+  }
+}
+
+// True if nothing in `original` is lost or changed in `normalized`. Trimming,
+// canonical URL spelling and added properties do not count.
+export function isContentPreserved(original, normalized) {
+  if (Object.is(original, normalized)) return true;
+  if (typeof original === "string") {
+    return typeof normalized === "string" &&
+      (original.trim() === normalized ||
+        canonicalHttpUrl(original) === normalized);
+  }
+  if (
+    !original || typeof original !== "object" ||
+    !normalized || typeof normalized !== "object" ||
+    Array.isArray(original) !== Array.isArray(normalized) ||
+    (Array.isArray(original) && original.length !== normalized.length)
+  ) return false;
+  return Object.keys(original).every((key) =>
+    Object.prototype.hasOwnProperty.call(normalized, key) &&
+    isContentPreserved(original[key], normalized[key])
+  );
 }
 
 export function isValidImageDataUrl(
@@ -403,31 +486,70 @@ export function sanitizeSavedThemes(value) {
   return sanitized;
 }
 
+// Every stored entry stays, however many there are and wherever it points; the
+// limit of MAX_SHORTCUTS applies only to adding. A link that cannot be opened
+// keeps its stored address and is checked with isNavigableUrl() where it is used.
 export function sanitizeShortcuts(value) {
   if (!Array.isArray(value)) return [];
   const sanitized = [];
   for (const item of value) {
-    if (sanitized.length >= MAX_SHORTCUTS) break;
-    if (!item) continue;
+    if (!item || typeof item !== "object") continue;
     const name = String(item.name || "").trim().slice(
       0,
       MAX_SHORTCUT_NAME_LENGTH,
     );
-    if (!name) continue;
-    try {
-      const url = normalizeHttpUrl(item.url);
-      const shortcut = { name, url };
-      if (isValidStoredIcon(item.icon)) {
-        shortcut.icon = item.icon;
-      }
-      if (
-        isValidImageDataUrl(item.customIcon, 3_000_000)
-      ) {
-        shortcut.customIcon = item.customIcon;
-      }
-      sanitized.push(shortcut);
-    } catch {
+    const storedUrl = typeof item.url === "string" ? item.url : "";
+    if (!name && !storedUrl) continue;
+    const shortcut = { name, url: canonicalHttpUrl(storedUrl) ?? storedUrl };
+    if (typeof item.id === "string" && /^[\w-]{1,64}$/.test(item.id)) {
+      shortcut.id = item.id;
     }
+    if (item.icon === FALLBACK_ICON_PATH || isValidStoredIcon(item.icon)) {
+      shortcut.icon = item.icon;
+    }
+    if (isValidImageDataUrl(item.customIcon, 3_000_000)) {
+      shortcut.customIcon = item.customIcon;
+    }
+    sanitized.push(shortcut);
+  }
+  return sanitized;
+}
+
+// Every quote with a text stays, however many there are and however long: the
+// limits apply only to adding and changing. An entry without one is left out,
+// and state keeps a copy of the original before anything is written over it.
+export function sanitizeCustomQuotes(value) {
+  if (!Array.isArray(value)) throw new TypeError("Invalid quotes.");
+  const sanitized = [];
+  for (const item of value) {
+    const text = typeof item?.text === "string" ? item.text.trim() : "";
+    if (!text) continue;
+    const author = typeof item.author === "string" ? item.author.trim() : "";
+    const quote = { text, author };
+    if (typeof item.id === "string" && /^[\w-]{1,64}$/.test(item.id)) {
+      quote.id = item.id;
+    }
+    sanitized.push(quote);
+  }
+  return sanitized;
+}
+
+// As for quotes, the limits apply only to adding and changing. A time zone this
+// browser does not know is kept; only the text is checked here.
+export function sanitizeWorldClocks(value) {
+  if (!Array.isArray(value)) throw new TypeError("Invalid world clocks.");
+  const sanitized = [];
+  for (const item of value) {
+    const label = typeof item?.label === "string" ? item.label.trim() : "";
+    const timeZone = typeof item?.timeZone === "string"
+      ? item.timeZone.trim()
+      : "";
+    if (!label || !timeZone) continue;
+    const clock = { label, timeZone };
+    if (typeof item.id === "string" && /^[\w-]{1,64}$/.test(item.id)) {
+      clock.id = item.id;
+    }
+    sanitized.push(clock);
   }
   return sanitized;
 }
@@ -507,4 +629,4 @@ export async function validateImageBlob(
   }
   return { width, height };
 }
-// [src/validators.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/validators.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

@@ -1,7 +1,9 @@
 /* Clock widget */
 .master-clock-container {
   position: relative;
-  width: 440px;
+  /* A wide clock font may need more than 440px. */
+  width: max-content;
+  min-width: 440px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -52,7 +54,11 @@ html[data-font-family="lexend"] #digital-clock-container {
 #clock-minutes,
 #clock-seconds {
   transition: opacity 1.5s ease-in-out;
-  animation: digit-glow 2s infinite;
+  animation: digit-glow 2s var(--ydd-stepped-ease) infinite;
+  /* The glow while it does not pulse. */
+  text-shadow:
+    0 0 10px var(--glow-color),
+    0 0 20px var(--glow-color);
 }
 body:not(.loaded) #clock-hours,
 body:not(.loaded) #clock-minutes,
@@ -60,22 +66,45 @@ body:not(.loaded) #clock-seconds,
 body:not(.loaded) .clock-separator,
 body:not(.loaded) #clock-ampm,
 body:not(.loaded) #clock-date-row,
+body:not(.loaded) #world-clocks,
 body:not(.loaded) #welcome-text {
   opacity: 0 !important;
 }
 body:not(.loaded) #analog-clock-container {
   opacity: 0 !important;
 }
+/* The clock and the world clocks fade their lesser parts. Over a wallpaper or
+   a gradient they are faded less, or they cannot be read. */
+body.has-custom-bg,
+body.gradient-mode-active {
+  --minutes-opacity: 0.85;
+  --seconds-opacity: 0.7;
+  --minor-opacity: 1;
+}
+
+/* On a light theme too: faded text is lost in a pale page. */
+body[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active) {
+  --minutes-opacity: 0.85;
+  --seconds-opacity: 0.8;
+  --minor-opacity: 1;
+}
+
+/* Minty Fresh and Sakura have accents too pale to draw the clock with: their
+   text colour is the darker one of the same theme. */
+body:is([data-theme-id="theme-4"], [data-theme-id="theme-5"])[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  :is(#digital-clock-container, #clock-date-row, #world-clocks) {
+  color: var(--text-primary);
+}
 #clock-hours {
   opacity: 1;
   transition-delay: 100ms;
 }
 #clock-minutes {
-  opacity: 0.7;
+  opacity: var(--minutes-opacity, 0.7);
   transition-delay: 300ms;
 }
 #clock-seconds {
-  opacity: 0.35;
+  opacity: var(--seconds-opacity, 0.35);
   transition-delay: 500ms;
 }
 #clock-date-row {
@@ -85,7 +114,7 @@ body:not(.loaded) #analog-clock-container {
 #clock-ampm {
   font-size: 2rem;
   font-weight: 500;
-  opacity: 0.8;
+  opacity: var(--minor-opacity, 0.8);
   margin-left: 1rem;
   transition: opacity 1.5s ease-in-out;
   transition-delay: 1000ms;
@@ -96,7 +125,7 @@ body:not(.loaded) #analog-clock-container {
   opacity: 0.85;
 }
 body.loaded .clock-separator {
-  animation: fade-in-out 2s infinite 2s;
+  animation: fade-in-out 2s var(--ydd-stepped-ease) infinite 2s;
 }
 
 /* Clock effects */
@@ -166,6 +195,10 @@ body.loaded .clock-separator {
   pointer-events: none;
   position: absolute;
 }
+/* Its glow is not animated while it cannot be seen. */
+.digital-active #analog-clock-svg {
+  animation: none;
+}
 .digital-active #digital-clock-container {
   opacity: 1;
   transform: scale(1);
@@ -187,6 +220,103 @@ body.loaded .clock-separator {
   animation: digitalFadeIn 1.8s cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
+/* Hidden seconds. Taken out of the row without display: none, so that both
+   colons still blink together when the seconds come back. */
+.seconds-hidden #clock-seconds-separator,
+.seconds-hidden #clock-seconds {
+  position: absolute;
+  visibility: hidden;
+}
+.seconds-hidden #second-dot {
+  visibility: hidden;
+}
+/* The empty AM/PM of the 24 hour clock would push the digits off centre. Not
+   :empty, which Firefox does not apply again when the format changes. */
+.seconds-hidden.clock-24h #clock-ampm {
+  margin-left: 0;
+}
+/* The date row keeps to the width of the shorter clock. */
+.digital-active.seconds-hidden #clock-date-row {
+  max-width: 315px;
+}
+.digital-active.seconds-hidden.clock-24h #clock-date-row {
+  max-width: 250px;
+}
+
+/* World clocks, under the date. As a size container they take the column's
+   width and never widen it, however long the names are. */
+#world-clocks {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 0.6rem;
+  width: 100%;
+  max-width: 440px;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.3;
+  color: var(--accent-color);
+  transition: opacity 1.5s ease 0.75s;
+}
+#world-clocks[hidden] {
+  display: none;
+}
+/* Up to four to a row, each shortening its name to fit. */
+.world-clock {
+  flex: 1 1 22%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 11rem;
+  padding: 0 0.4rem;
+}
+.world-clock-city {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: max(0.8rem, 11px);
+  font-weight: 300;
+  opacity: var(--minor-opacity, 0.8);
+}
+.world-clock-time {
+  font-size: 1.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.world-clock-time small {
+  margin-left: 0.25em;
+  font-size: 0.6em;
+  font-weight: 500;
+  opacity: var(--minor-opacity, 0.8);
+}
+.world-clock-day {
+  font-size: max(0.7rem, 10px);
+  opacity: var(--minor-opacity, 0.65);
+}
+html[data-font-family="lexend"] .world-clock-time {
+  font-family: "Inter", sans-serif;
+}
+/* Two to a row where four would be too narrow. */
+@container (max-width: 359px) {
+  .world-clock {
+    flex-basis: 40%;
+  }
+}
+@media (max-height: 700px) {
+  #world-clocks {
+    row-gap: 0.35rem;
+    margin-top: 0.4rem;
+  }
+  .world-clock-time {
+    font-size: 1.15rem;
+  }
+}
+
 /* Analog clock */
 #analog-clock-container {
   width: 250px;
@@ -197,7 +327,8 @@ body.loaded .clock-separator {
   width: 100%;
   height: 100%;
   overflow: visible;
-  animation: analog-glow 2s infinite;
+  animation: analog-glow 2s var(--ydd-stepped-ease) infinite;
+  filter: drop-shadow(0 0 15px var(--glow-color));
 }
 
 @keyframes analog-glow {
@@ -238,11 +369,20 @@ body.loaded .clock-separator {
   stroke-linecap: round;
   transition: transform 1.8s cubic-bezier(0.19, 1, 0.22, 1);
 }
+/* Once they have swept to the time (clock.js). */
+.hands-settled #hour-hand,
+.hands-settled #minute-hand {
+  transition:
+    stroke 0.3s ease,
+    fill 0.3s ease;
+}
 
 /* Greeting and credit text */
 .text-container {
+  max-width: 100%;
   margin-top: 0.85rem;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 #greeting-text {
   font-family: inherit;
@@ -330,4 +470,4 @@ body.gradient-mode-active #analog-clock-svg {
   filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.5)) !important;
 }
 
-/* [css/clock.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/clock.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */

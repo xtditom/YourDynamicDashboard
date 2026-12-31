@@ -4,9 +4,15 @@ const STORE_NAME = "images";
 const DB_VERSION = 2;
 const RANDOM_BACKGROUND_QUEUE_KEY = "random_bg_queue";
 const RANDOM_BACKGROUND_CURRENT_KEY = "random_bg_current";
+// The uploaded wallpaper has two places: on screen, or kept while something else
+// is shown. It is moved between them, never copied.
+const CURRENT_UPLOAD_KEY = "current_bg";
+const KEPT_UPLOAD_KEY = "kept_bg";
+const LOCK_NAME = "ydd-wallpaper";
 
 let databasePromise = null;
 let mutationQueue = Promise.resolve();
+let lockQueue = Promise.resolve();
 
 // Database lifecycle
 function openDB() {
@@ -74,6 +80,44 @@ function enqueueMutation(operation) {
   return pending;
 }
 
+// Reads both upload places and changes them in one transaction, so a crash or
+// another tab never sees the image in both or in neither. `change` gets
+// { current, kept } and returns what each should hold; a missing one is emptied.
+async function uploadTransaction(mode, change) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, mode);
+    const store = transaction.objectStore(STORE_NAME);
+    const current = store.get(CURRENT_UPLOAD_KEY);
+    const kept = store.get(KEPT_UPLOAD_KEY);
+    let after;
+    // Requests succeed in the order they were made.
+    kept.onsuccess = () => {
+      const before = { current: current.result, kept: kept.result };
+      try {
+        after = change(before);
+        [["current", CURRENT_UPLOAD_KEY], ["kept", KEPT_UPLOAD_KEY]]
+          .forEach(([name, key]) => {
+            if (after[name] === before[name]) return;
+            if (after[name]) store.put(after[name], key);
+            else store.delete(key);
+          });
+      } catch (error) {
+        transaction.abort();
+        reject(error);
+      }
+    };
+    transaction.oncomplete = () => resolve(after);
+    const failed = () =>
+      reject(transaction.error || new Error("IndexedDB transaction failed."));
+    transaction.onerror = failed;
+    transaction.onabort = failed;
+  });
+}
+
+const changeUploads = (change) =>
+  enqueueMutation(() => uploadTransaction("readwrite", change));
+
 // Background queue mutations
 function mutateRandomBackgroundQueue(mutator) {
   return openDB().then(
@@ -139,21 +183,67 @@ function randomBackgroundIdentity(url) {
 
 // Background storage API
 export const secondStorage = {
+  // Runs `task` while no other tab changes the wallpaper. Not reentrant.
+  withLock(task) {
+    const locks = globalThis.navigator?.locks;
+    if (locks?.request) return locks.request(LOCK_NAME, () => task());
+    const run = lockQueue.then(task);
+    lockQueue = run.catch(() => {});
+    return run;
+  },
+
+  // A new upload: it replaces whichever one there was.
   saveImage(blob) {
-    return enqueueMutation(() =>
-      runTransaction("readwrite", (store) => store.put(blob, "current_bg"))
+    return changeUploads(() => ({ current: blob }));
+  },
+
+  // The upload on screen.
+  async getImage() {
+    await mutationQueue;
+    return runTransaction(
+      "readonly",
+      (store) => store.get(CURRENT_UPLOAD_KEY),
     );
   },
 
-  async getImage() {
+  async getKeptImage() {
     await mutationQueue;
-    return runTransaction("readonly", (store) => store.get("current_bg"));
+    return runTransaction("readonly", (store) => store.get(KEPT_UPLOAD_KEY));
+  },
+
+  async getUploads() {
+    await mutationQueue;
+    return uploadTransaction("readonly", (uploads) => uploads);
+  },
+
+  // Each of these returns what the two places hold afterwards.
+
+  // Moves the upload off the screen. With none there, a kept one stays.
+  keepImage() {
+    return changeUploads(({ current, kept }) => ({ kept: current || kept }));
+  },
+
+  useKeptImage() {
+    return changeUploads(({ current, kept }) =>
+      kept ? { current: kept } : { current }
+    );
   },
 
   deleteImage() {
-    return enqueueMutation(() =>
-      runTransaction("readwrite", (store) => store.delete("current_bg"))
-    );
+    return changeUploads(({ kept }) => ({ kept }));
+  },
+
+  deleteKeptImage() {
+    return changeUploads(({ current }) => ({ current }));
+  },
+
+  // Replaces both, keeping at most one of the two.
+  setUploads({ current, kept } = {}) {
+    return changeUploads(() => (current ? { current } : { kept }));
+  },
+
+  deleteUploads() {
+    return changeUploads(() => ({}));
   },
 
   saveRandomBackgroundQueue(queue) {
@@ -263,4 +353,4 @@ if (typeof window !== "undefined") {
     void secondStorage.close();
   });
 }
-// [src/secondStorage.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/secondStorage.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

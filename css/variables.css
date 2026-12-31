@@ -38,6 +38,21 @@ textarea {
   --glow-color: rgba(0, 0, 0, 0.8);
   --gradient-color-1: #89f7fe;
   --gradient-color-2: #66a6ff;
+  /* The least solid a popup or a dialog may be, so what is behind it does not
+     show through its text. Themes pick the colour; dashboard cards stay glass.
+     A dialog's own blur cannot reach past its overlay, so it is more solid. */
+  --panel-min-alpha: 0.86;
+  --dialog-min-alpha: 0.94;
+  /* The ease curve in 15 flat steps, for the glow's pulse: it is drawn again
+     only at each step, which looks the same and costs much less than every
+     frame of the screen (steppedEasing in src/motion.js). */
+  --ydd-stepped-ease: linear(
+    0 0% 6.667%, 0.05 6.667% 13.333%, 0.152 13.333% 20%, 0.295 20% 26.667%,
+    0.445 26.667% 33.333%, 0.576 33.333% 40%, 0.683 40% 46.667%,
+    0.767 46.667% 53.333%, 0.834 53.333% 60%, 0.885 60% 66.667%,
+    0.925 66.667% 73.333%, 0.954 73.333% 80%, 0.976 80% 86.667%,
+    0.99 86.667% 93.333%, 0.998 93.333% 100%, 1 100%
+  );
 }
 
 body[data-theme="dark"],
@@ -79,6 +94,15 @@ body[data-theme="dark"] {
   --text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.2);
   --widget-bg: rgba(0, 0, 0, 0.15);
   --widget-border: rgba(255, 255, 255, 0.1);
+  /* What lifts a popup, menu or notice off the page. The hairline does it
+     where a shadow cannot be seen. */
+  --popup-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 16px 40px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+:root {
+  --popup-shadow-light: 0 0 0 1px rgba(20, 26, 46, 0.07),
+    0 16px 40px rgba(20, 26, 46, 0.22), 0 4px 12px rgba(20, 26, 46, 0.14);
 }
 
 body[data-theme="light"] {
@@ -86,6 +110,7 @@ body[data-theme="light"] {
   --text-shadow: none;
   --widget-bg: rgba(255, 255, 255, 0.4);
   --widget-border: rgba(0, 0, 0, 0.05);
+  --popup-shadow: var(--popup-shadow-light);
 }
 
-/* [css/variables.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/variables.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */

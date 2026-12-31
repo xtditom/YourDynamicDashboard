@@ -18,105 +18,15 @@ try {
   if (localStorage.getItem("zenMode") === "true") {
     document.documentElement.classList.add("zen-mode-preload");
   }
-
-  // Theme color fallbacks
-  var THEME_COLORS = {
-    "default-light": "#c3c3c3",
-    "default-dark": "#030303",
-    "theme-1": "#000000",
-    "theme-2": "#000000",
-    "theme-3": "#bebebe",
-    "theme-4": "#90c69e",
-    "theme-5": "#ffa9d2",
-    "theme-6": "#0A043C",
-    "theme-7": "#0f0f15",
-    "theme-8": "#ded6ff",
-  };
-
-  var THEME_DARK_COLORS = {
-    "theme-3": "#1c2635",
-    "theme-4": "#14291d",
-    "theme-5": "#321727",
-    "theme-8": "#211d3b",
-  };
-
-  var THEME_LIGHT_COLORS = {
-    "theme-1": "#f4f4f4",
-    "theme-2": "#e7f3d0",
-    "theme-6": "#d8f7f7",
-    "theme-7": "#d9e2c5",
-  };
-
-  var dm = localStorage.getItem("darkMode");
-  var gm = localStorage.getItem("gradientModeActive");
-  var thId = (localStorage.getItem("normalThemeId") || '"default-dark"')
-    .replace(/^"|"$/g, "");
-
-  if (gm !== "true" && (dm === null || dm === "true")) {
-    document.documentElement.setAttribute("data-theme", "dark");
-    document.documentElement.setAttribute("data-theme-id", thId);
-    var preloadColor = (dm === null || dm === "true")
-      ? (THEME_DARK_COLORS[thId] || THEME_COLORS[thId] || "#030303")
-      : (THEME_LIGHT_COLORS[thId] || THEME_COLORS[thId] || "#c3c3c3");
-    document.documentElement.style.setProperty("--bg-primary", preloadColor);
-    document.documentElement.style.backgroundColor = preloadColor;
-  } else if (gm === "true") {
-    document.documentElement.classList.add("gradient-mode-active");
-    var gradientId = (localStorage.getItem("gradientThemeId") || "gradient")
-      .replace(/^"|"$/g, "");
-    document.documentElement.setAttribute(
-      "data-theme-id",
-      "gradient-" + gradientId,
-    );
-    document.documentElement.style.backgroundColor = "#302b63";
-  } else {
-    document.documentElement.setAttribute("data-theme", "light");
-    document.documentElement.setAttribute("data-theme-id", thId);
-    if (thId === "custom") {
-      var rawBgp = localStorage.getItem("custom---bg-primary");
-      var customBgp = readStoredColor(rawBgp);
-      if (customBgp) {
-        document.documentElement.style.setProperty("--bg-primary", customBgp);
-        document.documentElement.style.backgroundColor = customBgp;
-      }
-    } else {
-      var color = THEME_LIGHT_COLORS[thId] || THEME_COLORS[thId] || "#c3c3c3";
-      document.documentElement.style.setProperty("--bg-primary", color);
-      document.documentElement.style.backgroundColor = color;
-    }
+  // Reduced motion from the first paint; src/motion.js follows it from there.
+  if (
+    localStorage.getItem("disableAnimations") === "true" ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  ) {
+    document.documentElement.classList.add("disable-animations");
   }
 
-  // Background state
-  var bgMode = localStorage.getItem("randomBgMode");
-  var bg = localStorage.getItem("backgroundImage");
-  var savedBg = localStorage.getItem("savedBgUrl");
-  var randomBgSchedule = localStorage.getItem("randomBgSchedule");
-  var randomBgCurrentPreview = localStorage.getItem("randomBgCurrentPreview");
-  var randomBgNextPreview = localStorage.getItem("randomBgNextPreview");
-  var randomBgNext = localStorage.getItem("randomBgNextUrl");
-  var bgTime = localStorage.getItem("randomBgTime");
-  var imgUrl = null;
-  var RANDOM_BG_MAX_WIDTH = 1920;
-  var RANDOM_BG_MAX_HEIGHT = 1080;
-
-  // Stored value readers
-  var readStoredUrl = function (value) {
-    if (!value || value === "null" || value === '"null"') return null;
-    var parsed = value;
-    try {
-      parsed = JSON.parse(value);
-    } catch (error) {
-    }
-    if (typeof parsed !== "string" || !parsed) return null;
-    try {
-      var url = new URL(parsed, document.baseURI);
-      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-      return url.href;
-    } catch (error) {
-      return null;
-    }
-  };
-
+  // Stored color readers
   var isSafeThemeColor = function (value) {
     var color = typeof value === "string" ? value.trim() : "";
     var number = "[-+]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)%?";
@@ -164,6 +74,117 @@ try {
     }
     var color = typeof parsed === "string" ? parsed.trim() : "";
     return isSafeThemeColor(color) ? color : null;
+  };
+
+  // The page color of each built-in theme, [light, dark], as
+  // modules/settings.js applies it. tests/theme-init.test.js compares them.
+  var THEME_COLORS = {
+    "default-light": ["#c3c3c3", "#0a0a0a"],
+    "default-dark": ["#c3c3c3", "#0a0a0a"],
+    "theme-1": ["#f4f4f4", "#000000"],
+    "theme-2": ["#c9d378", "#000000"],
+    "theme-3": ["#bebebe", "#1c2635"],
+    "theme-4": ["#90c69e", "#14291d"],
+    "theme-5": ["#ffa9d2ff", "#321727"],
+    "theme-6": ["#b8eaea", "#0A043C"],
+    "theme-7": ["#d9e2c5", "#0f0f15"],
+    "theme-8": ["#ded6ff", "#211d3b"],
+  };
+  // The first color of each built-in gradient.
+  var GRADIENT_COLORS = {
+    "electric-sky": "#1580FD",
+    "cotton-candy": "#eb76beff",
+    "glacier": "#20e3b2",
+    "bio-lime": "#42bd00ff",
+    "dawn-bloom": "#ffd6a5",
+    "grey": "#c9c9c9",
+    "royal": "#9500ebff",
+    "deep-space": "#302b63",
+    "ember": "#480048",
+    "forest": "#295038",
+  };
+
+  var readStoredId = function (key, fallback) {
+    return (localStorage.getItem(key) || fallback).replace(/^"|"$/g, "");
+  };
+  // The background of a saved theme preset, or null if there is none by that id.
+  var readPresetColor = function (id) {
+    try {
+      var presets = JSON.parse(localStorage.getItem("userSavedThemes")) || [];
+      var preset = presets.find(function (item) {
+        return item && item.id === id;
+      });
+      return preset ? readStoredColor(preset.colors["--bg-primary"]) : null;
+    } catch (error) {
+      return null;
+    }
+  };
+
+  var dm = localStorage.getItem("darkMode");
+  var gm = localStorage.getItem("gradientModeActive");
+  var thId = readStoredId("normalThemeId", "default-dark");
+  var pageColor;
+
+  if (gm === "true") {
+    var gradientId = readStoredId("gradientThemeId", "");
+    if (!GRADIENT_COLORS.hasOwnProperty(gradientId)) {
+      gradientId = "electric-sky";
+    }
+    document.documentElement.classList.add("gradient-mode-active");
+    document.documentElement.setAttribute(
+      "data-theme-id",
+      "gradient-" + gradientId,
+    );
+    // Colors changed by the user count only for the gradient they were set on.
+    var changed = readStoredId("gradientColorThemeId", "") === gradientId &&
+      readStoredColor(localStorage.getItem("gradientColor2")) &&
+      readStoredColor(localStorage.getItem("gradientColor1"));
+    pageColor = changed || GRADIENT_COLORS[gradientId];
+  } else {
+    var dark = dm !== "false";
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme-id", thId);
+    pageColor = THEME_COLORS.hasOwnProperty(thId)
+      ? THEME_COLORS[thId][dark ? 1 : 0]
+      // A saved preset or the user's own colors.
+      : readPresetColor(thId) ||
+        readStoredColor(localStorage.getItem("custom---bg-primary")) ||
+        "#0a0a0a";
+    document.documentElement.style.setProperty("--bg-primary", pageColor);
+  }
+  // Painted by css/layout.css on the body until the settings are applied.
+  document.documentElement.style.setProperty("--ydd-prepaint-bg", pageColor);
+  document.documentElement.style.backgroundColor = pageColor;
+
+  // Background state
+  var bgMode = localStorage.getItem("randomBgMode");
+  var bg = localStorage.getItem("backgroundImage");
+  var savedBg = localStorage.getItem("savedBgUrl");
+  var randomBgSchedule = localStorage.getItem("randomBgSchedule");
+  var randomBgCurrentPreview = localStorage.getItem("randomBgCurrentPreview");
+  var randomBgNextPreview = localStorage.getItem("randomBgNextPreview");
+  var randomBgNext = localStorage.getItem("randomBgNextUrl");
+  var bgTime = localStorage.getItem("randomBgTime");
+  var imgUrl = null;
+  var RANDOM_BG_MAX_WIDTH = 1920;
+  var RANDOM_BG_MAX_HEIGHT = 1080;
+
+  // Stored value readers
+  var readStoredUrl = function (value) {
+    if (!value || value === "null" || value === '"null"') return null;
+    var parsed = value;
+    try {
+      parsed = JSON.parse(value);
+    } catch (error) {
+    }
+    if (typeof parsed !== "string" || !parsed) return null;
+    try {
+      var url = new URL(parsed, document.baseURI);
+      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+      return url.href;
+    } catch (error) {
+      return null;
+    }
   };
 
   var isCompatiblePicsumUrl = function (value) {
@@ -294,8 +315,9 @@ try {
   }
 
   if (bgMode === '"freeze"') {
+    // -1 is kept with Save Forever.
     if (
-      bgTime === "null" || bgTime === '"-1"' ||
+      bgTime === "null" || bgTime === "-1" || bgTime === '"-1"' ||
       Date.now() - parseInt(bgTime) <= 259200000
     ) {
       imgUrl = readStoredRandomUrl(savedBg) || readStoredRandomUrl(bg);
@@ -321,7 +343,41 @@ try {
     imgUrl = readStoredUrl(bg);
   }
 
+  // Wallpaper dim, as wallpaperDim.js resolves it: the Dim setting, or else the
+  // level read from the image when it was last shown.
+  var dimChoice = readStoredString(localStorage.getItem("bgDim"), "auto");
+  var applyDim = function (id, size) {
+    var level = 0.25;
+    if (["0", "25", "40", "55", "70"].indexOf(dimChoice) >= 0) {
+      level = Number(dimChoice) / 100;
+    } else {
+      try {
+        var stored = JSON.parse(localStorage.getItem("ydd_wallpaper_dim"));
+        var found = stored.find(function (item) {
+          return item && item[0] === id;
+        });
+        if (
+          found && typeof found[1] === "number" && found[1] >= 0 &&
+          found[1] <= 1 && (size === undefined || found[2] === size)
+        ) level = found[1];
+      } catch (error) {
+      }
+    }
+    document.documentElement.style.setProperty("--bg-dim", String(level));
+  };
+
   if (imgUrl && imgUrl !== "null" && imgUrl !== '"null"') {
+    // A preview stands for the address it was made from.
+    var usesNext = bgMode === '"random"' &&
+      (parsedRandomBgSchedule === "refresh" || randomBgTimedChangeDue) &&
+      Boolean(randomBgNextPreviewUrl || randomBgNextUrl);
+    applyDim(
+      usesNext
+        ? randomBgNextUrl
+        : bgMode === '"random"' || bgMode === '"freeze"'
+        ? readStoredRandomUrl(savedBg) || readStoredRandomUrl(bg)
+        : imgUrl,
+    );
     var style = document.createElement("style");
     style.id = "ydd-remote-background";
     var cssUrl = String(imgUrl)
@@ -334,110 +390,114 @@ try {
     document.head.appendChild(style);
   }
 
-  var hasIdbBg = localStorage.getItem("has_idb_bg") === "true";
-  if (imgUrl || hasIdbBg) {
+  // An upload is on screen only when nothing else is chosen. One kept off the
+  // screen is stored apart and never read here.
+  var showsUpload = localStorage.getItem("has_idb_bg") === "true" &&
+    bgMode !== '"random"' && bgMode !== '"freeze"';
+  if (imgUrl || showsUpload) {
     document.documentElement.classList.add("ydd-custom-bg-pending");
   }
-  var fallback = THEME_COLORS[thId] || "#0a0a0a";
   var randomModeWithoutImage = bgMode === '"random"' && !imgUrl;
-  if (
-    (hasIdbBg && bgMode !== '"random"') || bgMode === '"freeze"' ||
-    randomModeWithoutImage
-  ) {
+  if (showsUpload || randomModeWithoutImage) {
     var preloader = document.createElement("style");
     preloader.id = "idb-preloader";
-    var pColor = fallback || "#0a0a0a";
-    preloader.textContent = "body { background-color: " + pColor +
+    preloader.textContent = "body { background-color: " + pageColor +
       " !important; background-image: none !important; transition: none !important; }";
     document.head.appendChild(preloader);
   }
 
-  // IndexedDB background preload
-  var request = indexedDB.open("YDD_Storage", 2);
-  request.onupgradeneeded = function (event) {
-    var db = event.target.result;
-    if (!db.objectStoreNames.contains("images")) {
-      db.createObjectStore("images");
-    }
-  };
-  request.onsuccess = function (event) {
-    var db = event.target.result;
-    if (db.objectStoreNames.contains("images")) {
-      var transaction = db.transaction("images", "readonly");
-      var store = transaction.objectStore("images");
-      var randomUsesCurrentRecord = bgMode === '"random"' &&
-        parsedRandomBgSchedule !== "refresh" &&
-        !(randomBgTimedChangeDue &&
-          (randomBgNextPreviewUrl || randomBgNextUrl));
-      var getRequest = store.get(
-        randomUsesCurrentRecord ? "random_bg_current" : "current_bg",
-      );
-      transaction.oncomplete = function () {
-        db.close();
-      };
-      transaction.onerror = function () {
-        db.close();
-      };
-      transaction.onabort = function () {
-        db.close();
-      };
+  // IndexedDB background preload. A frozen image is shown by its address.
+  if (bgMode !== '"freeze"') {
+    var request = indexedDB.open("YDD_Storage", 2);
+    request.onupgradeneeded = function (event) {
+      var db = event.target.result;
+      if (!db.objectStoreNames.contains("images")) {
+        db.createObjectStore("images");
+      }
+    };
+    request.onsuccess = function (event) {
+      var db = event.target.result;
+      if (db.objectStoreNames.contains("images")) {
+        var transaction = db.transaction("images", "readonly");
+        var store = transaction.objectStore("images");
+        var randomUsesCurrentRecord = bgMode === '"random"' &&
+          parsedRandomBgSchedule !== "refresh" &&
+          !(randomBgTimedChangeDue &&
+            (randomBgNextPreviewUrl || randomBgNextUrl));
+        var getRequest = store.get(
+          randomUsesCurrentRecord ? "random_bg_current" : "current_bg",
+        );
+        transaction.oncomplete = function () {
+          db.close();
+        };
+        transaction.onerror = function () {
+          db.close();
+        };
+        transaction.onabort = function () {
+          db.close();
+        };
 
-      getRequest.onsuccess = function (e) {
-        var storedBackground = e.target.result;
-        var storedRandomBlob =
-          randomUsesCurrentRecord && storedBackground?.blob instanceof Blob &&
-            isSafeStoredRandomEntryUrl(storedBackground?.url)
-            ? storedBackground.blob
-            : null;
-        var usableBackground = storedRandomBlob || storedBackground;
-        if (
-          usableBackground && preloadBackgroundEnabled &&
-          (bgMode !== '"random"' || randomUsesCurrentRecord)
-        ) {
-          releasePreloadObjectUrl();
-          var objectUrl = URL.createObjectURL(usableBackground);
-          preloadObjectUrl = objectUrl;
-          window.__yddPreloadBackgroundUrl = objectUrl;
-          var style = document.createElement("style");
-          style.id = "ydd-idb-background";
-          style.textContent = "body { background-image: url(" + objectUrl +
-            ") !important; background-size: cover !important; background-position: center !important; }";
-          document.head.appendChild(style);
-          if (document.body) {
-            document.body.classList.add("has-custom-bg");
-          } else {
-            document.addEventListener("DOMContentLoaded", function () {
+        getRequest.onsuccess = function (e) {
+          var storedBackground = e.target.result;
+          var storedRandomBlob =
+            randomUsesCurrentRecord && storedBackground?.blob instanceof Blob &&
+              isSafeStoredRandomEntryUrl(storedBackground?.url)
+              ? storedBackground.blob
+              : null;
+          var usableBackground = randomUsesCurrentRecord
+            ? storedRandomBlob
+            : storedBackground instanceof Blob ? storedBackground : null;
+          if (
+            usableBackground && preloadBackgroundEnabled &&
+            (bgMode !== '"random"' || randomUsesCurrentRecord)
+          ) {
+            releasePreloadObjectUrl();
+            if (randomUsesCurrentRecord) applyDim(storedBackground.url);
+            else applyDim("upload", usableBackground.size);
+            var objectUrl = URL.createObjectURL(usableBackground);
+            preloadObjectUrl = objectUrl;
+            window.__yddPreloadBackgroundUrl = objectUrl;
+            var style = document.createElement("style");
+            style.id = "ydd-idb-background";
+            style.textContent = "body { background-image: url(" + objectUrl +
+              ") !important; background-size: cover !important; background-position: center !important; }";
+            document.head.appendChild(style);
+            if (document.body) {
               document.body.classList.add("has-custom-bg");
-            });
+            } else {
+              document.addEventListener("DOMContentLoaded", function () {
+                document.body.classList.add("has-custom-bg");
+              });
+            }
+          } else if (!imgUrl) {
+            document.documentElement.classList.remove("ydd-custom-bg-pending");
           }
-        } else if (!imgUrl) {
-          document.documentElement.classList.remove("ydd-custom-bg-pending");
-        }
+          var p = document.getElementById("idb-preloader");
+          if (p) p.remove();
+        };
+        getRequest.onerror = function () {
+          if (!imgUrl) {
+            document.documentElement.classList.remove("ydd-custom-bg-pending");
+          }
+          var p = document.getElementById("idb-preloader");
+          if (p) p.remove();
+        };
+      } else {
+        db.close();
         var p = document.getElementById("idb-preloader");
         if (p) p.remove();
-      };
-      getRequest.onerror = function () {
-        if (!imgUrl) {
-          document.documentElement.classList.remove("ydd-custom-bg-pending");
-        }
-        var p = document.getElementById("idb-preloader");
-        if (p) p.remove();
-      };
-    } else {
-      db.close();
+      }
+    };
+    request.onerror = function () {
+      if (!imgUrl) {
+        document.documentElement.classList.remove("ydd-custom-bg-pending");
+      }
       var p = document.getElementById("idb-preloader");
       if (p) p.remove();
-    }
-  };
-  request.onerror = function () {
-    if (!imgUrl) {
-      document.documentElement.classList.remove("ydd-custom-bg-pending");
-    }
-    var p = document.getElementById("idb-preloader");
-    if (p) p.remove();
-  };
+    };
+  }
 } catch (e) {
   var p = document.getElementById("idb-preloader");
   if (p) p.remove();
 }
-// [src/theme-init.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/theme-init.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

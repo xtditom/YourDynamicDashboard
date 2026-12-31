@@ -99,7 +99,7 @@ body.loaded .corner-button {
   background-color: var(--bg-tertiary);
   border-radius: 16px;
   padding: 1rem;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--popup-shadow);
   display: flex;
   flex-direction: column;
   opacity: 0;
@@ -110,10 +110,28 @@ body.loaded .corner-button {
     visibility 0.25s;
   z-index: 99;
 }
+.popup-container {
+  /* Glass surfaces it shares with the cards (themes.css) are this solid. */
+  --surface-alpha: var(--panel-min-alpha);
+}
+@supports (color: rgb(from red r g b)) {
+  .popup-container {
+    background-color: rgb(
+      from var(--bg-tertiary) r g b / max(alpha, var(--panel-min-alpha))
+    );
+  }
+}
 .popup-container.visible {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
+}
+
+/* The two popups on the left edge are one width; responsive.css keeps them so
+   in a narrow window. */
+#todo-popup,
+#ai-tools-popup {
+  width: 360px;
 }
 
 #todo-popup {
@@ -141,7 +159,6 @@ body.loaded .corner-button {
   align-items: center;
   padding: 0.75rem 0.5rem;
   border-radius: 8px;
-  cursor: pointer;
   transition: background-color 0.2s;
   word-break: break-word;
   gap: 0.5rem;
@@ -177,28 +194,36 @@ body.loaded .corner-button {
   border-radius: 50%;
 }
 
-.todo-item:hover .todo-checkbox:not(:checked) {
-  background-color: var(--text-secondary);
-  border-color: transparent;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg width='24' height='24' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M21.7312 2.26884C20.706 1.24372 19.044 1.24372 18.0188 2.26884L16.8617 3.42599L20.574 7.1383L21.7312 5.98116C22.7563 4.95603 22.7563 3.29397 21.7312 2.26884Z' fill='currentColor'/%3E%3Cpath d='M19.5133 8.19896L15.801 4.48665L7.40019 12.8875C6.78341 13.5043 6.33002 14.265 6.081 15.101L5.28122 17.7859C5.2026 18.0498 5.27494 18.3356 5.46967 18.5303C5.6644 18.725 5.95019 18.7974 6.21412 18.7188L8.89901 17.919C9.73498 17.67 10.4957 17.2166 11.1125 16.5998L19.5133 8.19896Z' fill='currentColor'/%3E%3Cpath d='M5.25 5.24999C3.59315 5.24999 2.25 6.59314 2.25 8.24999V18.75C2.25 20.4068 3.59315 21.75 5.25 21.75H15.75C17.4069 21.75 18.75 20.4068 18.75 18.75V13.5C18.75 13.0858 18.4142 12.75 18 12.75C17.5858 12.75 17.25 13.0858 17.25 13.5V18.75C17.25 19.5784 16.5784 20.25 15.75 20.25H5.25C4.42157 20.25 3.75 19.5784 3.75 18.75V8.24999C3.75 7.42156 4.42157 6.74999 5.25 6.74999H10.5C10.9142 6.74999 11.25 6.41421 11.25 5.99999C11.25 5.58578 10.9142 5.24999 10.5 5.24999H5.25Z' fill='currentColor'/%3E%3C/svg%3E")
-    center/13px no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg width='24' height='24' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M21.7312 2.26884C20.706 1.24372 19.044 1.24372 18.0188 2.26884L16.8617 3.42599L20.574 7.1383L21.7312 5.98116C22.7563 4.95603 22.7563 3.29397 21.7312 2.26884Z' fill='currentColor'/%3E%3Cpath d='M19.5133 8.19896L15.801 4.48665L7.40019 12.8875C6.78341 13.5043 6.33002 14.265 6.081 15.101L5.28122 17.7859C5.2026 18.0498 5.27494 18.3356 5.46967 18.5303C5.6644 18.725 5.95019 18.7974 6.21412 18.7188L8.89901 17.919C9.73498 17.67 10.4957 17.2166 11.1125 16.5998L19.5133 8.19896Z' fill='currentColor'/%3E%3Cpath d='M5.25 5.24999C3.59315 5.24999 2.25 6.59314 2.25 8.24999V18.75C2.25 20.4068 3.59315 21.75 5.25 21.75H15.75C17.4069 21.75 18.75 20.4068 18.75 18.75V13.5C18.75 13.0858 18.4142 12.75 18 12.75C17.5858 12.75 17.25 13.0858 17.25 13.5V18.75C17.25 19.5784 16.5784 20.25 15.75 20.25H5.25C4.42157 20.25 3.75 19.5784 3.75 18.75V8.24999C3.75 7.42156 4.42157 6.74999 5.25 6.74999H10.5C10.9142 6.74999 11.25 6.41421 11.25 5.99999C11.25 5.58578 10.9142 5.24999 10.5 5.24999H5.25Z' fill='currentColor'/%3E%3C/svg%3E")
-    center/13px no-repeat;
-  opacity: 0.7;
+/* The rings of the shared controls. Pointing at the text rings the box it
+   ticks. */
+.todo-checkbox:hover,
+.todo-item:has(.todo-text:hover) .todo-checkbox {
+  box-shadow: 0 0 0 3px
+    color-mix(
+      in srgb,
+      var(--control-focus, var(--text-primary)) 20%,
+      transparent
+    );
+}
+.todo-checkbox:focus-visible {
+  outline: 2px solid var(--control-focus, var(--text-primary));
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .todo-checkbox:checked {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background-color: Highlight;
+  }
+  .todo-checkbox:checked::after {
+    background-color: HighlightText;
+  }
 }
 
-.todo-edit-input {
-  flex-grow: 1;
-  min-width: 0;
-  box-sizing: border-box;
-  background: var(--bg-interactive);
-  border: 1px solid var(--accent-color);
-  color: var(--text-primary);
-  border-radius: 4px;
-  padding: 4px 8px;
-  font-family: inherit;
-  font-size: 1rem;
-  outline: none;
+/* The inline editor is a compact field that keeps the task's text size. */
+.ydd-field.todo-edit-input {
+  flex: 1 1 0;
+  font-size: inherit;
 }
 
 .todo-item.dragging {
@@ -215,7 +240,7 @@ body.loaded .corner-button {
   text-align: center;
   font-size: 0.8rem;
   color: var(--text-secondary);
-  opacity: 0.6;
+  opacity: 0.8;
 }
 .todo-footer hr {
   border: 0;
@@ -224,7 +249,10 @@ body.loaded .corner-button {
   width: 70%;
 }
 .todo-text {
-  flex-grow: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
   transition:
     opacity 0.2s,
     color 0.2s;
@@ -232,66 +260,47 @@ body.loaded .corner-button {
 .todo-item.completed .todo-text {
   color: var(--text-secondary);
   text-decoration: line-through;
-  opacity: 0.6;
+  opacity: 0.8;
+}
+/* Edit, pin and delete: icon buttons that appear under the pointer or while
+   the row has focus, and stay where nothing can hover. */
+.todo-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
 }
 .todo-item .action-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
+  --control-height: 28px;
+  --control-radius: 6px;
+  --control-icon-ink: var(--text-secondary);
   opacity: 0;
   transition:
     opacity 0.2s,
-    background-color 0.2s,
-    color 0.2s;
+    background-color 0.15s ease;
 }
-.todo-item .action-btn:hover {
-  background-color: var(--bg-interactive);
-}
-.todo-item:hover .action-btn {
+.todo-item:hover .action-btn,
+.todo-item:focus-within .action-btn {
   opacity: 1;
 }
 .todo-item .pin-btn.active {
+  --control-icon-ink: var(--accent-color);
   opacity: 1;
-  color: var(--accent-color);
 }
-.todo-item .delete-btn {
-  color: #ef4444;
+@media (hover: none) {
+  .todo-item .action-btn {
+    opacity: 1;
+  }
 }
 
-#todo-add-form {
-  display: flex;
+/* The add form: a large field and its button */
+#todo-add-form > * {
+  --control-height: 40px;
+  --control-radius: 10px;
 }
-#todo-input {
-  flex-grow: 1;
-  border: none;
-  background-color: var(--bg-interactive);
-  color: var(--text-primary);
-  padding: 0.75rem;
-  border-radius: 8px;
-  outline: none;
-}
-#todo-input::placeholder {
-  color: var(--text-primary);
-  opacity: 0.6;
-}
-#todo-add-form button {
-  border: none;
-  background-color: var(--bg-interactive-hover);
-  color: var(--text-primary);
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-  margin-left: 0.5rem;
+#todo-add-btn {
+  width: 40px;
+  padding: 0;
   font-size: 1.5rem;
-  cursor: pointer;
-  transition: background-color 0.2s;
 }
 
 #ai-tools-popup {
@@ -299,7 +308,6 @@ body.loaded .corner-button {
   bottom: 80px;
   left: 4.5rem;
   max-height: min(78vh, 470px);
-  width: 360px;
   transform: scale(0.85);
   transform-origin: bottom left;
 }
@@ -329,7 +337,7 @@ body.loaded .corner-button {
   font-size: 1.14rem;
   font-weight: 500;
   cursor: pointer;
-  opacity: 0.5;
+  opacity: 0.7;
   transition: opacity 0.2s ease;
 }
 
@@ -346,23 +354,13 @@ html[data-font-family="lexend"] .tool-tab-button {
   background-color: var(--border-color);
   margin: 0 1rem;
 }
+/* Edit, add and more in the AI and Apps popups: round icon buttons. The size
+   follows the page's text size and stays the same in and out of edit mode. */
 .tool-edit-button {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
+  --control-height: calc(24px + 1rem);
+  --control-radius: 999px;
+  --control-icon-ink: var(--text-secondary);
   margin-left: auto;
-  padding: 0.5rem;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    color 0.3s ease,
-    background-color 0.2s ease;
-}
-.tool-edit-button:hover {
-  background-color: var(--bg-hover-translucent);
 }
 .tool-add-button {
   position: absolute;
@@ -372,20 +370,18 @@ html[data-font-family="lexend"] .tool-tab-button {
   z-index: 1;
 }
 .tool-add-button:hover {
-  color: var(--accent-color);
+  --control-icon-ink: var(--accent-color);
 }
 #tool-edit-button {
   margin-left: auto;
 }
 
 body.gradient-light .tool-edit-button {
-  color: #000000;
+  --control-icon-ink: #000000;
 }
-body.gradient-dark .tool-edit-button {
-  color: #ffffff;
-}
+body.gradient-dark .tool-edit-button,
 body.has-custom-bg .tool-edit-button {
-  color: #ffffff;
+  --control-icon-ink: #ffffff;
 }
 .tool-list {
   display: none;
@@ -428,19 +424,6 @@ body.has-custom-bg .tool-edit-button {
 }
 .ai-tool-item.is-hidden {
   opacity: 0.4;
-}
-.tool-new-badge {
-  margin-left: auto;
-  padding: 0.14rem 0.34rem;
-  border: 1px solid #141414;
-  border-radius: 4px;
-  background: #ffe05b;
-  color: #141414;
-  font-size: 0.59rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.1;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 .edit-overlay {
   position: absolute;
@@ -619,7 +602,9 @@ body.has-custom-bg .tool-edit-button {
   bottom: 80px;
   right: 4.5rem;
   width: 380px;
-  max-height: 615px;
+  /* In a short window it ends 1rem below the top edge and scrolls. */
+  max-height: min(615px, calc(100vh - 80px - 1rem));
+  overflow-y: auto;
   transform: scale(0.85);
   transform-origin: bottom right;
   display: flex;
@@ -642,7 +627,7 @@ body.has-custom-bg .tool-edit-button {
   border-radius: 12px;
   background: var(--bg-tertiary);
   color: var(--text-primary);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--popup-shadow);
   font-size: 0.85rem;
   line-height: 1.4;
   overflow: hidden;
@@ -651,10 +636,96 @@ body.has-custom-bg .tool-edit-button {
   transform: translateY(10px) scale(0.96);
   transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
 }
+.ydd-data-notice p {
+  margin: 0 0 0.6rem;
+}
+.ydd-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* It is shown over an all-black theme, so it takes no colour from the theme. */
+.ydd-theme-notice {
+  border-color: #8a8a8a;
+  background: #262626;
+  color: #f5f5f5;
+  text-shadow: none;
+  --control-fill: #f5f5f5;
+  --control-ink: #111111;
+  --control-edge: #f5f5f5;
+  --control-focus: #f5f5f5;
+}
+.ydd-theme-notice p {
+  padding-right: 1.25rem;
+}
+.ydd-notice-actions > .ydd-button {
+  flex: 1 1 auto;
+}
+.ydd-notice-close {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.6rem;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+/* Notices and hints share a corner; the others move above the theme notice. */
+body:has(.ydd-theme-notice) .mini-settings-hint:not(.ydd-theme-notice) {
+  bottom: 12rem;
+}
 .mini-settings-hint.visible {
   opacity: 1;
   visibility: visible;
   transform: translateY(0) scale(1);
+}
+/* The update notice stays until it is closed, so it lies under every popup and
+   dialog and clear of the shortcuts and corner buttons: in the notices' corner
+   on a wide window, and at the top, between the buttons, on a narrow one. */
+.mini-settings-hint.ydd-whats-new {
+  z-index: 95;
+  left: 2rem;
+  bottom: 6.5rem;
+}
+@media (min-width: 901px) {
+  body:has(#shortcuts-container.position-left)
+    .mini-settings-hint.ydd-whats-new {
+    left: 7rem;
+  }
+}
+@media (max-width: 900px) {
+  .mini-settings-hint.ydd-whats-new {
+    top: 1rem;
+    bottom: auto;
+    left: 4.75rem;
+    right: 4.75rem;
+    width: auto;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+}
+/* Another notice in the corner: this one waits until that one has gone. */
+body:has(.mini-settings-hint.visible:not(.ydd-whats-new)) .ydd-whats-new {
+  display: none;
+}
+@supports (color: rgb(from red r g b)) {
+  .ydd-whats-new {
+    background: rgb(
+      from var(--bg-tertiary) r g b / max(alpha, var(--panel-min-alpha))
+    );
+  }
+}
+body.zen-mode .ydd-whats-new {
+  display: none;
+}
+.ydd-whats-new strong {
+  display: block;
+  padding-right: 1.25rem;
+  font-size: 0.95rem;
+}
+.ydd-whats-new p {
+  margin: 0.25rem 0 0.6rem;
 }
 #settings-popup h2 {
   text-align: center;
@@ -662,9 +733,54 @@ body.has-custom-bg .tool-edit-button {
   margin-bottom: 1rem;
 }
 
+/* The title, with a button in each corner */
+.mini-title {
+  position: relative;
+  margin-bottom: 1rem;
+  text-align: center;
+}
+#settings-popup .mini-title h2 {
+  display: inline-block;
+  margin: 0;
+}
+#info-btn,
+#open-full-settings-btn {
+  position: absolute;
+  top: 0;
+  --control-height: 32px;
+  --control-icon-ink: var(--accent-color);
+}
+#info-btn {
+  left: 0;
+}
+#open-full-settings-btn {
+  right: 0;
+}
+
+.mini-updates-row {
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+.mini-updates-row > .ydd-button {
+  width: 100%;
+  gap: 8px;
+}
+/* The theme swatches take the row's full width, under their label. Two classes,
+   to win over `.setting-row` further down. */
+.setting-row.mini-themes-row {
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 0.5rem;
+}
+.setting-row.mini-themes-row > .label {
+  margin-bottom: 4px;
+}
+
 /* Settings controls */
 .settings-content {
   flex-grow: 1;
+  /* In a very short window the popup scrolls rather than closing this up. */
+  min-height: 6rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -675,6 +791,9 @@ body.has-custom-bg .tool-edit-button {
 .setting-row {
   background-color: rgba(0, 0, 0, 0.05);
   display: flex;
+  /* A font's own line height would move every row below when a web font
+     arrives, or with another font chosen. */
+  line-height: 1.25;
   justify-content: space-between;
   align-items: center;
   padding: 0.75rem;
@@ -694,12 +813,6 @@ body.has-custom-bg .tool-edit-button {
   font-weight: 500;
   font-size: 1rem;
 }
-.setting-row .label .mini-dark-mode-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
-}
 .setting-row .label small {
   font-size: 0.75rem;
   color: var(--text-secondary);
@@ -712,6 +825,9 @@ body.has-custom-bg .tool-edit-button {
   font-size: 0.75rem;
   margin-top: 1rem;
   padding-top: 1rem;
+}
+.settings-footer a {
+  color: inherit;
 }
 .settings-tabs {
   display: flex;
@@ -767,33 +883,7 @@ body.has-custom-bg .tool-edit-button {
   border-radius: 8px;
   margin-bottom: 0rem;
 }
-.settings-button {
-  background-color: var(--bg-interactive);
-  color: var(--accent-color);
-  border: 1px solid var(--form-control-border);
-  padding: 0.5rem 1rem;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background-color 0.2s;
-  flex-grow: 1;
-}
-.settings-button:hover {
-  background-color: var(--bg-interactive-hover);
-}
-.settings-button.danger {
-  background-color: #e53e3e;
-  color: #fff;
-}
-.settings-button.danger:hover {
-  background-color: #c53030;
-}
-.settings-button.danger-hover:hover {
-  background-color: #e53e3e !important;
-  color: #ffffff !important;
-  border-color: #e53e3e !important;
-}
-.background-controls,
-.backup-controls {
+.background-controls {
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
@@ -807,52 +897,17 @@ body.has-custom-bg .tool-edit-button {
   flex: 0 0 auto;
 }
 
-.mini-bg-actions #upload-bg-button,
-.mini-bg-actions #remove-bg-button,
-.mini-bg-actions #random-bg-freeze-btn,
-.mini-bg-actions #random-bg-rnd-btn {
-  width: 68px !important;
-  flex: 0 0 68px !important;
-  padding: 0.4rem 0.25rem !important;
-  font-size: 0.75rem;
+/* A button keeps its width while its words change. The two upload buttons
+   stay narrow enough to leave their label on one line. */
+.mini-custom-bg-actions .ydd-button {
+  min-width: 4.25rem;
+  padding: 0 0.4rem;
 }
-
-.mini-bg-actions #random-bg-schedule-select {
-  width: 100px !important;
-  flex: 0 0 100px !important;
-  padding: 0.4rem 0.2rem !important;
-  font-size: 0.75rem;
-  border: 1px solid var(--form-control-border) !important;
-  border-radius: 8px !important;
-  background-color: var(--bg-interactive) !important;
-  color: var(--accent-color) !important;
+.mini-random-bg-actions .ydd-button {
+  min-width: 4.75rem;
 }
-
-.mini-random-bg-label {
-  align-self: flex-start;
-  white-space: nowrap;
-}
-
-#edit-keys-btn,
-#edit-link-direction-btn,
-#upload-bg-button,
-#remove-bg-button,
-#random-bg-freeze-btn,
-#random-bg-rnd-btn {
-  width: 85px !important;
-  flex: 0 0 85px !important;
-  padding: 0.5rem 0 !important;
-  text-align: center;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  box-sizing: border-box;
-}
-#random-bg-schedule-select {
-  width: 125px !important;
-  flex: 0 0 125px !important;
-  padding: 0.5rem 0.25rem !important;
-  box-sizing: border-box;
+.ydd-button.mini-location-save {
+  min-width: 4rem;
 }
 
 .api-key-section {
@@ -867,59 +922,6 @@ body.has-custom-bg .tool-edit-button {
   display: flex;
   gap: 0.5rem;
 }
-#custom-location-input {
-  flex-grow: 1;
-  border: 1px solid var(--form-control-border);
-  background-color: var(--form-control-bg);
-  color: var(--form-control-text);
-  padding: 0.5rem;
-  border-radius: 8px;
-  outline: none;
-}
-#custom-location-input::placeholder {
-  color: var(--form-control-placeholder);
-}
-
-#save-location-btn,
-#detect-location-btn {
-  flex-grow: 0;
-  padding: 0.5rem 0.75rem;
-  min-width: 40px;
-}
-
-.about-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.about-row {
-  display: flex;
-  gap: 0.5rem;
-}
-.icon-button {
-  flex-grow: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  background-color: var(--bg-interactive);
-  color: var(--text-secondary);
-  border: none;
-  border-radius: 12px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  text-decoration: none;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
-}
-.icon-button:hover {
-  background-color: var(--bg-interactive-hover);
-  color: var(--text-primary);
-}
-
 .color-picker {
   -webkit-appearance: none;
   -moz-appearance: none;
@@ -938,89 +940,6 @@ body.has-custom-bg .tool-edit-button {
   border-radius: 50%;
   border: 2px solid var(--border-color);
 }
-.toggle-switch {
-  position: relative;
-  display: inline-block;
-  width: 50px;
-  height: 28px;
-}
-.toggle-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-.slider {
-  position: absolute;
-  cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: var(--switch-bg);
-  border: 1px solid var(--switch-border);
-  transition: 0.4s;
-  border-radius: 28px;
-}
-.slider:before {
-  position: absolute;
-  content: "";
-  height: 20px;
-  width: 20px;
-  left: 4px;
-  bottom: 4px;
-  background-color: var(--switch-thumb);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  transition: 0.4s;
-  border-radius: 50%;
-}
-input:checked + .slider {
-  background-color: var(--switch-active-bg);
-}
-
-input:checked + .slider:before {
-  transform: translateX(22px);
-}
-
-body.gradient-dark .toggle-switch .slider:before {
-  background-color: var(--switch-thumb) !important;
-}
-
-body.has-custom-bg .toggle-switch .slider:before {
-  background-color: var(--switch-thumb) !important;
-}
-
-body.has-custom-bg .toggle-switch input:checked + .slider {
-  background-color: #ffffff !important;
-  border-color: #ffffff !important;
-}
-
-/* Light popup control overrides */
-body.force-white-text .toggle-switch .slider:before,
-body.force-white-text .toggle-switch input:checked + .slider:before {
-  background-color: var(--switch-thumb) !important;
-}
-
-body.has-custom-bg .toggle-switch input:checked + .slider:before {
-  background-color: #000000 !important;
-}
-
-.settings-dropdown {
-  background-color: var(--form-control-bg) !important;
-  color: var(--form-control-text) !important;
-  border: 1px solid var(--form-control-border) !important;
-}
-
-.settings-dropdown option {
-  background-color: var(--bg-secondary);
-  color: var(--text-primary);
-}
-
-body.has-custom-bg .settings-dropdown option,
-body.gradient-mode-active .settings-dropdown option {
-  background-color: #000000;
-  color: #ffffff;
-}
-
 .apps-footer {
   display: grid;
   grid-template-columns: minmax(36px, 1fr) auto minmax(36px, 1fr);
@@ -1033,20 +952,6 @@ body.gradient-mode-active .settings-dropdown option {
   color: var(--text-secondary);
   border-top: 1px solid var(--bg-tertiary);
 }
-.mini-search-suggestion-label,
-.mini-appearance-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  white-space: nowrap;
-}
-.mini-news-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  align-self: flex-start;
-  white-space: nowrap;
-}
 .mini-news-row {
   gap: 0.75rem;
 }
@@ -1056,18 +961,6 @@ body.gradient-mode-active .settings-dropdown option {
   gap: 8px;
   flex: 0 0 auto;
 }
-.mini-news-controls .settings-button {
-  white-space: nowrap;
-  padding: 0.35rem 0.55rem;
-  font-size: 0.75rem;
-}
-.mini-search-suggestion-select {
-  border-radius: 7px !important;
-}
-.mini-new-sticker {
-  width: 3.2rem;
-  height: 1.25rem;
-}
 .fs-suggestion-proxy-control {
   display: flex;
   width: min(100%, 440px);
@@ -1076,16 +969,12 @@ body.gradient-mode-active .settings-dropdown option {
   flex: 1;
   min-width: 0;
 }
-.fs-suggestion-proxy-control input::placeholder {
-  opacity: 0.5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fs-search-suggestion-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
+/* The relay address is set once and seldom read: quieter until it is being
+   edited. Disabled, it looks as every disabled field does. */
+#fs-suggestion-relay-url:not(:focus, :disabled) {
+  border-color: color-mix(in srgb, var(--_edge) 65%, transparent);
+  background-color: color-mix(in srgb, var(--_fill) 45%, transparent);
+  color: color-mix(in srgb, var(--_field-ink, var(--_ink)) 78%, var(--_fill));
 }
 @media (max-width: 700px) {
   .fs-suggestion-proxy-control {
@@ -1104,10 +993,10 @@ body.gradient-mode-active .settings-dropdown option {
   align-items: center;
   gap: 0.1rem;
 }
-.apps-footer-action {
+.tool-edit-button.apps-footer-action {
+  --control-height: calc(24px + 0.6rem);
   min-width: 34px;
-  margin: 0 !important;
-  padding: 0.3rem !important;
+  margin: 0;
 }
 #apps-edit-button {
   grid-column: 1;
@@ -1125,7 +1014,7 @@ body.gradient-mode-active .settings-dropdown option {
   border-radius: 12px;
   background: var(--bg-secondary);
   color: var(--text-primary);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--popup-shadow);
   font-size: 0.8rem;
   line-height: 1.45;
   opacity: 0;
@@ -1158,13 +1047,6 @@ body.gradient-mode-active .settings-dropdown option {
   }
 }
 
-.mini-weather-location-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
-}
-
 .ai-tool-item:hover .ai-tool-icon img {
   filter: grayscale(0%) !important;
   opacity: 1 !important;
@@ -1192,7 +1074,6 @@ body.gradient-mode-active .settings-dropdown option {
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   padding: 0;
   box-sizing: border-box;
-  outline: none;
 }
 .mini-theme-swatch:hover {
   transform: scale(1.05);
@@ -1206,4 +1087,4 @@ body.gradient-mode-active .settings-dropdown option {
   opacity: 0.4;
 }
 
-/* [css/popups.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/popups.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */

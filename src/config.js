@@ -1,10 +1,45 @@
+// The search engine set in the browser's own settings. YDD does not know which
+// one that is: the query is handed to the browser (utils.searchWithBrowser).
+export const BROWSER_SEARCH_ID = "browser";
+
+// The web demo is the dashboard on an ordinary web page, where there is no
+// browser search API. An extension page is never served over http or https.
+export const IS_WEB_PAGE = /^https?:$/.test(globalThis.location?.protocol ?? "");
+
 // Core configuration
+// The welcome tasks a new user gets, in the order they are offered. Each can be
+// done with no permission, account or online service, and fits the 50
+// characters a task may have.
+export const WELCOME_TASKS = Object.freeze([
+  { id: "wt-name", text: "Double-click the greeting to add your name" },
+  { id: "wt-engine", text: "Click the search box icon to pick an engine" },
+  { id: "wt-theme", text: "Choose a theme or wallpaper in Settings" },
+  { id: "wt-shortcut", text: "Add a favorite site in Full Settings" },
+  { id: "wt-cards", text: "Choose your cards in Settings, Widget Control" },
+  { id: "wt-todo", text: "Add a task of your own to the To-Do list" },
+]);
+
+// The tasks up to 3.0.0. Someone who has them keeps them.
+export const LEGACY_WELCOME_TASKS = Object.freeze([
+  { id: "dt-1", text: "Checkout the Setting for Functions & Customization" },
+  { id: "dt-2", text: "Click INFO button in the corner of Settings" },
+  { id: "dt-3", text: "Double-Click the Greeting text to set your Name" },
+  { id: "dt-4", text: "Click the icon in the Search Box to change it" },
+  { id: "dt-5", text: "Go to Settings > Appearance & select a Theme" },
+]);
+// What dt-4 said while Google was what the search box showed.
+export const OLD_ENGINE_TASK_TEXT = "Click the Google icon in Search Box to change it";
+
 export const CONFIG = {
   defaults: {
     clockFormat: "12",
     clockType: "digital",
+    hideSeconds: false,
+    worldClocks: [],
     tempUnit: "metric",
     widgetControl: "all",
+    quoteSource: "builtin",
+    customQuotes: [],
     showTodo: true,
     showApps: true,
     shortcutsPosition: "bottom",
@@ -39,6 +74,7 @@ export const CONFIG = {
     glowDefaultOffMigrated: false,
     glassmorphismUseCount: 0,
     fontFamilyUseCount: 0,
+    bgDim: "auto",
     randomBgSchedule: "1m",
     randomBgScheduleBadgeDismissed: false,
     randomBgRefreshWarningDismissed: false,
@@ -55,45 +91,15 @@ export const CONFIG = {
     tiktokToolUseCount: 0,
     perplexityUseCount: 0,
     themeGeneratorUseCount: 0,
-    todos: [
-      {
-        id: "dt-1",
-        text: "Checkout the Setting for Functions & Customization",
-        completed: false,
-        pinned: false,
-      },
-      {
-        id: "dt-2",
-        text: "Click INFO button in the corner of Settings",
-        completed: false,
-        pinned: false,
-      },
-      {
-        id: "dt-3",
-        text: "Double-Click the Greeting text to set your Name",
-        completed: false,
-        pinned: false,
-      },
-      {
-        id: "dt-4",
-        text: "Click the Google icon in Search Box to change it",
-        completed: false,
-        pinned: false,
-      },
-      {
-        id: "dt-5",
-        text: "Go to Settings > Appearance & select a Theme",
-        completed: false,
-        pinned: false,
-      },
-    ],
+    todos: [],
     welcomeText: "Click to edit",
-    searchProvider: { id: "google", type: "engines" },
+    searchProvider: { id: IS_WEB_PAGE ? "google" : BROWSER_SEARCH_ID, type: "engines" },
     googleAiSearchActive: false,
     googleAiSearchUsed: false,
     googleAiSearchHintShownCount: 0,
     searchSuggestionMode: "history-only",
     searchSuggestionProxyUrl: "",
+    // No longer read (consent.js). Kept so that backups and Reset cover it.
     searchSuggestionConsentRemembered: false,
     searchSuggestionBadgeDismissed: false,
     customSearchEngines: [],
@@ -775,6 +781,13 @@ export const SOCIAL_LINKS = [
 export const SEARCH_PROVIDERS = {
   engines: [
     {
+      id: BROWSER_SEARCH_ID,
+      name: "Browser Default",
+      url: "",
+      queryParam: "",
+      icon: "browser.svg",
+    },
+    {
       id: "google",
       name: "Google",
       url: "https://www.google.com/search",
@@ -815,6 +828,20 @@ export const SEARCH_PROVIDERS = {
       url: "https://yandex.com/search/",
       queryParam: "text",
       icon: "yandex.png",
+    },
+    {
+      id: "brave",
+      name: "Brave",
+      url: "https://search.brave.com/search",
+      queryParam: "q",
+      icon: "brave.png",
+    },
+    {
+      id: "ecosia",
+      name: "Ecosia",
+      url: "https://www.ecosia.org/search",
+      queryParam: "q",
+      icon: "ecosia.svg",
     },
   ],
   platforms: [
@@ -863,6 +890,13 @@ export const SEARCH_PROVIDERS = {
     },
   ],
 };
+
+// Not offered in the web demo, which has no browser search to hand a query to.
+if (IS_WEB_PAGE) {
+  SEARCH_PROVIDERS.engines = SEARCH_PROVIDERS.engines.filter(
+    (engine) => engine.id !== BROWSER_SEARCH_ID,
+  );
+}
 
 // Search suggestion definitions
 export const SEARCH_SUGGESTIONS = [
@@ -1069,4 +1103,4 @@ export const DEFAULT_KEY_MAP = {
   zen: { key: "z", enabled: true, fixed: true },
   voice: { key: "v", enabled: true, fixed: true },
 };
-// [src/config.js] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26)
+// [src/config.js] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27)

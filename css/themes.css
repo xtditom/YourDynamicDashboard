@@ -91,7 +91,7 @@ body.transparency-active .popup-container,
 body.transparency-active .corner-button,
 body.transparency-active .shortcut-icon,
 body.transparency-active #search-dropdown {
-  background-color: rgba(255, 255, 255, 0.15);
+  background-color: rgba(255, 255, 255, var(--surface-alpha, 0.15));
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -102,7 +102,6 @@ html.high-bg-blur .popup-container,
 html.high-bg-blur .corner-button,
 html.high-bg-blur .shortcut-icon,
 html.high-bg-blur #search-dropdown,
-html.high-bg-blur .settings-dropdown,
 html.high-bg-blur .dropdown-item {
   backdrop-filter: blur(3px) !important;
   -webkit-backdrop-filter: blur(3px) !important;
@@ -113,7 +112,7 @@ body[data-theme="dark"].transparency-active .popup-container,
 body[data-theme="dark"].transparency-active .corner-button,
 body[data-theme="dark"].transparency-active .shortcut-icon,
 body[data-theme="dark"].transparency-active #search-dropdown {
-  background-color: rgba(40, 40, 40, 0.25);
+  background-color: rgba(40, 40, 40, var(--surface-alpha, 0.25));
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -125,14 +124,42 @@ body.gradient-mode-active {
     var(--gradient-color-1)
   );
   background-size: 300% 300%;
+}
+
+/* The moving gradient is a layer of its own, three windows wide, that is only
+   moved: a moving background would be painted again for every frame. */
+body.gradient-mode-active::after {
+  content: "";
+  position: fixed;
+  z-index: -2;
+  top: 0;
+  left: 0;
+  width: 300vw;
+  height: 100vh;
+  pointer-events: none;
+  background: linear-gradient(
+    var(--gradient-angle, 45deg),
+    var(--gradient-color-1),
+    var(--gradient-color-2),
+    var(--gradient-color-1)
+  ) 0 50% / 100% 300%;
   animation: gradient-animation 9.25s var(--gradient-timing, ease) infinite;
+}
+
+/* With motion reduced it stands where the gradient starts. */
+html.disable-animations body.gradient-mode-active::after {
+  background-position: 0 0;
 }
 
 body[style*="background-image"].gradient-mode-active {
   background-size: cover !important;
-  animation: none !important;
   background-position: center !important;
   background-repeat: no-repeat !important;
+}
+
+body[style*="background-image"].gradient-mode-active::after,
+body.has-custom-bg.gradient-mode-active::after {
+  content: none;
 }
 
 body.gradient-mode-active.transparency-active .widget-container,
@@ -145,21 +172,12 @@ body.gradient-mode-active.transparency-active #search-dropdown {
   backdrop-filter: blur(4px);
   border: 1px solid var(--widget-border);
 }
-
-/* Light gradient controls */
-body.gradient-mode-active.gradient-light .toggle-switch .slider {
-  background-color: var(--switch-bg) !important;
-  border-color: var(--switch-border) !important;
-  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.35);
-}
-
-body.gradient-mode-active.gradient-light .toggle-switch .slider:before {
-  background-color: var(--switch-thumb) !important;
-  box-shadow: 0 1px 3px rgba(48, 38, 78, 0.35);
-}
-
-body.gradient-mode-active.gradient-light .toggle-switch input:checked + .slider {
-  background-color: var(--switch-active-bg) !important;
+@supports (color: rgb(from red r g b)) {
+  body.gradient-mode-active.transparency-active .popup-container {
+    background-color: rgb(
+      from var(--widget-bg) r g b / max(alpha, var(--panel-min-alpha))
+    );
+  }
 }
 
 /* Theme control colors */
@@ -395,6 +413,77 @@ body[data-theme-id="default-dark"][data-theme="dark"]:not(.has-custom-bg) {
   --switch-active-bg: #000000;
 }
 
+/* Shared controls (css/controls.css): only what a theme's own variables do not
+   already give them. */
+body[data-theme-id="default-dark"][data-theme="dark"]:not(.has-custom-bg) {
+  --control-fill: #525252;
+  --control-ink: #f9fafb;
+  --control-off: #2a2a2a;
+  --control-off-edge: #969696;
+  --control-on: #e8e8e8;
+}
+
+body[data-theme="light"]:not(.has-custom-bg),
+body.gradient-mode-active.gradient-light:not(.has-custom-bg) {
+  --control-danger-ink: #a11b1b;
+}
+
+/* Light themes have pale control colours, which already stand out on the
+   panel: no tint. The focus ring takes the control's text colour. */
+body[data-theme="light"]:not(.has-custom-bg) {
+  --control-tint: 0%;
+  --control-focus: var(--form-control-text);
+}
+
+/* Red and olive text: less of it in the fill, so that it still reads. */
+body[data-theme-id="theme-1"][data-theme="dark"]:not(.has-custom-bg) {
+  --control-tint: 4%;
+}
+
+body[data-theme-id="theme-7"][data-theme="dark"]:not(.has-custom-bg) {
+  --control-tint: 9%;
+}
+
+/* A navy "on" colour on bright blue: the pale rim is what sets it apart. */
+body[data-theme-id="theme-3"][data-theme="light"]:not(.has-custom-bg) {
+  --control-on-rim: 100%;
+}
+
+/* Theme 2 has switches on a mid-tone panel in places: a stronger rim when dark,
+   and a darker off edge when light, keep their outline at 3:1. */
+body[data-theme-id="theme-2"][data-theme="dark"]:not(.has-custom-bg) {
+  --control-on-rim: 100%;
+}
+
+body[data-theme-id="theme-2"][data-theme="light"]:not(.has-custom-bg) {
+  --control-off-edge: #5c4206;
+}
+
+body.gradient-mode-active.gradient-light:not(.has-custom-bg) {
+  --control-fill: rgba(255, 255, 255, 0.94);
+  --control-off: #6b7188;
+  --control-off-edge: #3a4157;
+}
+
+body.gradient-mode-active.gradient-dark:not(.has-custom-bg) {
+  --control-fill: rgba(52, 55, 70, 0.92);
+  --control-off: #3f4350;
+  /* The gradient's own accent, light enough to read as "on". */
+  --control-on: oklch(from var(--switch-active-bg) max(l, 0.8) c h);
+  --control-selected: oklch(from var(--switch-active-bg) max(l, 0.8) c h);
+  --control-menu-fill: #12141c;
+  --control-menu-ink: #ffffff;
+}
+
+body.has-custom-bg {
+  --control-danger-ink: #ffb4b4;
+  --control-fill: rgba(52, 56, 68, 0.94);
+  --control-off: #3c404a;
+  --control-on: #ffffff;
+  --control-menu-fill: #12141a;
+  --control-menu-ink: #ffffff;
+}
+
 /* Gradient surface overrides */
 body.gradient-mode-active .widget-container {
   background-color: var(--widget-bg);
@@ -404,6 +493,7 @@ body.gradient-mode-active .widget-container {
 body.gradient-mode-active #digital-clock-container,
 body.gradient-mode-active #digital-clock-container *,
 body.gradient-mode-active #clock-date-row,
+body.gradient-mode-active #world-clocks,
 body.gradient-mode-active #greeting-text,
 body.gradient-mode-active #quote-text,
 body.gradient-mode-active #quote-author {
@@ -430,6 +520,14 @@ body.gradient-mode-active #quote-author {
   font-size: 0.8rem;
   font-weight: 500;
 }
+/* A swatch is its colours, so forced colours leave them. */
+@media (forced-colors: active) {
+  .theme-preset-button,
+  .mini-theme-swatch {
+    forced-color-adjust: none;
+  }
+}
+
 .theme-preset-button.gradient {
   color: white !important;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
@@ -479,7 +577,7 @@ body.gradient-mode-active #quote-author {
   right: -5px;
   width: 16px;
   height: 16px;
-  background: #e53e3e;
+  background: #c42b2b;
   color: white;
   border-radius: 50%;
   font-size: 10px;
@@ -489,8 +587,61 @@ body.gradient-mode-active #quote-author {
   opacity: 0;
   transition: opacity 0.2s;
 }
-.saved-preset-button:hover .delete-preset {
+.saved-preset-button:hover .delete-preset,
+.saved-preset-button:focus-visible .delete-preset,
+.saved-preset-button .delete-preset:focus-visible {
   opacity: 1;
+}
+.saved-preset-button .delete-preset:hover {
+  background: #a92222;
+}
+
+/* Light colour themes: text that was faded past reading. Each rule takes the
+   theme's own colours, so custom colours still apply. */
+body[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  :is(.todo-item.completed .todo-text, .todo-footer) {
+  opacity: 1;
+}
+/* The AI Tools and Socials tabs differ by strength alone, so with the other one
+   strong enough to read, the open one is underlined too. */
+body[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  .tool-tab-button {
+  opacity: 0.96;
+}
+body[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  .tool-tab-button.active {
+  opacity: 1;
+  text-decoration: underline 2px;
+  text-underline-offset: 6px;
+}
+body:is(
+    [data-theme-id="default-light"],
+    [data-theme-id="default-dark"],
+    [data-theme-id="theme-7"],
+    [data-theme-id="theme-8"]
+  )[data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  #search-input::placeholder {
+  color: color-mix(in srgb, var(--text-placeholder) 45%, var(--text-primary));
+}
+body[data-theme-id="theme-7"][data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  .settings-pane small {
+  color: var(--text-primary);
+}
+body[data-theme-id="theme-8"][data-theme="light"]:not(.has-custom-bg):not(.gradient-mode-active)
+  .settings-tab-button.active {
+  color: color-mix(in srgb, var(--accent-color) 85%, var(--text-primary));
+}
+
+/* Card text on particular gradients: a darker card on the two it was too pale
+   on, and a brighter placeholder on the dark ones. */
+body.gradient-mode-active.gradient-dark:not(.has-custom-bg) {
+  --text-placeholder: #e5e7eb !important;
+}
+body.gradient-mode-active[data-theme-id="gradient-grey"]:not(.has-custom-bg) {
+  --widget-bg: rgba(0, 0, 0, 0.6) !important;
+}
+body.gradient-mode-active[data-theme-id="gradient-royal"]:not(.has-custom-bg) {
+  --widget-bg: rgba(0, 0, 0, 0.32) !important;
 }
 
 /* Custom background overrides */
@@ -501,14 +652,15 @@ body.has-custom-bg::before {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(0, 0, 0, 0.25) !important;
+  /* Set from the Dim setting or the image (src/wallpaperDim.js). */
+  background: rgba(0, 0, 0, var(--bg-dim, 0.25)) !important;
   z-index: -1;
 }
 
 body.has-custom-bg {
   --text-primary: #ffffff !important;
   --text-secondary: #e0e0e0 !important;
-  --text-placeholder: #b0b0b0 !important;
+  --text-placeholder: #cccccc !important;
   --accent-color: #ffffff !important;
   --bg-primary: transparent !important;
   --bg-secondary: rgba(20, 20, 20, 0.4) !important;
@@ -533,15 +685,6 @@ body.has-custom-bg {
 }
 
 /* Background loading state */
-html.ydd-custom-bg-pending .toggle-switch input:checked + .slider {
-  background-color: #ffffff !important;
-  border-color: #ffffff !important;
-}
-
-html.ydd-custom-bg-pending .toggle-switch input:checked + .slider:before {
-  background-color: #000000 !important;
-}
-
 html.ydd-custom-bg-pending .fs-news-choice input[type="checkbox"] {
   border-color: #ffffff !important;
   background: transparent !important;
@@ -549,21 +692,6 @@ html.ydd-custom-bg-pending .fs-news-choice input[type="checkbox"] {
 
 html.ydd-custom-bg-pending .fs-news-choice-check {
   color: #ffffff !important;
-}
-
-/* Wallpaper control contrast */
-body.has-custom-bg .settings-button,
-body.has-custom-bg #add-shortcut-form button,
-body.has-custom-bg #fs-add-shortcut-form button {
-  background-color: var(--form-control-bg) !important;
-  color: var(--form-control-text) !important;
-  border-color: var(--form-control-border) !important;
-}
-
-body.has-custom-bg .settings-button:hover,
-body.has-custom-bg #add-shortcut-form button:hover,
-body.has-custom-bg #fs-add-shortcut-form button:hover {
-  background-color: rgba(20, 36, 60, 0.84) !important;
 }
 
 body.has-custom-bg .theme-preset-button,
@@ -590,6 +718,7 @@ body.gradient-dark .saved-preset-button:hover {
 
 body.has-custom-bg #digital-clock-container,
 body.has-custom-bg #clock-date-row,
+body.has-custom-bg #world-clocks,
 body.has-custom-bg #greeting-text,
 body.has-custom-bg #welcome-text,
 body.has-custom-bg #quote-text,
@@ -597,20 +726,23 @@ body.has-custom-bg #quote-author {
   text-shadow: 0px 2px 4px rgba(0, 0, 0, 0.7);
 }
 
-body.has-custom-bg #custom-location-input::placeholder {
-  color: rgba(255, 255, 255, 0.7) !important;
-}
-
 body.has-custom-bg .widget-container,
 body.has-custom-bg .popup-container,
 body.has-custom-bg .corner-button,
 body.has-custom-bg .shortcut-icon,
 body.has-custom-bg #search-dropdown {
-  background-color: rgba(20, 20, 20, 0.4) !important;
+  background-color: rgba(20, 20, 20, var(--surface-alpha, 0.4)) !important;
   -webkit-backdrop-filter: blur(16px) !important;
   backdrop-filter: blur(16px) !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
   box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1) !important;
+}
+body.has-custom-bg {
+  --popup-shadow: 0 16px 40px rgba(0, 0, 0, 0.45),
+    0 4px 12px rgba(0, 0, 0, 0.3);
+}
+body.has-custom-bg :is(.popup-container, #search-dropdown) {
+  box-shadow: var(--popup-shadow) !important;
 }
 
 body.has-custom-bg #clock-hours,
@@ -651,4 +783,4 @@ body.gradient-dark .ai-tool-item:hover .ai-tool-icon img[src*="grok.png"] {
   filter: brightness(0) invert(1) !important;
 }
 
-/* [css/themes.css] YourDynamicDashboard V3.0.0 (Ditom Baroi Antu - 2025-26) */
+/* [css/themes.css] YourDynamicDashboard V3.1.0 (Ditom Baroi Antu - 2025-27) */
